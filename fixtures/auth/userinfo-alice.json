@@ -1,0 +1,8 @@
+{
+  "sub": "00000000-0000-0000-0000-000000000001",
+  "preferred_username": "alice",
+  "name": "Alice Admin",
+  "email": "alice@example.test",
+  "picture": "https://idp.home.example.test/avatars/alice-fixture.png",
+  "groups": ["admins", "artcraft"]
+}

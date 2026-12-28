@@ -1,0 +1,329 @@
+package server
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/clocktower/clocktower/internal/adapters"
+	"github.com/clocktower/clocktower/internal/api"
+	"github.com/clocktower/clocktower/internal/auth"
+	"github.com/clocktower/clocktower/internal/catalog"
+	"github.com/clocktower/clocktower/internal/config"
+)
+
+// Handler implements api.ServerInterface for all 13 OpenAPI operations.
+type Handler struct {
+	cfg       config.Config
+	logger    *slog.Logger
+	auth      auth.Authenticator
+	catalog   *catalog.Catalog
+	icons     *catalog.IconHandler
+	customCSS *catalog.CustomCSSHandler
+	health    adapters.ContainerHealthProvider
+	telemetry adapters.TelemetryProvider
+	weather   adapters.WeatherProvider
+	media     adapters.MediaHighlightsAdapter
+	security  adapters.SecurityAdapter
+	backup    adapters.BackupAdapter
+	updates   adapters.UpdatesAdapter
+	now       func() time.Time
+}
+
+var _ api.ServerInterface = (*Handler)(nil)
+
+// NewHandler creates a Handler wired with the supplied Dependencies.
+func NewHandler(deps Dependencies) *Handler {
+	deps = withDefaults(deps)
+	return &Handler{
+		cfg:       deps.Config,
+		logger:    deps.Logger,
+		auth:      deps.Auth,
+		catalog:   deps.Catalog,
+		icons:     deps.Icons,
+		customCSS: deps.CustomCSS,
+		health:    deps.ContainerHealth,
+		telemetry: deps.Telemetry,
+		weather:   deps.Weather,
+		media:     deps.MediaHighlights,
+		security:  deps.Security,
+		backup:    deps.Backup,
+		updates:   deps.Updates,
+		now:       deps.Now,
+	}
+}
+
+// GetHealthz handles GET /healthz (unauthenticated).
+func (h *Handler) GetHealthz(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, r, http.StatusOK, api.HealthResponse{
+		Status:    api.HealthResponseStatusOk,
+		Timestamp: h.now().UTC(),
+	})
+}
+
+// GetIcon handles GET /icons/{filename} (unauthenticated).
+func (h *Handler) GetIcon(w http.ResponseWriter, r *http.Request, filename string) {
+	h.icons.ServeIcon(w, r, filename)
+}
+
+// GetCustomCss handles GET /custom.css (unauthenticated).
+func (h *Handler) GetCustomCss(w http.ResponseWriter, r *http.Request) {
+	h.customCSS.ServeHTTP(w, r)
+}
+
+// GetMe handles GET /api/v1/me.
+func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	displayName := strings.TrimSpace(id.DisplayName)
+	if displayName == "" {
+		displayName = id.Username
+	}
+	initials := auth.ComputeInitials(displayName, id.Username)
+
+	groups := id.Groups
+	if groups == nil {
+		groups = []string{}
+	}
+
+	var emailPtr *string
+	if v := strings.TrimSpace(id.Email); v != "" {
+		emailPtr = &v
+	}
+
+	var avatarPtr *string
+	if v := strings.TrimSpace(id.AvatarURL); v != "" {
+		avatarPtr = &v
+	}
+
+	var profileURL *string
+	if h.auth != nil {
+		if v := strings.TrimSpace(h.auth.ProfileURL()); v != "" {
+			profileURL = &v
+		}
+	} else if v := strings.TrimSpace(h.cfg.AuthProfileURL); v != "" {
+		profileURL = &v
+	}
+
+	signOutURL := strings.TrimSpace(h.cfg.AuthSignOutURL)
+	if h.auth != nil {
+		if v := strings.TrimSpace(h.auth.SignOutURL()); v != "" {
+			signOutURL = v
+		}
+	}
+	if signOutURL == "" {
+		signOutURL = config.DefaultForwardAuthSignOutURL
+	}
+
+	writeJSON(w, r, http.StatusOK, api.MeResponse{
+		Username:    id.Username,
+		DisplayName: displayName,
+		Email:       emailPtr,
+		Groups:      groups,
+		IsAdmin:     id.IsAdmin,
+		AvatarUrl:   avatarPtr,
+		Initials:    initials,
+		ProfileUrl:  profileURL,
+		SignOutUrl:  signOutURL,
+	})
+}
+
+// GetServices handles GET /api/v1/services.
+func (h *Handler) GetServices(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	snap, err := h.catalog.Get(r.Context())
+	if err != nil {
+		h.logger.WarnContext(r.Context(), "service catalog unavailable", slog.String("error", err.Error()))
+		auth.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Service catalog is currently unavailable")
+		return
+	}
+
+	resp := catalog.FilterForUser(snap, id.Groups, id.IsAdmin, r.Context(), h.health)
+	if resp.Groups == nil {
+		resp.Groups = []api.ServiceGroup{}
+	}
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetTelemetry handles GET /api/v1/telemetry.
+func (h *Handler) GetTelemetry(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAuthenticatedIdentity(w, r); !ok {
+		return
+	}
+
+	resp := h.telemetry.GetTelemetry(r.Context())
+	if resp.DegradedReasons == nil {
+		resp.DegradedReasons = []string{}
+	}
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetWeather handles GET /api/v1/weather.
+func (h *Handler) GetWeather(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAuthenticatedIdentity(w, r); !ok {
+		return
+	}
+
+	resp := h.weather.GetWeather(r.Context())
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetMediaHighlights handles GET /api/v1/media/highlights.
+func (h *Handler) GetMediaHighlights(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	resp := h.media.GetForUser(r.Context(), id.Username)
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetAdminSecurity handles GET /api/v1/admin/security.
+func (h *Handler) GetAdminSecurity(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdminIdentity(w, r); !ok {
+		return
+	}
+
+	resp := h.security.GetStatus(r.Context())
+	if resp.Jails == nil {
+		resp.Jails = []api.SecurityJail{}
+	}
+	if resp.RecentEvents == nil {
+		resp.RecentEvents = []api.SecurityEvent{}
+	}
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetAdminBackups handles GET /api/v1/admin/backups.
+func (h *Handler) GetAdminBackups(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdminIdentity(w, r); !ok {
+		return
+	}
+
+	resp := h.backup.GetStatus(r.Context())
+	if resp.Repositories == nil {
+		resp.Repositories = []api.BackupRepository{}
+	}
+	if resp.Errors == nil {
+		resp.Errors = []string{}
+	}
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetAdminUpdates handles GET /api/v1/admin/updates.
+func (h *Handler) GetAdminUpdates(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdminIdentity(w, r); !ok {
+		return
+	}
+
+	resp := h.updates.GetStatus(r.Context())
+	if resp.Items == nil {
+		resp.Items = []api.UpdateItem{}
+	}
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// PostAdminUpdatesRefresh handles POST /api/v1/admin/updates/refresh.
+func (h *Handler) PostAdminUpdatesRefresh(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAdminIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	res, status, errResp := h.updates.TriggerRefresh(r.Context(), id.Username)
+	if errResp != nil {
+		if status == 0 {
+			status = http.StatusInternalServerError
+		}
+		writeJSON(w, r, status, errResp)
+		return
+	}
+	if res == nil {
+		auth.WriteError(w, http.StatusInternalServerError, "updates_refresh_unavailable", "Updates refresh adapter returned no response")
+		return
+	}
+	if status == 0 {
+		status = http.StatusOK
+	}
+	writeJSON(w, r, status, res)
+}
+
+// GetAdminShortcuts handles GET /api/v1/admin/shortcuts.
+func (h *Handler) GetAdminShortcuts(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdminIdentity(w, r); !ok {
+		return
+	}
+
+	shortcuts := make([]api.AdminShortcut, 0, 2)
+	if metricsURL := strings.TrimSpace(h.cfg.AdminMetricsURL); metricsURL != "" {
+		shortcuts = append(shortcuts, api.AdminShortcut{
+			Id:          "metrics",
+			Label:       "Host Metrics",
+			Description: strPtr("Server performance and resource metrics"),
+			Url:         metricsURL,
+			Icon:        nil,
+		})
+	}
+	if logsURL := strings.TrimSpace(h.cfg.AdminLogsURL); logsURL != "" {
+		shortcuts = append(shortcuts, api.AdminShortcut{
+			Id:          "logs",
+			Label:       "Container Logs",
+			Description: strPtr("Live container and system log viewer"),
+			Url:         logsURL,
+			Icon:        nil,
+		})
+	}
+
+	writeJSON(w, r, http.StatusOK, api.AdminShortcutsResponse{
+		Shortcuts: shortcuts,
+	})
+}
+
+func requireAuthenticatedIdentity(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		auth.WriteError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
+		return auth.Identity{}, false
+	}
+	return id, true
+}
+
+func requireAdminIdentity(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return auth.Identity{}, false
+	}
+	if !id.IsAdmin {
+		auth.WriteError(w, http.StatusForbidden, "forbidden", "Admin privileges required")
+		return auth.Identity{}, false
+	}
+	return id, true
+}
+
+func writeJSON(w http.ResponseWriter, r *http.Request, status int, payload any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "Failed to encode JSON response")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if r != nil && r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(data)
+}
+
+func strPtr(s string) *string {
+	return &s
+}

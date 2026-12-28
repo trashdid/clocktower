@@ -9,8 +9,8 @@
 | `product-brief.md` | Functional requirements for user UI, services, media highlights, telemetry, and admin monitors. | Any feature design, UX, or API planning. |
 | `invariants.md` | Non-negotiable security, operational, deployment, and development rules. | Before making architecture, auth, API, or deployment changes. |
 | `design-system.md` | Clocktower Default visual aesthetic, `--ct-*` tokens, `data-ct-*` hooks, and `custom.css` override contract. | Any UI/frontend design or styling work. |
-| `deployment-contract.md` | Target Ubuntu/Docker Compose/NPM/Authentik environment, networks, mounts, and runtime boundaries. | Infrastructure, container, config, mount, or env-var work. |
-| `integrations/` | Uniform Shelf of external data-boundary contracts (Authentik, `docker-proxy`, host JSON exports, weather). | Whenever implementing or mocking a specific external integration. |
+| `deployment-contract.md` | Target Ubuntu/Docker Compose/reverse-proxy environment, networks, mounts, and runtime boundaries. | Infrastructure, container, config, mount, or env-var work. |
+| `integrations/` | Uniform Shelf of external data-boundary contracts (OIDC/Forward Auth, `docker-proxy`, host JSON exports, weather). | Whenever implementing or mocking a specific external integration. |
 
 ## Maintenance Rules
 

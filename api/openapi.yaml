@@ -4,16 +4,18 @@ info:
   version: "1.0.0"
   description: >
     Canonical OpenAPI 3.1 contract for Clocktower — a self-hosted, config-driven
-    server homepage BFF behind Nginx Proxy Manager and Authentik Forward Auth.
-    Raw host-exported status JSON schemas remain TBD behind pluggable backend
-    adapters; this specification defines the stable normalized API contract.
+    server homepage BFF with pluggable provider-agnostic authentication (Native
+    OIDC or Generic Forward Auth). Raw host-exported status JSON schemas remain
+    TBD behind pluggable backend adapters; this specification defines the stable
+    normalized API contract.
 
 servers:
   - url: /
     description: Relative server root
 
 security:
-  - AuthentikUser: []
+  - ForwardAuthUser: []
+  - SessionCookie: []
 
 tags:
   - name: Health
@@ -114,7 +116,8 @@ paths:
       tags:
         - User
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Authenticated user metadata
@@ -132,7 +135,8 @@ paths:
       tags:
         - User
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Filtered service catalog
@@ -150,7 +154,8 @@ paths:
       tags:
         - User
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Host telemetry snapshot (gracefully degraded if sensors unavailable)
@@ -168,7 +173,8 @@ paths:
       tags:
         - User
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Local weather snapshot (gracefully degraded if upstream unreachable)
@@ -186,7 +192,8 @@ paths:
       tags:
         - User
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Normalized per-user media highlights
@@ -204,7 +211,8 @@ paths:
       tags:
         - Admin
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Normalized Security and IPS status
@@ -224,7 +232,8 @@ paths:
       tags:
         - Admin
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Normalized Backup and DR status
@@ -244,7 +253,8 @@ paths:
       tags:
         - Admin
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: Normalized service updates status
@@ -264,7 +274,8 @@ paths:
       tags:
         - Admin
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "202":
           description: Refresh trigger accepted
@@ -288,7 +299,8 @@ paths:
       tags:
         - Admin
       security:
-        - AuthentikUser: []
+        - ForwardAuthUser: []
+        - SessionCookie: []
       responses:
         "200":
           description: List of configured admin shortcuts
@@ -303,13 +315,22 @@ paths:
 
 components:
   securitySchemes:
-    AuthentikUser:
+    ForwardAuthUser:
       type: apiKey
       in: header
-      name: X-authentik-username
+      name: Remote-User
       description: >
-        Authentik Forward Auth username header injected by Nginx Proxy Manager
-        (paired with X-authentik-groups, X-authentik-name, and X-authentik-email).
+        Reverse-proxy Forward Auth username header (configurable via
+        CLOCKTOWER_AUTH_HEADER_USER; paired with configurable groups, name,
+        email, and optional avatar headers).
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: clocktower_session
+      description: >
+        AES-256-GCM encrypted HttpOnly session cookie issued by Clocktower's
+        native OIDC relying-party flow (configurable via
+        CLOCKTOWER_OIDC_COOKIE_NAME).
 
   responses:
     BadRequestError:
@@ -319,7 +340,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     UnauthorizedError:
-      description: Missing or invalid Authentik Forward Auth identity headers
+      description: Missing or invalid authentication credentials (Forward Auth headers or OIDC session cookie)
       content:
         application/json:
           schema:

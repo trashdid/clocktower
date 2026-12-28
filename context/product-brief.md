@@ -1,17 +1,19 @@
 # Product Brief — Clocktower
 
-Clocktower is a lightweight, config-driven, self-hosted server homepage web application replacing `gethomepage/homepage`, deployed as a single Docker container behind Nginx Proxy Manager (OpenResty) and Authentik SSO.
+Clocktower is a lightweight, config-driven, self-hosted server homepage web application replacing `gethomepage/homepage`, deployed as a single Docker container with provider-agnostic authentication (native OIDC or generic reverse-proxy Forward Auth).
 
 ---
 
 ## 1. Authentication, Identity & Access Control
 
-- **Forward-Auth Native:** Trusts verified Authentik Forward Auth headers injected by Nginx Proxy Manager (`X-authentik-username`, `X-authentik-groups`, `X-authentik-name`, `X-authentik-email`).
-- **Live Profile Lookup:** Backend queries Authentik's Core API (internal URL + read-only API token from environment variables) to retrieve the signed-in user's live avatar and profile metadata, with a clean initials/SVG fallback when unavailable.
+- **Provider-Agnostic Pluggable Auth (`ADR-003`):**
+  - **Native OIDC (`CLOCKTOWER_AUTH_MODE=oidc`):** Built-in OpenID Connect Authorization Code + PKCE relying party supporting any standard OIDC identity provider (Keycloak, Authentik, Authelia, Pocket ID, Okta, Auth0, Entra ID, Google, Kanidm, Zitadel, etc.) with configurable claim mapping, optional UserInfo enrichment, and encrypted `HttpOnly` session cookies.
+  - **Generic Forward Auth (`CLOCKTOWER_AUTH_MODE=forward_auth`):** Stateless reverse-proxy header authentication with configurable header names (`Remote-User`, `Remote-Groups`, `Remote-Name`, `Remote-Email`, `Remote-Avatar` by default) compatible with any auth proxy or gateway.
+- **Profile & Avatar Fallback:** Uses standard OIDC `picture`/UserInfo claims or the configured Forward Auth avatar header, falling back cleanly to server-computed initials/SVG badges when unavailable.
 - **Server-Side RBAC:**
-  - Admin privileges are determined exclusively on the backend using configured admin group(s) (default `authentik Admins`) or a designated admin username.
+  - Admin privileges are determined exclusively on the backend using configured admin group (`CLOCKTOWER_ADMIN_GROUP`, default `admins`) or a designated admin username (`CLOCKTOWER_ADMIN_USER`).
   - Service cards and sections support optional group/role-based visibility filtered on the server so users only receive and see items they are permitted to access.
-- **Account Actions:** Direct links to Authentik user profile/avatar settings and single sign-out (`/outpost.goauthentik.io/sign_out`).
+- **Account Actions:** Configurable external account profile URL (`CLOCKTOWER_AUTH_PROFILE_URL`) and sign-out action (`CLOCKTOWER_AUTH_SIGNOUT_URL`, defaulting to `/auth/logout` in OIDC mode or `/logout` in Forward Auth mode).
 
 ## 2. Core User Interface & Features
 

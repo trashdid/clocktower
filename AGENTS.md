@@ -6,17 +6,17 @@
 
 **Clocktower** is a custom, self-hosted server homepage web application designed to replace `gethomepage/homepage` with greater flexibility, richer observability, and tighter identity/RBAC integration.
 
-- **Development model:** Built and tested offsite; deployed to an Ubuntu Linux home server as a single Docker container image behind Nginx Proxy Manager (OpenResty) and Authentik Forward Auth.
+- **Development model:** Built and tested offsite; deployed to an Ubuntu Linux home server as a single Docker container image with pluggable authentication (native OIDC or generic reverse-proxy Forward Auth).
 - **Current stage:** Phase 0 (`TASK-002`) is complete and awaiting human verification/commit on `main`, with the `TASK-003`–`TASK-008` queue ready for Phase 1+ (see `work/CONTEXT.md`, `work/phase-log.md`, and `work/reports/PHASE-0-report.md`). Git commits/pushes are strictly human-only.
 
 ## Non-Negotiable Invariants (Quick Reference)
 
 Full definitions live in `context/invariants.md`. Never violate these:
 
-1. **Server-side RBAC only:** Admin privileges and per-service/group visibility are enforced on the backend from Authentik Forward Auth headers—never client-side hiding alone.
+1. **Server-side RBAC only:** Admin privileges and per-service/group visibility are enforced on the backend from the configured pluggable auth provider (native OIDC or generic Forward Auth)—never client-side hiding alone.
 2. **No-rebuild extensibility:** Adding or editing services, groups, or custom icons must work via mounted config/icon files without rebuilding the Docker image.
 3. **Single container, minimal exposure:** Frontend and backend ship in one image on one HTTP port, with no host ports published and minimal read-only mounts.
-4. **Offsite mockability:** Every external server integration (Authentik, `docker-proxy`, host JSON exports, telemetry) must support clean local fixtures/mocks for offsite development.
+4. **Offsite mockability:** Every external server integration (OIDC/Forward Auth, `docker-proxy`, host JSON exports, telemetry) must support clean local fixtures/mocks for offsite development.
 5. **Unauthenticated `/healthz`:** Container healthcheck endpoint must remain accessible without authentication.
 6. **No invented schemas:** Never guess undocumented JSON shapes for host-exported status files; mark unknowns as `TBD` in `context/integrations/` until samples are provided.
 

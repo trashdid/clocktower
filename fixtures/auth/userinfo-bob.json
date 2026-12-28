@@ -1,0 +1,8 @@
+{
+  "sub": "00000000-0000-0000-0000-000000000002",
+  "preferred_username": "bob",
+  "name": "Bob Member",
+  "email": "bob@example.test",
+  "picture": null,
+  "groups": ["media-users"]
+}

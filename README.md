@@ -1,6 +1,6 @@
 # Clocktower
 
-A custom, self-hosted server homepage web application replacing `gethomepage/homepage` with config-driven extensibility, native Authentik Forward Auth & server-side RBAC, live container health, per-user media highlights, host telemetry, and admin-only observability.
+A custom, self-hosted server homepage web application replacing `gethomepage/homepage` with config-driven extensibility, provider-agnostic authentication (native OIDC & generic Forward Auth) with server-side RBAC, live container health, per-user media highlights, host telemetry, and admin-only observability.
 
 ## Repository Navigation
 
