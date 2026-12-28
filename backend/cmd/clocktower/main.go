@@ -16,12 +16,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/clocktower/clocktower/internal/adapters"
 	"github.com/clocktower/clocktower/internal/api"
 	"github.com/clocktower/clocktower/internal/auth"
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
+	"github.com/clocktower/clocktower/internal/dockerhealth"
 	"github.com/clocktower/clocktower/internal/server"
+	"github.com/clocktower/clocktower/internal/statusfiles"
+	"github.com/clocktower/clocktower/internal/telemetry"
 	"github.com/clocktower/clocktower/internal/webui"
 )
 
@@ -92,13 +94,51 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 		Catalog:         catalog.NewCatalog(cfg.ServicesConfigPath, logger),
 		Icons:           catalog.NewIconHandler(cfg.IconsDir, logger),
 		CustomCSS:       catalog.NewCustomCSSHandler(cfg.CustomCSSPath, logger),
-		ContainerHealth: adapters.StubContainerHealthProvider{},
-		Telemetry:       adapters.StubTelemetryProvider{},
-		Weather:         adapters.StubWeatherProvider{LocationName: cfg.WeatherLocationName},
-		MediaHighlights: adapters.StubMediaHighlightsAdapter{},
-		Security:        adapters.StubSecurityAdapter{},
-		Backup:          adapters.StubBackupAdapter{},
-		Updates:         adapters.StubUpdatesAdapter{},
+		ContainerHealth: dockerhealth.NewProvider(dockerhealth.Options{
+			BaseURL:  cfg.DockerProxyURL,
+			CacheTTL: cfg.DockerCacheTTL,
+			Logger:   logger,
+		}),
+		Telemetry: telemetry.NewTelemetryProvider(telemetry.TelemetryOptions{
+			ProcPath:          cfg.ProcPath,
+			StorageProbePath:  cfg.StorageProbePath,
+			ThermalPath:       cfg.ThermalPath,
+			NetStatsPath:      cfg.NetStatsPath,
+			TelemetryJSONPath: cfg.TelemetryJSONPath,
+			Logger:            logger,
+		}),
+		Weather: telemetry.NewWeatherProvider(telemetry.WeatherOptions{
+			URL:          cfg.WeatherURL,
+			Lat:          cfg.WeatherLat,
+			Lon:          cfg.WeatherLon,
+			LocationName: cfg.WeatherLocationName,
+			CacheTTL:     cfg.WeatherCacheTTL,
+			Logger:       logger,
+		}),
+		MediaHighlights: statusfiles.NewMediaHighlightsAdapter(statusfiles.MediaHighlightsOptions{
+			Dir:        cfg.MediaHighlightsDir,
+			StaleAfter: cfg.MediaStaleAfter,
+			StatsURL:   cfg.MediaStatsURL,
+			WrappedURL: cfg.MediaWrappedURL,
+			Logger:     logger,
+		}),
+		Security: statusfiles.NewSecurityAdapter(statusfiles.SecurityOptions{
+			Path:       cfg.SecurityStatusPath,
+			StaleAfter: cfg.SecurityStaleAfter,
+			Logger:     logger,
+		}),
+		Backup: statusfiles.NewBackupAdapter(statusfiles.BackupOptions{
+			Path:       cfg.BackupStatusPath,
+			StaleAfter: cfg.BackupStaleAfter,
+			Logger:     logger,
+		}),
+		Updates: statusfiles.NewUpdatesAdapter(statusfiles.UpdatesOptions{
+			StatusPath:      cfg.UpdatesStatusPath,
+			StaleAfter:      cfg.UpdatesStaleAfter,
+			TriggerPath:     cfg.UpdatesTriggerPath,
+			TriggerCooldown: cfg.UpdatesTriggerCooldown,
+			Logger:          logger,
+		}),
 		WebUI:           webui.NewHandler(),
 	}), nil
 }
