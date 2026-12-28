@@ -19,7 +19,7 @@
 - **In scope (branch `phase/5-admin-ui-and-e2e`):**
   - Implement Admin UI (`frontend/src/components/`):
     - Progressive-disclosure summary pills and external admin tool shortcuts (metrics dashboard, live container logs) rendered strictly when `me.isAdmin` is true.
-    - Accessible Radix Dialog detail modals styled with `--ct-*` tokens and `data-ct-*` hooks (inheriting runtime `custom.css` overrides from the default **"The Purple Claw"** theme) for **Security & IPS**, **Backup & DR**, and **Service Updates** (backed by backend pluggable adapters whose raw host JSON schemas are marked **`TBD`**), including the on-demand **Refresh Now** trigger button (`POST /api/v1/admin/updates/refresh`).
+    - Accessible Radix Dialog detail modals styled with `--ct-*` tokens and `data-ct-*` hooks (inheriting runtime `custom.css` overrides from the **Clocktower Default** theme) for **Security & IPS**, **Backup & DR**, and **Service Updates** (backed by backend pluggable adapters whose raw host JSON schemas are marked **`TBD`**), including the on-demand **Refresh Now** trigger button (`POST /api/v1/admin/updates/refresh`).
     - Vitest tests proving zero admin DOM elements and zero `/api/v1/admin/*` network requests for standard/non-admin users.
   - Build Playwright E2E suite (`frontend/e2e/`) using preinstalled Chromium (`/ms-playwright`) against the compiled Go server + embedded SPA + `mockserver` covering:
     1. **Admin Persona:** Hero, telemetry, media strip, collapsible *ArtCraft* group, `Cmd/Ctrl+K` palette, all 3 admin modals, **Refresh Now** writes trigger file.

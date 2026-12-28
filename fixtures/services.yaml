@@ -1,0 +1,229 @@
+version: 1
+title: "Clocktower"
+
+groups:
+  - id: "media"
+    name: "Media"
+    description: "Streaming, music, books, and automated media requests."
+    icon: "group-media.svg"
+    collapsed: false
+    allowed_groups: []
+    services:
+      - id: "jellyfin"
+        name: "Jellyfin"
+        description: "Movies, series, and live media library streaming."
+        url: "https://jellyfin.home.example.test"
+        icon: "jellyfin.svg"
+        container: "jellyfin"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "jellyseerr"
+        name: "Jellyseerr"
+        description: "Media discovery and request management portal."
+        url: "https://requests.home.example.test"
+        icon: "jellyseerr.svg"
+        container: "jellyseerr"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "streamystats"
+        name: "Streamystats"
+        description: "Personal watch history, analytics, and Wrapped stats."
+        url: "https://stats.home.example.test"
+        icon: "streamystats.svg"
+        container: "streamystats"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "navidrome"
+        name: "Navidrome"
+        description: "Self-hosted music library and Subsonic streaming server."
+        url: "https://music.home.example.test"
+        icon: "navidrome.svg"
+        container: "navidrome"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "audiobookshelf"
+        name: "Audiobookshelf"
+        description: "Audiobook and podcast streaming with progress sync."
+        url: "https://audio.home.example.test"
+        icon: "audiobookshelf.svg"
+        container: "audiobookshelf"
+        allowed_groups: []
+        open_in_new_tab: true
+
+  - id: "cloud-storage"
+    name: "Cloud & Storage"
+    description: "Personal cloud drive, photo backup, documents, and admin storage tools."
+    icon: "group-cloud-storage.svg"
+    collapsed: false
+    allowed_groups: []
+    services:
+      - id: "nextcloud"
+        name: "Nextcloud"
+        description: "Files, calendar, contacts, and shared family folders."
+        url: "https://cloud.home.example.test"
+        icon: "nextcloud.svg"
+        container: "nextcloud"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "immich"
+        name: "Immich"
+        description: "High-speed mobile photo and video backup library."
+        url: "https://photos.home.example.test"
+        icon: "immich.svg"
+        container: "immich-server"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "paperless"
+        name: "Paperless-ngx"
+        description: "OCR document archive, tagging, and full-text search."
+        url: "https://docs.home.example.test"
+        icon: "paperless.svg"
+        container: "paperless-ngx"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "restic-browser"
+        name: "Restic Snapshot Browser"
+        description: "Admin-only snapshot explorer for off-box & local Restic repositories."
+        url: "https://restic.home.example.test"
+        icon: "restic-browser.svg"
+        container: "restic-browser"
+        allowed_groups:
+          - "authentik Admins"
+        open_in_new_tab: true
+
+  - id: "artcraft-creative-suite"
+    name: "ArtCraft Creative Suite"
+    description: "Design, illustration, 3D rendering, production tracking, and asset pipelines."
+    icon: "group-artcraft.svg"
+    collapsed: true
+    allowed_groups:
+      - "artcraft"
+      - "authentik Admins"
+    services:
+      - id: "penpot"
+        name: "Penpot"
+        description: "Vector UI design and interactive prototyping workspace."
+        url: "https://penpot.home.example.test"
+        icon: "penpot.svg"
+        container: "artcraft-penpot"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "excalidraw"
+        name: "Excalidraw"
+        description: "Collaborative whiteboard and architecture sketching canvas."
+        url: "https://draw.home.example.test"
+        icon: "excalidraw.svg"
+        container: "artcraft-excalidraw"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "drawio"
+        name: "Draw.io"
+        description: "Technical diagrams, flowcharts, and asset pipeline maps."
+        url: "https://diagrams.home.example.test"
+        icon: "drawio.svg"
+        container: "artcraft-drawio"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "photopea-studio"
+        name: "Photopea Studio"
+        description: "Browser raster and PSD layered image editor."
+        url: "https://raster.home.example.test"
+        icon: "photopea-studio.svg"
+        container: "artcraft-raster"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "kitsu"
+        name: "Kitsu"
+        description: "Animation, shot tracking, and studio review approvals."
+        url: "https://kitsu.home.example.test"
+        icon: "kitsu.svg"
+        container: "artcraft-kitsu"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "comfyui"
+        name: "ComfyUI"
+        description: "Node-based generative texture and concept art workflows."
+        url: "https://comfy.home.example.test"
+        icon: "comfyui.svg"
+        container: "artcraft-comfyui"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "blender-farm"
+        name: "Flamenco Render"
+        description: "Distributed Blender render farm queue and worker monitor."
+        url: "https://render.home.example.test"
+        icon: "blender-farm.svg"
+        container: "artcraft-flamenco"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "minio-assets"
+        name: "MinIO Asset Vault"
+        description: "S3-compatible object storage for textures, HDRIs, and renders."
+        url: "https://assets.home.example.test"
+        icon: "minio-assets.svg"
+        container: "artcraft-minio"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "forgejo"
+        name: "Forgejo"
+        description: "Git repositories and LFS tracking for studio shaders and tools."
+        url: "https://git.home.example.test"
+        icon: "forgejo.svg"
+        container: "artcraft-forgejo"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "outline"
+        name: "Outline"
+        description: "Studio wiki, style guides, and technical pipeline documentation."
+        url: "https://wiki.home.example.test"
+        icon: "outline.svg"
+        container: "artcraft-outline"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "planka"
+        name: "Planka"
+        description: "Kanban sprint boards for illustration and asset commissions."
+        url: "https://boards.home.example.test"
+        icon: "planka.svg"
+        container: "artcraft-planka"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "hedgedoc"
+        name: "HedgeDoc"
+        description: "Real-time collaborative Markdown meeting notes and briefs."
+        url: "https://notes.home.example.test"
+        icon: "hedgedoc.svg"
+        container: "artcraft-hedgedoc"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "affine"
+        name: "AFFiNE"
+        description: "Moodboards, visual reference decks, and project knowledge base."
+        url: "https://canvas.home.example.test"
+        icon: "affine.svg"
+        container: "artcraft-affine"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "immich-studio"
+        name: "Reference Vault"
+        description: "Curated visual reference and texture photography archive."
+        url: "https://refs.home.example.test"
+        icon: "immich-studio.svg"
+        container: "artcraft-refs"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "n8n-studio"
+        name: "n8n Pipeline"
+        description: "Automated asset transcoding, thumbnails, and webhook jobs."
+        url: "https://flow.home.example.test"
+        icon: "n8n-studio.svg"
+        container: "artcraft-n8n"
+        allowed_groups: []
+        open_in_new_tab: true
+      - id: "fontba-archive"
+        name: "Type & Font Vault"
+        description: "Self-hosted typography previewer and licensed font repository."
+        url: "https://fonts.home.example.test"
+        icon: "fontba-archive.svg"
+        allowed_groups: []
+        open_in_new_tab: true

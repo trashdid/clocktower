@@ -1,4 +1,4 @@
-# TASK-006: Frontend Core — Tokenized "The Purple Claw" Theme, Custom CSS & User UI (Phase 4)
+# TASK-006: Frontend Core — Tokenized Default Theme, Custom CSS & User UI (Phase 4)
 
 - **Status:** Planned
 - **Owner:** AI Agent (Coordinator + Parallel Workers)
@@ -19,7 +19,7 @@
 
 - **In scope (branch `phase/4-frontend-core-ui`):**
   - Initialize `frontend/` (React, Vite, TypeScript strict, Tailwind CSS, ESLint, Prettier, Vitest, Testing Library, `openapi-typescript`).
-  - Implement **"The Purple Claw"** as the default theme purely via documented `--ct-*` CSS custom properties and semantic `data-ct-*` DOM hooks (`context/design-system.md`).
+  - Implement the **Clocktower Default** theme (`data-ct-theme="default"`) purely via documented `--ct-*` CSS custom properties and semantic `data-ct-*` DOM hooks (`context/design-system.md`).
   - Load `<link rel="stylesheet" href="/custom.css" />` in `index.html` **after** the Vite app CSS (with Vite dev proxy rules for `/custom.css`, `/icons`, `/api`) so operators can override tokens or styles via a **single optional read-only `custom.css` file** (`CLOCKTOWER_CUSTOM_CSS_PATH`, `GET /custom.css`, 512 KiB cap) without rebuilding.
   - Generate `src/api/schema.d.ts` via `make codegen-ts` and build typed API client + polling hooks consuming backend endpoints backed by **`services.yaml` (YAML)** and pluggable **`TBD`** host-exported JSON adapters (Media Highlights, Security/IPS, Backup/DR, Service Updates).
   - Build core user dashboard:
@@ -36,7 +36,7 @@
 ## Definition of Done
 
 - [ ] `make codegen-ts` generates `frontend/src/api/schema.d.ts` cleanly from `api/openapi.yaml`.
-- [ ] "The Purple Claw" default theme uses `--ct-*` tokens and `data-ct-*` hooks, with `/custom.css` loaded last so single-file `:ro` `custom.css` overrides (`CLOCKTOWER_CUSTOM_CSS_PATH`, 512 KiB cap) apply with zero rebuild.
+- [ ] Clocktower Default theme uses `--ct-*` tokens and `data-ct-*` hooks (`data-ct-theme="default"`), with `/custom.css` loaded last so single-file `:ro` `custom.css` overrides (`CLOCKTOWER_CUSTOM_CSS_PATH`, 512 KiB cap) apply with zero rebuild.
 - [ ] Core UI renders catalog cards from backend `services.yaml` data and handles degraded responses from `TBD` pluggable host-JSON adapters cleanly without crashing.
 - [ ] `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, invariant checks, and hygiene checks (`node_modules/`, `dist/`, `.vite/`, coverage ignored) all pass.
 - [ ] `work/reports/PHASE-4-report.md` written and `work/phase-log.md` updated.

@@ -1,0 +1,24 @@
+{
+  "_note": "Optional host telemetry JSON fallback fixture (CLOCKTOWER_TELEMETRY_JSON_PATH) used when direct sysfs/NIC metrics are unmounted during offsite development.",
+  "collectedAt": "2026-12-28T21:30:00Z",
+  "cpuPercent": 18.4,
+  "memoryUsedBytes": 24910810317,
+  "memoryTotalBytes": 68719476736,
+  "memoryPercent": 36.25,
+  "uptimeSeconds": 1425680,
+  "cpuTempCelsius": 47.5,
+  "rootDisk": {
+    "path": "/",
+    "usedBytes": 128849018880,
+    "totalBytes": 512110190592,
+    "usedPercent": 25.16
+  },
+  "storageDisk": {
+    "path": "/mnt/storage",
+    "usedBytes": 8796093022208,
+    "totalBytes": 16000000000000,
+    "usedPercent": 54.98
+  },
+  "networkRxBytesPerSec": 1843200,
+  "networkTxBytesPerSec": 624640
+}
