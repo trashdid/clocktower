@@ -1,0 +1,66 @@
+# ==============================================================================
+# Secrets & Environment Files
+# ==============================================================================
+.env
+.env.*
+!.env.example
+!deploy/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# ==============================================================================
+# Go Build, Binary, Test & Coverage Artifacts
+# ==============================================================================
+backend/bin/
+backend/clocktower
+backend/mockserver
+*.exe
+*.test
+*.out
+coverage.*
+coverage/
+*.prof
+
+# ==============================================================================
+# Embedded WebUI Dist Stub (keep .gitkeep so //go:embed all:dist compiles)
+# ==============================================================================
+backend/internal/webui/dist/*
+!backend/internal/webui/dist/.gitkeep
+
+# ==============================================================================
+# Node / Vite / Vitest / Playwright Outputs
+# ==============================================================================
+node_modules/
+frontend/dist/
+frontend/.vite/
+.vite/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+.eslintcache
+*.tsbuildinfo
+
+# ==============================================================================
+# Scanner Caches, SARIF Reports & Logs
+# ==============================================================================
+*.sarif
+.trivycache/
+trivy-results*
+*.log
+
+# ==============================================================================
+# OS & IDE Scratch Files
+# ==============================================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

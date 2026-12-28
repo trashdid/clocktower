@@ -1,0 +1,68 @@
+# ==============================================================================
+# VCS, Devcontainer, CI, Docs & Non-Runtime Directories
+# ==============================================================================
+.git/
+.gitignore
+.gitattributes
+.dockerignore
+.devcontainer/
+.github/
+work/
+fixtures/
+context/
+scripts/
+deploy/
+**/*.md
+LICENSE
+
+# ==============================================================================
+# Secrets & Environment Files
+# ==============================================================================
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/secrets/
+
+# ==============================================================================
+# Dependencies, Build/Test Outputs, Caches & Scanner Reports
+# ==============================================================================
+**/node_modules/
+frontend/dist/
+**/.vite/
+frontend/e2e/
+**/playwright-report/
+**/test-results/
+**/blob-report/
+**/playwright/.cache/
+**/.eslintcache
+**/*.tsbuildinfo
+
+backend/bin/
+backend/clocktower
+backend/mockserver
+backend/internal/webui/dist/*
+!backend/internal/webui/dist/.gitkeep
+
+**/coverage/
+**/coverage.*
+**/*.out
+**/*.test
+**/*.prof
+**/*.log
+**/*.sarif
+**/.trivycache/
+**/trivy-results*
+
+# ==============================================================================
+# OS & IDE Scratch Files
+# ==============================================================================
+**/.DS_Store
+**/Thumbs.db
+**/*.swp
+**/*.swo
+**/*~
+**/.idea/
+**/.vscode/
