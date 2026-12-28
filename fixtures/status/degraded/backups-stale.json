@@ -1,0 +1,35 @@
+{
+  "_note": "Provisional sample shape for pluggable BackupAdapter (raw host-exported JSON schema TBD per Invariant #12). Scenario: stale timestamp exceeding 26h threshold.",
+  "generatedAt": "2026-12-25T03:40:00Z",
+  "status": "ok",
+  "lastNightlyRun": {
+    "startedAt": "2026-12-25T03:00:00Z",
+    "finishedAt": "2026-12-25T03:39:12Z",
+    "result": "ok",
+    "snapshotsCreated": 4,
+    "errors": []
+  },
+  "repositories": [
+    {
+      "name": "hdd-archive",
+      "tier": "HDD",
+      "totalSizeBytes": 4251017623552,
+      "snapshotCount": 39,
+      "lastVerifyAt": "2026-12-20T05:10:00Z",
+      "verifyStatus": "ok"
+    },
+    {
+      "name": "nvme-fast",
+      "tier": "NVMe",
+      "totalSizeBytes": 308163903488,
+      "snapshotCount": 27,
+      "lastVerifyAt": "2026-12-20T04:45:00Z",
+      "verifyStatus": "ok"
+    }
+  ],
+  "weeklyVerifyDrill": {
+    "lastRunAt": "2026-12-20T05:10:00Z",
+    "result": "ok",
+    "samplePercent": 5
+  }
+}

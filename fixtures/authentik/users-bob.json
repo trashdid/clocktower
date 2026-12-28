@@ -1,0 +1,38 @@
+{
+  "pagination": {
+    "next": 0,
+    "previous": 0,
+    "count": 1,
+    "current": 1,
+    "total_pages": 1,
+    "start_index": 1,
+    "end_index": 1
+  },
+  "results": [
+    {
+      "pk": 102,
+      "username": "bob",
+      "name": "Bob Member",
+      "is_active": true,
+      "last_login": "2026-12-28T18:40:00Z",
+      "is_superuser": false,
+      "groups": [
+        "00000000-0000-4000-8000-000000000003"
+      ],
+      "groups_obj": [
+        {
+          "pk": "00000000-0000-4000-8000-000000000003",
+          "name": "media-users",
+          "is_superuser": false
+        }
+      ],
+      "email": "bob@example.test",
+      "avatar": null,
+      "attributes": {
+        "timezone": "America/New_York"
+      },
+      "uid": "fixture-uid-bob-0002",
+      "type": "internal"
+    }
+  ]
+}

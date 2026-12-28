@@ -1,0 +1,908 @@
+openapi: "3.1.0"
+info:
+  title: Clocktower API
+  version: "1.0.0"
+  description: >
+    Canonical OpenAPI 3.1 contract for Clocktower — a self-hosted, config-driven
+    server homepage BFF behind Nginx Proxy Manager and Authentik Forward Auth.
+    Raw host-exported status JSON schemas remain TBD behind pluggable backend
+    adapters; this specification defines the stable normalized API contract.
+
+servers:
+  - url: /
+    description: Relative server root
+
+security:
+  - AuthentikUser: []
+
+tags:
+  - name: Health
+    description: Unauthenticated container health endpoint
+  - name: Assets
+    description: Unauthenticated runtime static assets (icons and custom CSS)
+  - name: User
+    description: Authenticated user identity, services catalog, telemetry, weather, and media highlights
+  - name: Admin
+    description: Admin-only observability endpoints and refresh triggers
+
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Unauthenticated container healthcheck
+      tags:
+        - Health
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /icons/{filename}:
+    get:
+      operationId: getIcon
+      summary: Serve runtime-mounted service or group icon
+      tags:
+        - Assets
+      security: []
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          description: Safe single-segment icon filename under CLOCKTOWER_ICONS_DIR
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: "^[a-zA-Z0-9._-]+$"
+      responses:
+        "200":
+          description: Icon asset bytes
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /custom.css:
+    get:
+      operationId: getCustomCss
+      summary: Serve optional runtime custom.css override (512 KiB cap, 200 OK fallback when unmounted)
+      tags:
+        - Assets
+      security: []
+      responses:
+        "200":
+          description: Custom CSS stylesheet or safe empty comment fallback
+          headers:
+            X-Content-Type-Options:
+              description: Always set to nosniff
+              schema:
+                type: string
+            Cache-Control:
+              description: Always set to no-cache for live runtime overrides
+              schema:
+                type: string
+          content:
+            text/css:
+              schema:
+                type: string
+
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Get authenticated user profile, groups, and admin status
+      tags:
+        - User
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Authenticated user metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/services:
+    get:
+      operationId: getServices
+      summary: Get RBAC-filtered service groups and cards with live container health
+      tags:
+        - User
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Filtered service catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServicesResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/telemetry:
+    get:
+      operationId: getTelemetry
+      summary: Get live host CPU, memory, disk, thermal, network, and uptime telemetry
+      tags:
+        - User
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Host telemetry snapshot (gracefully degraded if sensors unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelemetryResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/weather:
+    get:
+      operationId: getWeather
+      summary: Get cached local weather forecast from OpenMeteo
+      tags:
+        - User
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Local weather snapshot (gracefully degraded if upstream unreachable)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeatherResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/media/highlights:
+    get:
+      operationId: getMediaHighlights
+      summary: Get per-user media highlights matched to the authenticated username
+      tags:
+        - User
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Normalized per-user media highlights
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaHighlightsResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/admin/security:
+    get:
+      operationId: getAdminSecurity
+      summary: Get admin-only Security and IPS status
+      tags:
+        - Admin
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Normalized Security and IPS status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecurityStatusResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /api/v1/admin/backups:
+    get:
+      operationId: getAdminBackups
+      summary: Get admin-only Backup and DR status
+      tags:
+        - Admin
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Normalized Backup and DR status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupStatusResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /api/v1/admin/updates:
+    get:
+      operationId: getAdminUpdates
+      summary: Get admin-only pending service updates report
+      tags:
+        - Admin
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: Normalized service updates status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdatesStatusResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /api/v1/admin/updates/refresh:
+    post:
+      operationId: postAdminUpdatesRefresh
+      summary: Trigger an on-demand host update check via scoped trigger file
+      tags:
+        - Admin
+      security:
+        - AuthentikUser: []
+      responses:
+        "202":
+          description: Refresh trigger accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateRefreshResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/admin/shortcuts:
+    get:
+      operationId: getAdminShortcuts
+      summary: Get admin-only external tool shortcut links
+      tags:
+        - Admin
+      security:
+        - AuthentikUser: []
+      responses:
+        "200":
+          description: List of configured admin shortcuts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminShortcutsResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+components:
+  securitySchemes:
+    AuthentikUser:
+      type: apiKey
+      in: header
+      name: X-authentik-username
+      description: >
+        Authentik Forward Auth username header injected by Nginx Proxy Manager
+        (paired with X-authentik-groups, X-authentik-name, and X-authentik-email).
+
+  responses:
+    BadRequestError:
+      description: Invalid request parameter
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnauthorizedError:
+      description: Missing or invalid Authentik Forward Auth identity headers
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ForbiddenError:
+      description: Caller is authenticated but lacks admin privileges
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFoundError:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequestsError:
+      description: Refresh trigger cooldown active
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: ["string", "null"]
+
+    SourceState:
+      type: string
+      enum:
+        - ok
+        - stale
+        - missing
+        - error
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        timestamp:
+          type: string
+          format: date-time
+
+    MeResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+        - displayName
+        - groups
+        - isAdmin
+        - initials
+        - signOutUrl
+      properties:
+        username:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: ["string", "null"]
+        groups:
+          type: array
+          items:
+            type: string
+        isAdmin:
+          type: boolean
+        avatarUrl:
+          type: ["string", "null"]
+        initials:
+          type: string
+        profileUrl:
+          type: ["string", "null"]
+        signOutUrl:
+          type: string
+
+    ContainerStatus:
+      type: string
+      enum:
+        - running
+        - healthy
+        - unhealthy
+        - exited
+        - unknown
+        - none
+
+    ServiceItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - description
+        - url
+        - icon
+        - containerStatus
+        - openInNewTab
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        url:
+          type: string
+        icon:
+          type: string
+        container:
+          type: ["string", "null"]
+        containerStatus:
+          $ref: "#/components/schemas/ContainerStatus"
+        openInNewTab:
+          type: boolean
+
+    ServiceGroup:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - collapsed
+        - services
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        icon:
+          type: ["string", "null"]
+        collapsed:
+          type: boolean
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceItem"
+
+    ServicesResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - groups
+        - updatedAt
+      properties:
+        title:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceGroup"
+        updatedAt:
+          type: string
+          format: date-time
+
+    DiskUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - mountPath
+        - usedBytes
+        - totalBytes
+        - freeBytes
+        - usedPercent
+      properties:
+        mountPath:
+          type: string
+        usedBytes:
+          type: integer
+          format: int64
+        totalBytes:
+          type: integer
+          format: int64
+        freeBytes:
+          type: integer
+          format: int64
+        usedPercent:
+          type: number
+          format: double
+
+    TempBand:
+      type: string
+      enum:
+        - cool
+        - warm
+        - hot
+
+    TelemetryResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceState
+        - collectedAt
+        - degradedReasons
+      properties:
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        collectedAt:
+          type: string
+          format: date-time
+        cpuPercent:
+          type: ["number", "null"]
+          format: double
+        memoryUsedBytes:
+          type: ["integer", "null"]
+          format: int64
+        memoryTotalBytes:
+          type: ["integer", "null"]
+          format: int64
+        memoryPercent:
+          type: ["number", "null"]
+          format: double
+        uptimeSeconds:
+          type: ["integer", "null"]
+          format: int64
+        cpuTempCelsius:
+          type: ["number", "null"]
+          format: double
+        cpuTempBand:
+          anyOf:
+            - $ref: "#/components/schemas/TempBand"
+            - type: "null"
+        rootDisk:
+          anyOf:
+            - $ref: "#/components/schemas/DiskUsage"
+            - type: "null"
+        storageDisk:
+          anyOf:
+            - $ref: "#/components/schemas/DiskUsage"
+            - type: "null"
+        networkRxBytesPerSec:
+          type: ["number", "null"]
+          format: double
+        networkTxBytesPerSec:
+          type: ["number", "null"]
+          format: double
+        degradedReasons:
+          type: array
+          items:
+            type: string
+
+    WeatherResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceState
+        - locationName
+      properties:
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        locationName:
+          type: string
+        temperatureCelsius:
+          type: ["number", "null"]
+          format: double
+        conditionCode:
+          type: ["integer", "null"]
+        conditionLabel:
+          type: ["string", "null"]
+        windSpeedKmh:
+          type: ["number", "null"]
+          format: double
+        humidityPercent:
+          type: ["number", "null"]
+          format: double
+        isDay:
+          type: ["boolean", "null"]
+        fetchedAt:
+          type: ["string", "null"]
+          format: date-time
+        degradedReason:
+          type: ["string", "null"]
+
+    MediaHighlightsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceState
+        - username
+      properties:
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        username:
+          type: string
+        lastUpdated:
+          type: ["string", "null"]
+          format: date-time
+        hoursWatched:
+          type: ["number", "null"]
+          format: double
+        totalPlays:
+          type: ["integer", "null"]
+        moviesCompleted:
+          type: ["integer", "null"]
+        episodesCompleted:
+          type: ["integer", "null"]
+        topTitle:
+          type: ["string", "null"]
+        lastWatchedTitle:
+          type: ["string", "null"]
+        statsUrl:
+          type: ["string", "null"]
+        wrappedUrl:
+          type: ["string", "null"]
+        degradedReason:
+          type: ["string", "null"]
+
+    SecurityJail:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - activeBans
+        - totalBans
+        - status
+      properties:
+        name:
+          type: string
+        activeBans:
+          type: integer
+        totalBans:
+          type: integer
+        status:
+          type: string
+
+    SecurityEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - timestamp
+        - source
+        - action
+        - summary
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        source:
+          type: string
+        action:
+          type: string
+        summary:
+          type: string
+
+    SecurityStatusResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceState
+        - threatLevel
+        - activeBans
+        - totalBans24h
+        - flaggedProbes24h
+        - geoIpDrops24h
+        - jails
+        - recentEvents
+        - crowdsecDecisions
+      properties:
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        lastUpdated:
+          type: ["string", "null"]
+          format: date-time
+        threatLevel:
+          type: string
+          enum:
+            - low
+            - elevated
+            - high
+            - unknown
+        activeBans:
+          type: integer
+        totalBans24h:
+          type: integer
+        flaggedProbes24h:
+          type: integer
+        geoIpDrops24h:
+          type: integer
+        jails:
+          type: array
+          items:
+            $ref: "#/components/schemas/SecurityJail"
+        recentEvents:
+          type: array
+          items:
+            $ref: "#/components/schemas/SecurityEvent"
+        crowdsecStatus:
+          type: ["string", "null"]
+        crowdsecDecisions:
+          type: integer
+        degradedReason:
+          type: ["string", "null"]
+
+    BackupRepository:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - tier
+        - sizeBytes
+        - snapshotCount
+        - status
+      properties:
+        name:
+          type: string
+        tier:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        snapshotCount:
+          type: integer
+        lastSnapshotAt:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          type: string
+          enum:
+            - ok
+            - stale
+            - error
+            - unknown
+
+    BackupStatusResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceState
+        - overallStatus
+        - verifyStatus
+        - repositories
+        - errors
+      properties:
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        overallStatus:
+          type: string
+          enum:
+            - ok
+            - stale
+            - error
+            - missing
+        lastUpdated:
+          type: ["string", "null"]
+          format: date-time
+        lastRunAt:
+          type: ["string", "null"]
+          format: date-time
+        lastVerifyAt:
+          type: ["string", "null"]
+          format: date-time
+        verifyStatus:
+          type: string
+          enum:
+            - ok
+            - failed
+            - stale
+            - unknown
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/BackupRepository"
+        errors:
+          type: array
+          items:
+            type: string
+        degradedReason:
+          type: ["string", "null"]
+
+    UpdateItem:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - currentVersion
+        - latestVersion
+        - pinned
+      properties:
+        name:
+          type: string
+        currentVersion:
+          type: string
+        latestVersion:
+          type: string
+        pinned:
+          type: boolean
+        releaseUrl:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+
+    UpdatesStatusResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceState
+        - pendingCount
+        - items
+      properties:
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        lastUpdated:
+          type: ["string", "null"]
+          format: date-time
+        pendingCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpdateItem"
+        degradedReason:
+          type: ["string", "null"]
+
+    UpdateRefreshResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - requestedAt
+        - message
+      properties:
+        status:
+          type: string
+          enum:
+            - accepted
+            - queued
+        requestedAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    AdminShortcut:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - label
+        - url
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        description:
+          type: ["string", "null"]
+        url:
+          type: string
+        icon:
+          type: ["string", "null"]
+
+    AdminShortcutsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - shortcuts
+      properties:
+        shortcuts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminShortcut"

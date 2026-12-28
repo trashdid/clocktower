@@ -1,0 +1,33 @@
+{
+  "_note": "Provisional sample shape for pluggable UpdatesAdapter (raw host-exported JSON schema TBD per Invariant #12). Scenario: pending updates for outdated/unpinned services.",
+  "generatedAt": "2026-12-28T20:45:00Z",
+  "status": "pending",
+  "pendingCount": 3,
+  "outdatedServices": [
+    {
+      "service": "jellyfin",
+      "currentVersion": "10.10.2",
+      "latestVersion": "10.10.3",
+      "pinned": true,
+      "releaseUrl": "https://github.com/jellyfin/jellyfin/releases/tag/v10.10.3",
+      "notes": "Bugfix release addressing subtitle transcode fallback."
+    },
+    {
+      "service": "immich-server",
+      "currentVersion": "v1.122.3",
+      "latestVersion": "v1.123.0",
+      "pinned": true,
+      "releaseUrl": "https://github.com/immich-app/immich/releases/tag/v1.123.0",
+      "notes": "Review database migration notes before upgrading."
+    },
+    {
+      "service": "streamystats",
+      "currentVersion": "latest",
+      "latestVersion": "unpinned",
+      "pinned": false,
+      "releaseUrl": "https://github.com/fredrikburmester/streamystats/releases",
+      "notes": "Container uses unpinned :latest tag; consider pinning a release tag."
+    }
+  ],
+  "notes": "2 pinned container upgrades available; 1 unpinned image flagged."
+}

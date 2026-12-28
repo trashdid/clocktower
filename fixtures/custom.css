@@ -1,0 +1,99 @@
+/* ==========================================================================
+   Clocktower Sample Runtime Override: "Midnight Teal" Alternate Theme
+   Mount read-only at CLOCKTOWER_CUSTOM_CSS_PATH (max 512 KiB).
+   Loaded after core app CSS to override Clocktower Default tokens.
+   ========================================================================== */
+
+:root,
+[data-ct-theme] {
+  /* Surfaces & Glass */
+  --ct-bg-canvas: #061016;
+  --ct-bg-surface: rgba(11, 24, 34, 0.76);
+  --ct-bg-surface-elevated: rgba(16, 33, 46, 0.88);
+  --ct-bg-glass: rgba(12, 27, 38, 0.64);
+  --ct-border-subtle: rgba(148, 163, 184, 0.16);
+  --ct-border-accent: rgba(45, 212, 191, 0.42);
+  --ct-backdrop-blur: 18px;
+
+  /* Typography */
+  --ct-text-primary: #f1f5f9;
+  --ct-text-secondary: #cbd5e1;
+  --ct-text-muted: #94a3b8;
+  --ct-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --ct-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Brand & Semantic Colors */
+  --ct-accent-primary: #2dd4bf;
+  --ct-accent-secondary: #38bdf8;
+  --ct-accent-tertiary: #14b8a6;
+  --ct-status-ok: #10b981;
+  --ct-status-warn: #f59e0b;
+  --ct-status-error: #f43f5e;
+  --ct-glow-primary: 0 0 24px rgba(45, 212, 191, 0.28);
+
+  /* Radii */
+  --ct-radius-sm: 0.5rem;
+  --ct-radius-md: 0.85rem;
+  --ct-radius-lg: 1.15rem;
+  --ct-radius-pill: 9999px;
+}
+
+[data-ct-shell] {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(45, 212, 191, 0.14), transparent 42%),
+    radial-gradient(circle at 88% 14%, rgba(56, 189, 248, 0.12), transparent 38%),
+    var(--ct-bg-canvas);
+}
+
+[data-ct-hero] {
+  border-color: var(--ct-border-accent);
+  box-shadow: var(--ct-glow-primary);
+}
+
+[data-ct-telemetry-bar],
+[data-ct-weather-widget],
+[data-ct-media-strip],
+[data-ct-admin-bar] {
+  backdrop-filter: blur(var(--ct-backdrop-blur));
+  background-color: var(--ct-bg-glass);
+  border-color: var(--ct-border-subtle);
+}
+
+[data-ct-admin-pill][data-ct-status="ok"] {
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+[data-ct-admin-pill][data-ct-status="stale"],
+[data-ct-admin-pill][data-ct-status="warn"] {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-ct-admin-pill][data-ct-status="error"] {
+  border-color: rgba(244, 63, 94, 0.5);
+}
+
+[data-ct-admin-modal] {
+  background-color: var(--ct-bg-surface-elevated);
+  border-color: var(--ct-border-accent);
+}
+
+[data-ct-group] {
+  border-radius: var(--ct-radius-lg);
+}
+
+[data-ct-service-card] {
+  background-color: var(--ct-bg-surface);
+  border-radius: var(--ct-radius-md);
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+[data-ct-service-card]:hover {
+  border-color: var(--ct-border-accent);
+  box-shadow: var(--ct-glow-primary);
+  transform: translateY(-1px);
+}
+
+[data-ct-command-palette] {
+  background-color: var(--ct-bg-surface-elevated);
+  border-color: var(--ct-border-accent);
+}

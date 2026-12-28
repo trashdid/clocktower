@@ -1,0 +1,7 @@
+{
+  "_note": "Intentionally malformed JSON fixture to test parser resilience and degraded error handling.",
+  "generatedAt": "2026-12-28T21:00:00Z",
+  "status": "error",
+  "fail2ban": {
+    "jails": [
+      { "name": "sshd", "currentlyBanned": 1

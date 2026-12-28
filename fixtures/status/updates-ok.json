@@ -1,0 +1,8 @@
+{
+  "_note": "Provisional sample shape for pluggable UpdatesAdapter (raw host-exported JSON schema TBD per Invariant #12).",
+  "generatedAt": "2026-12-28T20:00:00Z",
+  "status": "ok",
+  "pendingCount": 0,
+  "outdatedServices": [],
+  "notes": "All pinned containers and host packages are up to date."
+}

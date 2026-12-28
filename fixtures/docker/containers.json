@@ -1,0 +1,277 @@
+[
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111101",
+    "Names": ["/jellyfin"],
+    "Image": "jellyfin/jellyfin:10.10.3",
+    "State": "running",
+    "Status": "Up 6 days (healthy)",
+    "Created": 1798000000,
+    "Labels": {
+      "com.docker.compose.service": "jellyfin"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111102",
+    "Names": ["/jellyseerr"],
+    "Image": "fallenbagel/jellyseerr:2.2.0",
+    "State": "running",
+    "Status": "Up 6 days (healthy)",
+    "Created": 1798000100,
+    "Labels": {
+      "com.docker.compose.service": "jellyseerr"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111103",
+    "Names": ["/streamystats"],
+    "Image": "fredrikburmester/streamystats:latest",
+    "State": "running",
+    "Status": "Up 4 days",
+    "Created": 1798000200,
+    "Labels": {
+      "com.docker.compose.service": "streamystats"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111104",
+    "Names": ["/navidrome"],
+    "Image": "deluan/navidrome:0.54.0",
+    "State": "running",
+    "Status": "Up 6 days (healthy)",
+    "Created": 1798000300,
+    "Labels": {
+      "com.docker.compose.service": "navidrome"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111105",
+    "Names": ["/audiobookshelf"],
+    "Image": "ghcr.io/advplyr/audiobookshelf:2.17.5",
+    "State": "running",
+    "Status": "Up 2 hours (unhealthy)",
+    "Created": 1798000400,
+    "Labels": {
+      "com.docker.compose.service": "audiobookshelf"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111106",
+    "Names": ["/nextcloud"],
+    "Image": "nextcloud:30.0-fpm",
+    "State": "running",
+    "Status": "Up 12 days (healthy)",
+    "Created": 1798000500,
+    "Labels": {
+      "com.docker.compose.service": "nextcloud"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111107",
+    "Names": ["/immich-server"],
+    "Image": "ghcr.io/immich-app/immich-server:v1.123.0",
+    "State": "running",
+    "Status": "Up 5 days (healthy)",
+    "Created": 1798000600,
+    "Labels": {
+      "com.docker.compose.service": "immich-server"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111108",
+    "Names": ["/paperless-ngx"],
+    "Image": "ghcr.io/paperless-ngx/paperless-ngx:2.13.5",
+    "State": "running",
+    "Status": "Up 10 days (healthy)",
+    "Created": 1798000700,
+    "Labels": {
+      "com.docker.compose.service": "paperless-ngx"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111109",
+    "Names": ["/restic-browser"],
+    "Image": "ghcr.io/emuell/restic-browser:0.3.2",
+    "State": "running",
+    "Status": "Up 3 days",
+    "Created": 1798000800,
+    "Labels": {
+      "com.docker.compose.service": "restic-browser"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111110",
+    "Names": ["/artcraft-penpot"],
+    "Image": "penpotapp/frontend:2.4.0",
+    "State": "running",
+    "Status": "Up 8 days (healthy)",
+    "Created": 1798000900,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-penpot"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111111",
+    "Names": ["/artcraft-excalidraw"],
+    "Image": "excalidraw/excalidraw:latest",
+    "State": "running",
+    "Status": "Up 8 days",
+    "Created": 1798001000,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-excalidraw"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111112",
+    "Names": ["/artcraft-drawio"],
+    "Image": "jgraph/drawio:24.7.17",
+    "State": "running",
+    "Status": "Up 8 days (healthy)",
+    "Created": 1798001100,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-drawio"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111113",
+    "Names": ["/artcraft-raster"],
+    "Image": "ghcr.io/example/raster-studio:1.4.0",
+    "State": "running",
+    "Status": "Up 3 days",
+    "Created": 1798001200,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-raster"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111114",
+    "Names": ["/artcraft-kitsu"],
+    "Image": "cgwire/cgwire:latest",
+    "State": "running",
+    "Status": "Up 6 days (healthy)",
+    "Created": 1798001300,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-kitsu"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111115",
+    "Names": ["/artcraft-comfyui"],
+    "Image": "ghcr.io/example/comfyui:0.3.1",
+    "State": "exited",
+    "Status": "Exited (0) 3 hours ago",
+    "Created": 1798001400,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-comfyui"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111116",
+    "Names": ["/artcraft-flamenco"],
+    "Image": "ghcr.io/example/flamenco:3.5",
+    "State": "running",
+    "Status": "Up 14 hours (unhealthy)",
+    "Created": 1798001500,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-flamenco"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111117",
+    "Names": ["/artcraft-minio"],
+    "Image": "quay.io/minio/minio:RELEASE.2025-01-01",
+    "State": "running",
+    "Status": "Up 12 days (healthy)",
+    "Created": 1798001600,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-minio"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111118",
+    "Names": ["/artcraft-forgejo"],
+    "Image": "codeberg.org/forgejo/forgejo:9.0",
+    "State": "running",
+    "Status": "Up 12 days (healthy)",
+    "Created": 1798001700,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-forgejo"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111119",
+    "Names": ["/artcraft-outline"],
+    "Image": "outlinewiki/outline:0.81.0",
+    "State": "running",
+    "Status": "Up 6 days (healthy)",
+    "Created": 1798001800,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-outline"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111120",
+    "Names": ["/artcraft-planka"],
+    "Image": "ghcr.io/plankanban/planka:1.24.0",
+    "State": "running",
+    "Status": "Up 6 days (healthy)",
+    "Created": 1798001900,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-planka"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111121",
+    "Names": ["/artcraft-hedgedoc"],
+    "Image": "quay.io/hedgedoc/hedgedoc:1.10.2",
+    "State": "running",
+    "Status": "Up 6 days",
+    "Created": 1798002000,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-hedgedoc"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111122",
+    "Names": ["/artcraft-affine"],
+    "Image": "ghcr.io/toeverything/affine:stable",
+    "State": "running",
+    "Status": "Up 4 days (healthy)",
+    "Created": 1798002100,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-affine"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111123",
+    "Names": ["/artcraft-refs"],
+    "Image": "ghcr.io/immich-app/immich-server:v1.123.0",
+    "State": "running",
+    "Status": "Up 5 days (healthy)",
+    "Created": 1798002200,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-refs"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111124",
+    "Names": ["/artcraft-n8n"],
+    "Image": "n8nio/n8n:1.73.1",
+    "State": "running",
+    "Status": "Up 9 days (healthy)",
+    "Created": 1798002300,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-n8n"
+    }
+  },
+  {
+    "Id": "1111111111111111111111111111111111111111111111111111111111111125",
+    "Names": ["/artcraft-fonts"],
+    "Image": "ghcr.io/example/font-vault:1.1.0",
+    "State": "exited",
+    "Status": "Exited (1) 25 minutes ago",
+    "Created": 1798002400,
+    "Labels": {
+      "com.docker.compose.service": "artcraft-fonts"
+    }
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "_note": "Provisional sample shape for pluggable MediaHighlightsAdapter (raw host-exported JSON schema TBD per Invariant #12).",
+  "username": "alice",
+  "lastUpdated": "2026-12-28T21:00:00Z",
+  "hoursWatched": 42.5,
+  "totalPlays": 67,
+  "moviesCompleted": 11,
+  "episodesCompleted": 56,
+  "topTitle": "Severance",
+  "lastWatchedTitle": "Dune: Part Two",
+  "statsUrl": "https://stats.home.example.test",
+  "wrappedUrl": "https://stats.home.example.test/wrapped/alice"
+}

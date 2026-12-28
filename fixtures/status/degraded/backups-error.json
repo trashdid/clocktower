@@ -1,0 +1,38 @@
+{
+  "_note": "Provisional sample shape for pluggable BackupAdapter (raw host-exported JSON schema TBD per Invariant #12). Scenario: nightly backup failure and verify error.",
+  "generatedAt": "2026-12-28T03:18:00Z",
+  "status": "error",
+  "lastNightlyRun": {
+    "startedAt": "2026-12-28T03:00:00Z",
+    "finishedAt": "2026-12-28T03:17:44Z",
+    "result": "error",
+    "snapshotsCreated": 1,
+    "errors": [
+      "restic snapshot failed for repository hdd-archive: target volume busy or unreachable",
+      "weekly integrity check reported 1 missing pack file in test fixture"
+    ]
+  },
+  "repositories": [
+    {
+      "name": "hdd-archive",
+      "tier": "HDD",
+      "totalSizeBytes": 4294967296000,
+      "snapshotCount": 42,
+      "lastVerifyAt": "2026-12-27T05:10:00Z",
+      "verifyStatus": "error"
+    },
+    {
+      "name": "nvme-fast",
+      "tier": "NVMe",
+      "totalSizeBytes": 312458870784,
+      "snapshotCount": 30,
+      "lastVerifyAt": "2026-12-27T04:45:00Z",
+      "verifyStatus": "ok"
+    }
+  ],
+  "weeklyVerifyDrill": {
+    "lastRunAt": "2026-12-27T05:10:00Z",
+    "result": "error",
+    "samplePercent": 5
+  }
+}

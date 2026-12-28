@@ -1,6 +1,6 @@
 # Deployment Contract
 
-Defines the target runtime environment and container boundaries for Clocktower on the Ubuntu Linux home server.
+Defines the target runtime environment, least-privilege container boundaries, and configuration surface for Clocktower on the Ubuntu Linux home server.
 
 ---
 
@@ -10,41 +10,46 @@ Defines the target runtime environment and container boundaries for Clocktower o
 - **Orchestration:** Docker Compose.
 - **Ingress & Auth:** Nginx Proxy Manager (OpenResty) + Authentik Forward Auth.
   - NPM forwards requests with standard Authentik headers (`X-authentik-username`, `X-authentik-groups`, `X-authentik-name`, `X-authentik-email`).
-  - No custom Nginx Lua scripts—Clocktower serves both its frontend and `/api/*` endpoints directly.
+  - No custom Nginx Lua scripts—Clocktower serves both its embedded React frontend and `/api/v1/*` endpoints directly.
 
 ## 2. Container Packaging & Networking
 
-- **Image:** Single Docker container image containing frontend and backend.
-- **Port:** Exposes one internal HTTP port (e.g., `3000`). **No host ports published** in production Compose.
-- **Healthcheck:** Unauthenticated `GET /healthz` endpoint.
+- **Image:** Single distroless/static Docker container image containing the Go backend and embedded React SPA (`gcr.io/distroless/static-debian12:nonroot`, per `ADR-001`).
+- **Port:** Exposes one internal HTTP port (`3000`, configurable via `CLOCKTOWER_ADDR`). **No host ports published** in production Compose.
+- **Healthcheck:** Unauthenticated `GET /healthz` endpoint (`security: []`) plus built-in `--healthcheck` CLI flag on the Go binary.
 - **Docker Bridge Networks (external, pre-existing):**
   1. `proxy-tier` — Reverse proxy ingress from Nginx Proxy Manager and internal access to Authentik's Core API.
-  2. `docker-proxynet` — Internal-only network providing read-only access to `docker-socket-proxy` (`http://docker-proxy:2375`).
+  2. `docker-proxynet` — Internal-only network providing read-only access to `docker-socket-proxy` (`http://docker-proxy:2375`). Never use `network_mode: host` or mount `/var/run/docker.sock`.
 
 ## 3. Volume Mount Contract
 
-Keep host mounts minimal and read-only wherever possible:
+Keep host mounts minimal and read-only wherever possible (see `ADR-002` and `context/integrations/CONTEXT.md` for per-source contracts):
 
-| Purpose | Mode | Notes |
-| :--- | :--- | :--- |
-| Service catalog config (YAML or JSON) | `:ro` | Mounted so editing services/groups never requires an image rebuild. |
-| Custom icons directory | `:ro` | Served dynamically at runtime so adding icons never requires a restart or rebuild. |
-| Status JSON directory | `:ro` *(or scoped `:rw` only for update trigger path)* | Host-exported JSONs for security, backups, service updates, and per-user media highlights. |
-| On-demand update refresh trigger | `:rw` *(scoped mount/path)* | Writes a trigger file watched by systemd on the host to kick off an update check. |
-| Bulk storage capacity probe *(optional)* | `:ro` | `/mnt/storage/.stats:/mnt/storage:ro` — empty directory strictly for `statvfs` capacity reads without exposing user data. |
+| Purpose | Container Path (Default) | Mode | Env Var | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Service catalog config (YAML) | `/config/services.yaml` | `:ro` | `CLOCKTOWER_SERVICES_CONFIG_PATH` | YAML catalog (`services.yaml`); hot-reloaded on `mtime` change with zero image rebuild. |
+| Custom icons directory | `/config/icons` | `:ro` | `CLOCKTOWER_ICONS_DIR` | Served dynamically at `GET /icons/{filename}` with path-traversal protection. |
+| Custom CSS override *(optional)* | `/config/custom.css` | `:ro` | `CLOCKTOWER_CUSTOM_CSS_PATH` | Single optional `:ro` CSS file overriding the **Clocktower Default** theme (`GET /custom.css`, 512 KiB / `524,288` B cap, `200 OK` comment fallback when unmounted). |
+| Per-user media highlights JSONs | `/status/media` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR` | `<sanitized-username>.json` per-user files; raw host JSON schema marked `TBD` behind pluggable adapter. |
+| Security & IPS status JSON | `/status/security.json` | `:ro` | `CLOCKTOWER_SECURITY_STATUS_PATH` | Host-exported Fail2Ban/CrowdSec/GeoIP2 JSON; raw schema marked `TBD` behind pluggable adapter. |
+| Backup & DR status JSON | `/status/backups.json` | `:ro` | `CLOCKTOWER_BACKUP_STATUS_PATH` | Host-exported Restic nightly/weekly status JSON; raw schema marked `TBD` behind pluggable adapter. |
+| Service updates status JSON | `/status/updates.json` | `:ro` | `CLOCKTOWER_UPDATES_STATUS_PATH` | Host-exported updates report JSON; raw schema marked `TBD` behind pluggable adapter. |
+| On-demand update refresh trigger | `/triggers/updates-refresh.trigger` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Scoped `:rw` mount/path written atomically (with cooldown debounce) and watched by host systemd. |
+| Bulk storage capacity probe *(optional)* | `/mnt/storage` | `:ro` | `CLOCKTOWER_STORAGE_PROBE_PATH` | `/mnt/storage/.stats:/mnt/storage:ro` — empty directory strictly for `statvfs` capacity reads without exposing user data. |
+| CPU thermal sensors *(optional)* | `/sys/class/thermal` | `:ro` | `CLOCKTOWER_THERMAL_PATH` | Read-only kernel thermal zone sysfs counters (`/sys/class/hwmon:ro` supported as fallback). |
+| Hardware monitor sensors *(optional)* | `/sys/class/hwmon` | `:ro` | — | Optional read-only hwmon sysfs fallback when `/sys/class/thermal` is absent. |
+| Host NIC stats *(optional)* | `/host/net-stats` | `:ro` | `CLOCKTOWER_NET_STATS_PATH` | Scoped `:ro` mount of host NIC `statistics` directory (`rx_bytes`/`tx_bytes` only); optional `CLOCKTOWER_TELEMETRY_JSON_PATH` fallback also supported. |
 
-> [!NOTE]
-> Exact container mount paths and trigger file location will be finalized once integration contracts are filled in `context/integrations/`.
+> [!IMPORTANT]
+> **Prohibited Mounts & Modes:** Never mount `/var/run/docker.sock`, host `/proc`, host `/mnt/storage` user data directories, or run with `network_mode: host`. Container `/proc/stat`, `/proc/meminfo`, and `/proc/uptime` are read directly inside the container (`CLOCKTOWER_PROC_PATH`, default `/proc`).
 
 ## 4. Configuration & Secrets Boundary
 
-- **Environment variables (`.env`):**
-  - Authentik internal Core API URL and read-only API token.
-  - Authentik user profile URL and sign-out path (`/outpost.goauthentik.io/sign_out`).
-  - Admin authorization config (admin group name such as `authentik Admins`, and/or designated admin username).
-  - Weather location / OpenMeteo configuration and cache TTL.
-  - External admin tool shortcut URLs (metrics dashboard, live container logs).
-  - `docker-socket-proxy` base URL (default `http://docker-proxy:2375`).
-  - File/directory paths for config, icons, status JSONs, and update trigger (overridable for offsite dev with `fixtures/`).
-- **Mounted config file:**
-  - Service groups and service card definitions (name, description, URL, icon, Docker container name, optional allowed groups).
+- **Environment variables (`.env`, never committed to git):**
+  - **Server:** `CLOCKTOWER_ADDR` (default `:3000`).
+  - **Authentik:** `CLOCKTOWER_AUTHENTIK_URL`, `CLOCKTOWER_AUTHENTIK_TOKEN` (read-only Core API token), `CLOCKTOWER_AUTHENTIK_USER_PROFILE_URL`, `CLOCKTOWER_AUTHENTIK_SIGNOUT_URL` (default `/outpost.goauthentik.io/sign_out`), `CLOCKTOWER_ADMIN_GROUP` (default `authentik Admins`), `CLOCKTOWER_ADMIN_USER`, `CLOCKTOWER_AUTHENTIK_CACHE_TTL` (default `5m`).
+  - **Docker Socket Proxy:** `CLOCKTOWER_DOCKER_PROXY_URL` (default `http://docker-proxy:2375`), `CLOCKTOWER_DOCKER_CACHE_TTL` (default `15s`).
+  - **Catalog, Icons & Theme Override:** `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH`.
+  - **Telemetry & Weather:** `CLOCKTOWER_PROC_PATH`, `CLOCKTOWER_STORAGE_PROBE_PATH`, `CLOCKTOWER_THERMAL_PATH`, `CLOCKTOWER_NET_STATS_PATH`, `CLOCKTOWER_TELEMETRY_JSON_PATH`, `CLOCKTOWER_WEATHER_URL` (default `https://api.open-meteo.com/v1/forecast`), `CLOCKTOWER_WEATHER_LAT`, `CLOCKTOWER_WEATHER_LON`, `CLOCKTOWER_WEATHER_LOCATION_NAME`, `CLOCKTOWER_WEATHER_CACHE_TTL` (default `15m`).
+  - **Media & Admin Status / Triggers:** `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_MEDIA_STALE_AFTER` (default `24h`), `CLOCKTOWER_MEDIA_STATS_URL`, `CLOCKTOWER_MEDIA_WRAPPED_URL`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_SECURITY_STALE_AFTER` (default `2h`), `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_BACKUP_STALE_AFTER` (default `26h`), `CLOCKTOWER_UPDATES_STATUS_PATH`, `CLOCKTOWER_UPDATES_STALE_AFTER` (default `24h`), `CLOCKTOWER_UPDATES_TRIGGER_PATH`, `CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN` (default `60s`), and admin shortcut URLs (`CLOCKTOWER_ADMIN_METRICS_URL`, `CLOCKTOWER_ADMIN_LOGS_URL`, or configured shortcut list).
+- **Authoritative Integration Shelf:** Exact transport, caching, staleness thresholds, and `TBD` raw host JSON boundaries for each source live in `context/integrations/`.
