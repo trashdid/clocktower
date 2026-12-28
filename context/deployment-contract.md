@@ -8,8 +8,7 @@ Defines the target runtime environment, least-privilege container boundaries, an
 
 - **Host OS:** Ubuntu Linux home server.
 - **Orchestration:** Docker Compose.
-- **Ingress & Auth:** Nginx Proxy Manager (OpenResty) + Authentik Forward Auth.
-  - NPM forwards requests with standard Authentik headers (`X-authentik-username`, `X-authentik-groups`, `X-authentik-name`, `X-authentik-email`).
+- **Ingress & Auth:** Any reverse proxy (Nginx Proxy Manager, Traefik, Caddy, etc.) using either **Native OIDC** (`CLOCKTOWER_AUTH_MODE=oidc`) or **Generic Forward Auth** (`CLOCKTOWER_AUTH_MODE=forward_auth` with configurable identity headers).
   - No custom Nginx Lua scripts—Clocktower serves both its embedded React frontend and `/api/v1/*` endpoints directly.
 
 ## 2. Container Packaging & Networking
@@ -18,7 +17,7 @@ Defines the target runtime environment, least-privilege container boundaries, an
 - **Port:** Exposes one internal HTTP port (`3000`, configurable via `CLOCKTOWER_ADDR`). **No host ports published** in production Compose.
 - **Healthcheck:** Unauthenticated `GET /healthz` endpoint (`security: []`) plus built-in `--healthcheck` CLI flag on the Go binary.
 - **Docker Bridge Networks (external, pre-existing):**
-  1. `proxy-tier` — Reverse proxy ingress from Nginx Proxy Manager and internal access to Authentik's Core API.
+  1. `proxy-tier` — Reverse proxy ingress (and outbound access to the configured OIDC issuer when `CLOCKTOWER_AUTH_MODE=oidc`).
   2. `docker-proxynet` — Internal-only network providing read-only access to `docker-socket-proxy` (`http://docker-proxy:2375`). Never use `network_mode: host` or mount `/var/run/docker.sock`.
 
 ## 3. Volume Mount Contract
@@ -47,7 +46,7 @@ Keep host mounts minimal and read-only wherever possible (see `ADR-002` and `con
 
 - **Environment variables (`.env`, never committed to git):**
   - **Server:** `CLOCKTOWER_ADDR` (default `:3000`).
-  - **Authentik:** `CLOCKTOWER_AUTHENTIK_URL`, `CLOCKTOWER_AUTHENTIK_TOKEN` (read-only Core API token), `CLOCKTOWER_AUTHENTIK_USER_PROFILE_URL`, `CLOCKTOWER_AUTHENTIK_SIGNOUT_URL` (default `/outpost.goauthentik.io/sign_out`), `CLOCKTOWER_ADMIN_GROUP` (default `authentik Admins`), `CLOCKTOWER_ADMIN_USER`, `CLOCKTOWER_AUTHENTIK_CACHE_TTL` (default `5m`).
+  - **Authentication & RBAC (`ADR-003`):** `CLOCKTOWER_AUTH_MODE` (`forward_auth` | `oidc`), `CLOCKTOWER_ADMIN_GROUP` (default `admins`), `CLOCKTOWER_ADMIN_USER`, `CLOCKTOWER_AUTH_PROFILE_URL`, `CLOCKTOWER_AUTH_SIGNOUT_URL`; Forward Auth headers (`CLOCKTOWER_AUTH_HEADER_USER`, `CLOCKTOWER_AUTH_HEADER_GROUPS`, `CLOCKTOWER_AUTH_HEADER_NAME`, `CLOCKTOWER_AUTH_HEADER_EMAIL`, `CLOCKTOWER_AUTH_HEADER_AVATAR`, `CLOCKTOWER_AUTH_GROUP_DELIMITERS`); Native OIDC (`CLOCKTOWER_OIDC_ISSUER_URL`, `CLOCKTOWER_OIDC_CLIENT_ID`, `CLOCKTOWER_OIDC_CLIENT_SECRET`, `CLOCKTOWER_OIDC_REDIRECT_URL`, `CLOCKTOWER_OIDC_SCOPES`, `CLOCKTOWER_OIDC_SESSION_SECRET`, `CLOCKTOWER_OIDC_SESSION_TTL`, `CLOCKTOWER_OIDC_COOKIE_NAME`, `CLOCKTOWER_OIDC_COOKIE_SECURE`, `CLOCKTOWER_OIDC_CLAIM_USER`, `CLOCKTOWER_OIDC_CLAIM_GROUPS`, `CLOCKTOWER_OIDC_CLAIM_NAME`, `CLOCKTOWER_OIDC_CLAIM_EMAIL`, `CLOCKTOWER_OIDC_CLAIM_AVATAR`, `CLOCKTOWER_OIDC_SKIP_USERINFO`, `CLOCKTOWER_OIDC_POST_LOGOUT_REDIRECT_URL`, `CLOCKTOWER_OIDC_HTTP_TIMEOUT`).
   - **Docker Socket Proxy:** `CLOCKTOWER_DOCKER_PROXY_URL` (default `http://docker-proxy:2375`), `CLOCKTOWER_DOCKER_CACHE_TTL` (default `15s`).
   - **Catalog, Icons & Theme Override:** `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH`.
   - **Telemetry & Weather:** `CLOCKTOWER_PROC_PATH`, `CLOCKTOWER_STORAGE_PROBE_PATH`, `CLOCKTOWER_THERMAL_PATH`, `CLOCKTOWER_NET_STATS_PATH`, `CLOCKTOWER_TELEMETRY_JSON_PATH`, `CLOCKTOWER_WEATHER_URL` (default `https://api.open-meteo.com/v1/forecast`), `CLOCKTOWER_WEATHER_LAT`, `CLOCKTOWER_WEATHER_LON`, `CLOCKTOWER_WEATHER_LOCATION_NAME`, `CLOCKTOWER_WEATHER_CACHE_TTL` (default `15m`).

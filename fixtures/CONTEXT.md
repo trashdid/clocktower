@@ -1,6 +1,6 @@
 # fixtures/ — Offsite Development & Test Data Contract
 
-> **Role:** Factory shelf for sanitized local development and automated test fixtures. Because Clocktower is built offsite without direct access to the Ubuntu home server, Authentik, `docker-proxy`, or host cron jobs, every external dependency must be exercisable using fixtures stored here.
+> **Role:** Factory shelf for sanitized local development and automated test fixtures. Because Clocktower is built offsite without direct access to the Ubuntu home server, OIDC/Forward Auth IdP, `docker-proxy`, or host cron jobs, every external dependency must be exercisable using fixtures stored here.
 
 ## Rules
 
@@ -14,11 +14,11 @@
 
 | Fixture Path | Mirrors Contract | Purpose / Scenario |
 | :--- | :--- | :--- |
-| `fixtures/services.yaml` | `context/integrations/service-catalog.md` | Canonical v1 YAML catalog with 25 services across 3 groups: *Media* (5, `collapsed: false`), *Cloud & Storage* (4, `collapsed: false`, includes `authentik Admins`-only `restic-browser`), and *ArtCraft Creative Suite* (16, `collapsed: true`, scoped to `["artcraft", "authentik Admins"]`). |
+| `fixtures/services.yaml` | `context/integrations/service-catalog.md` | Canonical v1 YAML catalog with 25 services across 3 groups: *Media* (5, `collapsed: false`), *Cloud & Storage* (4, `collapsed: false`, includes `admins`-only `restic-browser`), and *ArtCraft Creative Suite* (16, `collapsed: true`, scoped to `["artcraft", "admins"]`). |
 | `fixtures/icons/*.svg` | `context/integrations/service-catalog.md` | 28 lightweight SVG icons covering every `icon:` referenced by all 3 groups (`group-*.svg`) and all 25 services in `fixtures/services.yaml`. |
 | `fixtures/custom.css` | `context/design-system.md`, `context/deployment-contract.md` | Sample alternate theme ("Midnight Teal") overriding `--ct-*` CSS custom properties and `data-ct-*` semantic DOM hooks (`<= 512 KiB`) for `CLOCKTOWER_CUSTOM_CSS_PATH`. |
-| `fixtures/authentik/users-alice.json` | `context/integrations/authentik.md` | Authentik Core API user lookup response for admin user `alice` (`authentik Admins` + `artcraft` groups, avatar URL present). |
-| `fixtures/authentik/users-bob.json` | `context/integrations/authentik.md` | Authentik Core API user lookup response for standard user `bob` (`media-users` group only, `avatar: null` to exercise initials/SVG avatar fallback and RBAC stripping). |
+| `fixtures/auth/userinfo-alice.json` | `context/integrations/authentication.md` | Standard OIDC UserInfo/claims fixture for admin user `alice` (`admins` + `artcraft` groups, `picture` URL present). |
+| `fixtures/auth/userinfo-bob.json` | `context/integrations/authentication.md` | Standard OIDC UserInfo/claims fixture for standard user `bob` (`media-users` group only, `picture: null` to exercise initials/SVG avatar fallback and RBAC stripping). |
 | `fixtures/docker/containers.json` | `context/integrations/docker-socket-proxy.md` | Docker Engine `/containers/json?all=true` payload matching containers in `fixtures/services.yaml`, exercising `healthy`, `unhealthy`, `running` (no healthcheck), and `exited` states. |
 | `fixtures/weather/openmeteo-forecast.json` | `context/integrations/host-telemetry-weather.md` | OpenMeteo `/v1/forecast` current weather JSON payload (`temperature_2m`, `relative_humidity_2m`, `weather_code`, `wind_speed_10m`, `is_day`). |
 | `fixtures/telemetry/host-metrics.json` | `context/integrations/host-telemetry-weather.md` | Optional host telemetry JSON fallback (`CLOCKTOWER_TELEMETRY_JSON_PATH`) when direct sysfs/NIC counters are unmounted offsite. |

@@ -13,7 +13,7 @@
 
 | Integration | Status | Visibility Scope | Contract File |
 | :--- | :--- | :--- | :--- |
-| Authentik (Forward-Auth + Core API) | Active | Authenticated User / Admin | [`authentik.md`](./authentik.md) |
+| Authentication & Identity (OIDC / Forward Auth) | Active (`ADR-003`) | Authenticated User / Admin | [`authentication.md`](./authentication.md) |
 | Service Catalog & Custom Icons (`services.yaml`) | Active | Authenticated User (RBAC-filtered) | [`service-catalog.md`](./service-catalog.md) |
 | Docker Socket Proxy (Container Health) | Active | Authenticated User | [`docker-socket-proxy.md`](./docker-socket-proxy.md) |
 | Host Telemetry & Weather (OpenMeteo) | Active | Authenticated User | [`host-telemetry-weather.md`](./host-telemetry-weather.md) |

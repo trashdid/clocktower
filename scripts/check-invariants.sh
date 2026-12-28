@@ -280,7 +280,7 @@ echo ""
 echo "[3/6] Checking integration contracts in context/integrations/..."
 
 ALL_CONTRACTS=(
-  "authentik.md"
+  "authentication.md"
   "docker-socket-proxy.md"
   "media-highlights.md"
   "host-telemetry-weather.md"

@@ -9,7 +9,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | `main` | `work/tasks/TASK-002-repo-hygiene-and-task-queue.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `verify-env.sh` exit 0; `check-repo-hygiene.sh` 5/5 PASS; `README.md` 845B CRLF -> 835B LF | `work/reports/PHASE-0-report.md` |
 | **Phase 1** | `phase/1-contracts-fixtures-ci` | `work/tasks/TASK-003-contracts-openapi-fixtures-ci.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make ci-local` PASS (`check-repo-hygiene.sh` 5/5, `check-invariants.sh` 6/6, `oapi-codegen` 13 ops, `actionlint`); 8 contracts; 25 services / 28 SVGs / 14 JSONs | `work/reports/PHASE-1-report.md` |
-| **Phase 2** | `phase/2-backend-core-rbac` | `work/tasks/TASK-004-backend-core-rbac.md` | Planned | — | — | — |
+| **Phase 2** | `phase/2-backend-core-rbac` | `work/tasks/TASK-004-backend-core-rbac.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-003` pluggable auth (Native OIDC + Generic Forward Auth); `make codegen-go`, `go test -race -cover` (80.0%–100.0% across 7 pkgs), `golangci-lint` (0 issues), `GOTOOLCHAIN=go1.26.12 govulncheck` (0 vulns), `make build`, `make ci-local` all PASS | `work/reports/PHASE-2-report.md` |
 | **Phase 3** | `phase/3-backend-integrations` | `work/tasks/TASK-005-backend-integrations.md` | Planned | — | — | — |
 | **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Planned | — | — | — |
 | **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Planned | — | — | — |
@@ -62,3 +62,26 @@
   - Keep `backend/internal/webui/dist/.gitkeep` intact for `//go:embed all:dist`, and generate Go chi server/types directly from `api/openapi.yaml` via `make codegen-go`.
   - Enforce `GET /custom.css` `524,288`-byte (`512 KiB`) cap and `200 OK` empty-comment fallback when `CLOCKTOWER_CUSTOM_CSS_PATH` is unset, and ensure Forward-Auth middleware fails closed (`401` on `/api/v1/*`, `403` on `/api/v1/admin/*`, `security: []` on `/healthz`, `/icons/*`, `/custom.css`).
   - Keep `api/` excluded or intentionally handled in `.dockerignore` if runtime does not embed raw `api/openapi.yaml`, and continue passing `make ci-local` before each phase closure.
+
+---
+
+## Phase 2 — Backend Core, Auth/RBAC, Catalog, Icons, Custom CSS & Healthz (`phase/2-backend-core-rbac`)
+
+- **Status:** Done (awaiting human verification, commit, and push on `phase/2-backend-core-rbac`)
+- **Base Commit:** `e5e81b8` (`HEAD -> phase/2-backend-core-rbac, origin/phase/2-backend-core-rbac, origin/main, origin/HEAD, main` — `Merge pull request #1 from trashdid/phase/1-contracts-fixtures-ci`)
+- **Deliverables:**
+  - `backend/` Go 1.26 module (`go.mod`, `go.sum`, `.golangci.yml`), `internal/api` (`oapi-codegen v2.9.0` generated `openapi.gen.go`, `1,115` lines, 13 operations), `internal/config` (production container defaults, zero hardcoded `fixtures/` paths), `internal/adapters` (Phase 3 interfaces + graceful stubs), and `internal/webui` (`//go:embed all:dist` with 0-byte `dist/.gitkeep` stub)
+  - `ADR-003` & `backend/internal/auth`: Provider-agnostic `Authenticator` interface supporting both **Generic Forward Auth** (`forward_auth`, configurable `Remote-*` / proxy headers, multi-header + custom delimiters) and **Native OIDC** (`oidc`, zero-dependency stdlib discovery, JWKS with rotation, PKCE `S256`, `RS*/PS*/ES*/EdDSA` JWS verification, configurable/nested claim mapping, optional UserInfo enrichment, AES-256-GCM encrypted `HttpOnly` session cookies, `/auth/login`, `/auth/callback`, `/auth/logout`), server-side `ComputeIsAdmin`, `ComputeInitials`, and fail-closed `401`/`403` RBAC middleware; updated `context/integrations/authentication.md`, `api/openapi.yaml`, `fixtures/auth/`, and `scripts/check-invariants.sh`
+  - `backend/internal/catalog`: `:ro` `services.yaml` (`version: 1`) mtime/size live reload with malformed-edit retention and RBAC group/service filtering, symlink/traversal-contained `GET /icons/{filename}` (`.svg`/`.png`/`.webp`, `nosniff`), and `GET /custom.css` (`524,288` B / 512 KiB cap, SHA-256 `ETag` + `304`, `200 OK` comment fallback)
+  - `backend/internal/server` & `backend/cmd/clocktower`: 13 OpenAPI operation handlers, fail-closed `405`/`404`/`400` API & icon route isolation, `--healthcheck` CLI probe, hardened HTTP server timeouts, `SIGINT`/`SIGTERM` graceful shutdown, and Gate 2 Challenger regression tests (`challenger_regression_test.go`)
+  - `work/reports/PHASE-2-report.md`, updated `work/phase-log.md`, and `work/tasks/TASK-004-backend-core-rbac.md` marked `Done`
+- **Verification Metrics:**
+  - `make codegen-go` + `git diff --exit-code`: **PASS (exit 0)** — deterministic `openapi.gen.go` (`sha256: eaf0bcb80b1b7251f0d361d9042646f46492f801afc1e2945516d4f0a01918e2`).
+  - `cd backend && go test -count=1 -race -cover ./...`: **PASS (exit 0)** — `cmd/clocktower` `80.0%`, `internal/adapters` `100.0%`, `internal/auth` `80.2%`, `internal/catalog` `87.0%`, `internal/config` `91.5%`, `internal/server` `90.7%`, `internal/webui` `80.4%`, zero races.
+  - `cd backend && golangci-lint run`: **PASS (exit 0)** — `0 issues.` (`golangci-lint v2.16.0`).
+  - `cd backend && govulncheck ./...`: With local container `go1.26.11` (`GOTOOLCHAIN=local`), offline sandbox fails DNS to `vuln.go.dev` (`exit 1`) and online scan reports 5 `go1.26.11` stdlib findings (`GO-2026-7052`, `GO-2026-7051`, `GO-2026-7049`, `GO-2026-7039`, `GO-2026-7037`, `exit 3`, 0 imported package findings); with `GOTOOLCHAIN=go1.26.12` (network enabled), **PASS (exit 0)** — `0` vulnerabilities.
+  - `make build` & `make ci-local`: **PASS (exit 0)** — `check-repo-hygiene.sh` (`5/5`), `check-invariants.sh` (`6/6`), `openapi-validate`, `actionlint` all passed; `dist/` contains only `.gitkeep`.
+- **Hygiene Notes & Lessons Fed Forward to Phase 3:**
+  - **Go toolchain version for `govulncheck`:** The devcontainer currently bundles `go1.26.11`, which triggers 5 stdlib CVEs fixed in `go1.26.12` when running `govulncheck ./...` under `GOTOOLCHAIN=local` / default toolchain. Use `GOTOOLCHAIN=go1.26.12` for `govulncheck ./...` in Phase 3+ (and update the devcontainer / Phase 6 `Dockerfile` Go base image to `go1.26.12+` so `GOTOOLCHAIN=local` passes cleanly).
+  - **HTTP routing & multi-header Forward Auth:** Always read `r.Header.Values(HeaderGroups)` (RFC 9110 §5.3 multi-line headers), wrap routes with `middleware.GetHead` + `HEAD` guards, collapse double slashes in `NotFound` isolation, and invoke `ContainerHealthProvider.StatusFor` **only** on RBAC-visible services.
+  - **Phase 3 adapter wiring:** Replace stubs in `cmd/clocktower/main.go` and `internal/server/server.go` (`withDefaults`) with concrete `dockerhealth`, `telemetry`, `weather`, and `statusfiles` implementations behind `internal/adapters` interfaces without inventing undocumented raw host-exported JSON schemas (`TBD` until real samples arrive).

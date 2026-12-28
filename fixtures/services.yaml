@@ -88,7 +88,7 @@ groups:
         icon: "restic-browser.svg"
         container: "restic-browser"
         allowed_groups:
-          - "authentik Admins"
+          - "admins"
         open_in_new_tab: true
 
   - id: "artcraft-creative-suite"
@@ -98,7 +98,7 @@ groups:
     collapsed: true
     allowed_groups:
       - "artcraft"
-      - "authentik Admins"
+      - "admins"
     services:
       - id: "penpot"
         name: "Penpot"
