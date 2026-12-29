@@ -75,8 +75,8 @@ flowchart LR
    sudo chown 65532:65532 deploy/triggers
    ```
 
-   > [!IMPORTANT]
-   > `deploy/triggers` **must** be writable by UID/GID `65532` (distroless `nonroot`) so Clocktower can perform atomic temp-file + rename (`0600`) writes to `/triggers/updates-refresh.trigger` while running with `read_only: true`.
+> [!IMPORTANT]
+> `deploy/triggers` **must** be writable by UID/GID `65532` (distroless `nonroot`) so Clocktower can perform atomic temp-file + rename (`0600`) writes to `/triggers/updates-refresh.trigger` while running with `read_only: true`.
 
 ### 2. Quickstart
 
