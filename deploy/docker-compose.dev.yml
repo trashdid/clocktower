@@ -1,0 +1,119 @@
+# Offsite Local Development Docker Compose Stack for Clocktower
+#
+# Runs the production non-root distroless Clocktower container alongside the local
+# mockserver (ephemeral OIDC IdP, Docker socket proxy, OpenMeteo weather) using
+# sanitized fixtures from ../fixtures/.
+#
+# Usage (from repository root):
+#   docker compose -f deploy/docker-compose.dev.yml up --build
+#
+# Preview runtime custom.css override without rebuilding:
+#   CLOCKTOWER_CUSTOM_CSS_PATH=/config/custom.css docker compose -f deploy/docker-compose.dev.yml up
+#
+# Preview Forward Auth locally by sending Remote-User / Remote-Groups headers, or
+# test Native OIDC by setting CLOCKTOWER_AUTH_MODE=oidc in your shell / deploy/.env.
+
+services:
+  mockserver:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: mockserver
+    container_name: clocktower-mockserver-dev
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MOCK_ADDR: ":18080"
+      MOCK_ISSUER_URL: ${MOCK_ISSUER_URL:-http://mockserver:18080}
+      MOCK_AUTH_DIR: /fixtures/auth
+      MOCK_DOCKER_CONTAINERS: /fixtures/docker/containers.json
+      MOCK_WEATHER_FILE: /fixtures/weather/openmeteo-forecast.json
+      MOCK_OIDC_CLIENT_ID: ${CLOCKTOWER_OIDC_CLIENT_ID:-clocktower-oidc}
+      MOCK_OIDC_REDIRECT_URI: ${CLOCKTOWER_OIDC_REDIRECT_URL:-http://127.0.0.1:3000/auth/callback}
+    volumes:
+      - ../fixtures/auth:/fixtures/auth:ro
+      - ../fixtures/docker:/fixtures/docker:ro
+      - ../fixtures/weather:/fixtures/weather:ro
+    ports:
+      - "127.0.0.1:18080:18080"
+    networks:
+      - clocktower-dev
+
+  clocktower:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: clocktower-dev
+    depends_on:
+      - mockserver
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+      - /triggers:rw,nosuid,nodev,noexec,uid=65532,gid=65532,mode=0700,size=4m
+    environment:
+      CLOCKTOWER_ADDR: ":3000"
+      CLOCKTOWER_AUTH_MODE: ${CLOCKTOWER_AUTH_MODE:-forward_auth}
+      CLOCKTOWER_ADMIN_GROUP: ${CLOCKTOWER_ADMIN_GROUP:-admins}
+      CLOCKTOWER_ADMIN_USER: ${CLOCKTOWER_ADMIN_USER:-}
+      CLOCKTOWER_TELEMETRY_GROUPS: ${CLOCKTOWER_TELEMETRY_GROUPS:-}
+      CLOCKTOWER_AUTH_HEADER_USER: ${CLOCKTOWER_AUTH_HEADER_USER:-Remote-User}
+      CLOCKTOWER_AUTH_HEADER_GROUPS: ${CLOCKTOWER_AUTH_HEADER_GROUPS:-Remote-Groups}
+      CLOCKTOWER_AUTH_HEADER_NAME: ${CLOCKTOWER_AUTH_HEADER_NAME:-Remote-Name}
+      CLOCKTOWER_AUTH_HEADER_EMAIL: ${CLOCKTOWER_AUTH_HEADER_EMAIL:-Remote-Email}
+      CLOCKTOWER_AUTH_HEADER_AVATAR: ${CLOCKTOWER_AUTH_HEADER_AVATAR:-Remote-Avatar}
+      CLOCKTOWER_OIDC_ISSUER_URL: ${CLOCKTOWER_OIDC_ISSUER_URL:-http://mockserver:18080}
+      CLOCKTOWER_OIDC_CLIENT_ID: ${CLOCKTOWER_OIDC_CLIENT_ID:-clocktower-oidc}
+      CLOCKTOWER_OIDC_REDIRECT_URL: ${CLOCKTOWER_OIDC_REDIRECT_URL:-http://127.0.0.1:3000/auth/callback}
+      CLOCKTOWER_OIDC_COOKIE_SECURE: "false"
+      CLOCKTOWER_SERVICES_CONFIG_PATH: /config/services.yaml
+      CLOCKTOWER_ICONS_DIR: /config/icons
+      # Set CLOCKTOWER_CUSTOM_CSS_PATH=/config/custom.css to test runtime theme override
+      CLOCKTOWER_CUSTOM_CSS_PATH: ${CLOCKTOWER_CUSTOM_CSS_PATH:-}
+      CLOCKTOWER_DOCKER_PROXY_URL: http://mockserver:18080
+      CLOCKTOWER_DOCKER_CACHE_TTL: 5s
+      CLOCKTOWER_TELEMETRY_JSON_PATH: /status/host-metrics.json
+      CLOCKTOWER_WEATHER_URL: http://mockserver:18080/v1/forecast
+      CLOCKTOWER_WEATHER_LAT: "40.7128"
+      CLOCKTOWER_WEATHER_LON: "-74.0060"
+      CLOCKTOWER_WEATHER_LOCATION_NAME: "Offsite Dev"
+      CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: /status/media
+      CLOCKTOWER_MEDIA_STATS_URL: https://stats.home.example.test
+      CLOCKTOWER_MEDIA_WRAPPED_URL: https://stats.home.example.test/wrapped
+      CLOCKTOWER_SECURITY_STATUS_PATH: /status/security.json
+      CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups.json
+      CLOCKTOWER_UPDATES_STATUS_PATH: /status/updates.json
+      CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
+      CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: 15s
+      CLOCKTOWER_ADMIN_METRICS_URL: https://metrics.home.example.test
+      CLOCKTOWER_ADMIN_LOGS_URL: https://logs.home.example.test
+    volumes:
+      - ../fixtures/services.yaml:/config/services.yaml:ro
+      - ../fixtures/icons:/config/icons:ro
+      - ../fixtures/custom.css:/config/custom.css:ro
+      - ../fixtures/status/media:/status/media:ro
+      - ../fixtures/status/security-ok.json:/status/security.json:ro
+      - ../fixtures/status/backups-ok.json:/status/backups.json:ro
+      - ../fixtures/status/degraded/updates-pending.json:/status/updates.json:ro
+      - ../fixtures/telemetry/host-metrics.json:/status/host-metrics.json:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/clocktower", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    networks:
+      - clocktower-dev
+
+networks:
+  clocktower-dev:
+    driver: bridge

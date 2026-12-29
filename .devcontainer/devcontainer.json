@@ -46,7 +46,8 @@
         "ms-azuretools.vscode-docker",
         "redhat.vscode-yaml",
         "42crunch.vscode-openapi",
-        "google.google-antigravity"
+        "google.google-antigravity",
+        "github.vscode-github-actions"
       ]
     }
   }

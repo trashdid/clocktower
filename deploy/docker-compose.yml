@@ -1,0 +1,79 @@
+# Production Docker Compose deployment for Clocktower (Ubuntu Linux home server)
+#
+# Prerequisites:
+#   1. Copy deploy/.env.example to deploy/.env and configure auth, mounts, and URLs.
+#   2. Ensure external bridge networks `proxy-tier` and `docker-proxynet` already exist.
+#   3. Ensure the scoped host triggers directory (${CLOCKTOWER_TRIGGERS_HOST_DIR}) is
+#      writable by UID/GID 65532 (distroless `nonroot`) for atomic trigger writes.
+#
+# Invariants enforced:
+#   - Zero host ports published directly (ingress strictly via reverse proxy on `proxy-tier`).
+#   - Container health strictly via read-only `docker-socket-proxy` over `docker-proxynet`.
+#   - Non-root distroless image, read-only root filesystem, dropped Linux capabilities.
+
+services:
+  clocktower:
+    image: ${CLOCKTOWER_IMAGE:-ghcr.io/trashdid/clocktower:latest}
+    container_name: clocktower
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CLOCKTOWER_ADDR: ${CLOCKTOWER_ADDR:-:3000}
+      CLOCKTOWER_SERVICES_CONFIG_PATH: /config/services.yaml
+      CLOCKTOWER_ICONS_DIR: /config/icons
+      CLOCKTOWER_CUSTOM_CSS_PATH: ${CLOCKTOWER_CUSTOM_CSS_PATH:-}
+      CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: /status/media
+      CLOCKTOWER_SECURITY_STATUS_PATH: /status/security.json
+      CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups.json
+      CLOCKTOWER_UPDATES_STATUS_PATH: /status/updates.json
+      CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
+    volumes:
+      # Zero-rebuild catalog & custom icons (read-only)
+      - ${CLOCKTOWER_SERVICES_CONFIG_HOST_PATH:-./config/services.yaml}:/config/services.yaml:ro
+      - ${CLOCKTOWER_ICONS_HOST_DIR:-./config/icons}:/config/icons:ro
+
+      # Optional single-file custom CSS override (uncomment & set CLOCKTOWER_CUSTOM_CSS_PATH=/config/custom.css)
+      # Serves at GET /custom.css (512 KiB cap) after Clocktower Default theme tokens.
+      # - ${CLOCKTOWER_CUSTOM_CSS_HOST_PATH:-./config/custom.css}:/config/custom.css:ro
+
+      # Host-exported status JSONs (read-only; raw host schemas remain TBD behind pluggable adapters)
+      - ${CLOCKTOWER_MEDIA_HIGHLIGHTS_HOST_DIR:-./status/media}:/status/media:ro
+      - ${CLOCKTOWER_SECURITY_STATUS_HOST_PATH:-./status/security.json}:/status/security.json:ro
+      - ${CLOCKTOWER_BACKUP_STATUS_HOST_PATH:-./status/backups.json}:/status/backups.json:ro
+      - ${CLOCKTOWER_UPDATES_STATUS_HOST_PATH:-./status/updates.json}:/status/updates.json:ro
+
+      # Scoped read-write trigger directory watched by host systemd path unit (writable by UID 65532)
+      - ${CLOCKTOWER_TRIGGERS_HOST_DIR:-./triggers}:/triggers:rw
+
+      # Optional least-privilege host telemetry mounts (uncomment on Ubuntu host as needed):
+      # Empty probe directory strictly for statvfs disk capacity (never mount user data):
+      # - /mnt/storage/.stats:/mnt/storage:ro
+      # Kernel thermal / hardware monitor sysfs counters (read-only):
+      # - /sys/class/thermal:/sys/class/thermal:ro
+      # - /sys/class/hwmon:/sys/class/hwmon:ro
+      # Scoped host NIC byte counters (rx_bytes/tx_bytes only, read-only):
+      # - /sys/class/net/eth0/statistics:/host/net-stats:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/clocktower", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    networks:
+      - proxy-tier
+      - docker-proxynet
+
+networks:
+  proxy-tier:
+    external: true
+  docker-proxynet:
+    external: true

@@ -89,9 +89,11 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-widget="<id>"` | Individual sidebar widget card (`weather`, `media`, and future app insight widgets) |
 | `data-ct-view-switcher` | Authorized masthead dropdown switching between Dashboard and System & Ops (`ADR-004`) |
 | `data-ct-ops-view` | Unified tabular System & Ops Courtyard workspace merging Host Vitals and Admin Operations (`ADR-004`) |
+| `data-ct-widget-customize-modal` | Accessible Radix dialog for customizing Personal Widget Rail order and visibility (`ADR-004`) |
 | `data-ct-admin-bar` | Admin observability summary strip and external tool shortcuts |
 | `data-ct-admin-pill="security\|backups\|updates"` | Individual admin summary pill / tab trigger |
-| `data-ct-admin-modal="security\|backups\|updates"` | Accessible detail panel / dialog for each admin monitor |
+| `data-ct-admin-panel="security\|backups\|updates"` | Inline detail panel for each admin monitor inside System & Ops (`ADR-004`) |
+| `data-ct-admin-shortcut="<id>"` | External admin tool shortcut link (`metrics`, `logs`) |
 | `data-ct-service-groups` | Container holding all authorized service groups |
 | `data-ct-group="<group-id>"` | Individual service group section (e.g., `media`, `artcraft-creative-suite`) |
 | `data-ct-service-card="<service-id>"` | Individual service launcher card (featured tile or compact studio cartridge) |
@@ -115,7 +117,7 @@ Operators can customize tokens or target `data-ct-*` hooks at runtime with **zer
 
 ## 5. UX & Scalability Principles
 
-- **Scannable at a Glance:** The sticky Left Tower keeps time, weather, and live rolling telemetry always visible while browsing the Courtyard.
-- **Progressive Disclosure for Admin Details:** The Tower reserves a clean bottom Operations Plinth slot (`ct-tower-ops-slot`) for Phase 5 admin pills (`data-ct-admin-pill`) and modals (`data-ct-admin-modal`) without altering layout balance for non-admin users.
+- **Scannable at a Glance:** The sticky Left Tower keeps time and customizable personal insight widgets (Weather, Personal Media, and future app widgets) always visible while browsing the Courtyard, while authorized users switch to System & Ops for Host Vitals and Admin Operations (`ADR-004`).
+- **Progressive Disclosure for System & Ops:** Authorized admins and optional `CLOCKTOWER_TELEMETRY_GROUPS` members access a masthead View Switcher (`data-ct-view-switcher`) toggling the main Courtyard canvas into the unified tabular **System & Ops** view (`data-ct-ops-view`, `data-ct-admin-bar`, `data-ct-admin-pill`, `data-ct-admin-panel`, `data-ct-admin-shortcut`), leaving zero switcher/ops/admin DOM or network requests for unauthorized users.
 - **Unified Card Geometry & Large Group Ergonomics:** All expanded groups share a consistent card grid with a global Standard / Compact toggle, while large/collapsed suites like the 16-app *ArtCraft Creative Suite* render as a tactile Studio Bay preview shelf until opened via click, tab selection, search, or global `Cmd/Ctrl+K`.
 - **Graceful Fallbacks:** Missing user avatars fall back cleanly to monospace initials; missing icons fall back to Swiss architectural monogram SVGs; missing personal media stats collapse quietly without leaving awkward holes or noisy error boxes.

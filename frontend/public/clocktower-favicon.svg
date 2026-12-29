@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .m { fill: #131617; }
+    .a { fill: #A67C37; }
+    @media (prefers-color-scheme: dark) {
+      .m { fill: #EDF1EE; }
+      .a { fill: #C9A86A; }
+    }
+  </style>
+  <path class="m" d="M5 2H16V6A7 7 0 1 0 23 13H27V26H29V30H3V26H5V2Z" />
+  <circle class="a" cx="16" cy="13" r="3" />
+</svg>

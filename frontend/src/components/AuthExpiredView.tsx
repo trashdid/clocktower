@@ -1,7 +1,7 @@
 import { LogIn, RefreshCw } from 'lucide-react';
 import type { AuthResolution } from '../auth/authSession';
 import { safeUrl } from '../utils/url';
-import { ClocktowerEmblem } from './ClocktowerDial';
+import { ClocktowerMark } from './ClocktowerMark';
 
 export interface AuthExpiredViewProps {
   resolution: AuthResolution | null;
@@ -41,7 +41,9 @@ export function AuthExpiredView({ resolution, onRetry, isRetrying = false }: Aut
     <div className="mx-auto flex min-h-screen max-w-[420px] items-center justify-center px-4 py-12">
       <section aria-label="Authentication required" className="ct-lockplate w-full p-8">
         <div className="mb-6 flex flex-col gap-3">
-          <ClocktowerEmblem className="h-10 w-10" />
+          <div style={{ color: 'var(--ct-text-primary)' }}>
+            <ClocktowerMark className="h-10 w-10" />
+          </div>
           <div>
             <p
               data-ct-mono=""

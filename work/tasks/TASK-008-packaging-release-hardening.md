@@ -1,8 +1,8 @@
 # TASK-008: Single-Container Distroless Packaging, Compose, Release CI & Final Audit (Phase 6)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** AI Agent (Coordinator + Parallel Workers)
-- **Related ADRs:** ADR-001, ADR-002
+- **Related ADRs:** ADR-001, ADR-002, ADR-003, ADR-004
 
 ## Context to Read First
 
@@ -28,11 +28,11 @@
 
 ## Definition of Done
 
-- [ ] Multi-stage `Dockerfile` builds cleanly onto `gcr.io/distroless/static-debian12:nonroot`, passes `hadolint` and `trivy image --exit-code 1 --severity HIGH,CRITICAL`, runs as non-root UID, and exposes unauthenticated `/healthz`.
-- [ ] `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, and `context/deployment-contract.md` document `:ro` `services.yaml` (YAML), `:ro` status JSONs (`TBD` schemas behind pluggable adapters), and optional single-file `:ro` `custom.css` (`CLOCKTOWER_CUSTOM_CSS_PATH`, `GET /custom.css`, 512 KiB cap) over the Clocktower Default theme.
-- [ ] `.github/workflows/ci.yml` and `.github/workflows/release.yml` pass `actionlint`.
-- [ ] Container-backed Playwright E2E (including live `services.yaml`, icon, and `custom.css` override reload), `check-invariants.sh`, `check-repo-hygiene.sh`, and Walk Test all pass.
-- [ ] `work/reports/PHASE-6-report.md` written and `work/phase-log.md` finalized.
+- [x] Multi-stage `Dockerfile` builds cleanly onto `gcr.io/distroless/static-debian12:nonroot`, passes `hadolint` and `trivy image --exit-code 1 --severity HIGH,CRITICAL`, runs as non-root UID, and exposes unauthenticated `/healthz`.
+- [x] `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, and `context/deployment-contract.md` document `:ro` `services.yaml` (YAML), `:ro` status JSONs (`TBD` schemas behind pluggable adapters), and optional single-file `:ro` `custom.css` (`CLOCKTOWER_CUSTOM_CSS_PATH`, `GET /custom.css`, 512 KiB cap) over the Clocktower Default theme.
+- [x] `.github/workflows/ci.yml` and `.github/workflows/release.yml` pass `actionlint`.
+- [x] Container-backed Playwright E2E (including live `services.yaml`, icon, and `custom.css` override reload), `check-invariants.sh`, `check-repo-hygiene.sh`, and Walk Test all pass.
+- [x] `work/reports/PHASE-6-report.md` written and `work/phase-log.md` finalized.
 
 ## Verification Check (Quality Gate)
 

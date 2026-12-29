@@ -2,7 +2,7 @@ SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help hygiene invariants openapi-validate actionlint ci-local codegen-go codegen-ts test-go test-fe build
+.PHONY: help hygiene invariants openapi-validate actionlint hadolint ci-local codegen-go codegen-ts test-go test-fe build
 
 help: ## Show available Make targets
 	@echo "Clocktower developer & CI tasks:"
@@ -27,7 +27,15 @@ actionlint: ## Lint GitHub Actions workflows with actionlint
 	actionlint
 	@echo "PASS: GitHub Actions workflows validated with actionlint."
 
-ci-local: hygiene invariants openapi-validate actionlint ## Run full local Phase 1+ CI verification suite
+hadolint: ## Lint Dockerfile with hadolint (if Dockerfile exists)
+	@if [[ ! -f Dockerfile ]]; then \
+		echo "SKIP: Dockerfile not present yet (Phase 6+); skipping hadolint."; \
+	else \
+		hadolint Dockerfile; \
+		echo "PASS: Dockerfile validated with hadolint."; \
+	fi
+
+ci-local: hygiene invariants openapi-validate actionlint hadolint ## Run full local CI verification suite
 	@echo "PASS: All ci-local checks succeeded."
 
 codegen-go: ## Generate Go API bindings from api/openapi.yaml (if backend/ exists)

@@ -16,7 +16,7 @@
 | Authentication & Identity (OIDC / Forward Auth) | Active (`ADR-003`) | Authenticated User / Admin | [`authentication.md`](./authentication.md) |
 | Service Catalog & Custom Icons (`services.yaml`) | Active | Authenticated User (RBAC-filtered) | [`service-catalog.md`](./service-catalog.md) |
 | Docker Socket Proxy (Container Health) | Active | Authenticated User | [`docker-socket-proxy.md`](./docker-socket-proxy.md) |
-| Host Telemetry & Weather (OpenMeteo) | Active | Authenticated User | [`host-telemetry-weather.md`](./host-telemetry-weather.md) |
+| Host Telemetry & Weather (OpenMeteo) | Active | Admin + optional `CLOCKTOWER_TELEMETRY_GROUPS` (Telemetry) / Authenticated User (Weather) | [`host-telemetry-weather.md`](./host-telemetry-weather.md) |
 | Per-User Media Highlights (Streamystats/Jellyfin) | Active (`TBD` raw input behind `MediaHighlightsAdapter`) | Per-User (matched by username) | [`media-highlights.md`](./media-highlights.md) |
 | Security & IPS Monitor (Fail2Ban / CrowdSec / GeoIP2) | Active (`TBD` raw input behind `SecurityAdapter`) | Admin-Only | [`security-ips.md`](./security-ips.md) |
 | Backup & DR Monitor (Restic) | Active (`TBD` raw input behind `BackupAdapter`) | Admin-Only | [`backup-dr.md`](./backup-dr.md) |
