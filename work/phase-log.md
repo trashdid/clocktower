@@ -13,7 +13,7 @@
 | **Phase 3** | `phase/3-backend-integrations` | `work/tasks/TASK-005-backend-integrations.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make ci-local` PASS, `smoke-phase3.sh` PASS, `go test -race -cover` 80.0%–100.0% across 11 pkgs, `golangci-lint` 0 issues, `GOTOOLCHAIN=go1.26.12 govulncheck` 0 vulns | `work/reports/PHASE-3-report.md` |
 | **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make codegen-ts`, `npm ci --offline`, `npm run lint`, `npm run typecheck`, `npm run test` (11 files / 76 tests), `npm run build` (`282.35 kB` JS / `20.65 kB` CSS), `make test-go`, `make build`, `make ci-local` all PASS | `work/reports/PHASE-4-report.md` |
 | **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-004` widget sidebar + unified System/Ops view + telemetry RBAC; `go test -race ./...` (11 pkgs), `npm run lint` (0 errors/0 warnings), `npm run typecheck`, `npm run test` (13 files / 92 tests), `npm run test:e2e` (4/4 Chromium scenarios), `make build`, `make ci-local` all PASS | `work/reports/PHASE-5-report.md` |
-| **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Planned | — | — | — |
+| **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `hadolint` & `actionlint` PASS; `clocktower:verify` `19.85 MiB` (`20.8 MB`), `nonroot` UID `65532`; `trivy image` `0` HIGH/CRITICAL (after `golang.org/x/text` `v0.41.0`); `govulncheck` `0` vulns; container Playwright E2E `4/4` PASS; `make ci-local` & Walk Test PASS | `work/reports/PHASE-6-report.md` |
 
 ---
 
@@ -160,3 +160,31 @@
 - **Hygiene Notes & Lessons Fed Forward to Phase 6 (`TASK-008`):**
   - **Embedded SPA build sequence:** Phase 6 multi-stage `Dockerfile` should build `frontend/dist/` in a Node 22 stage, copy it into `backend/internal/webui/dist/` in the Go `1.26.12+` builder stage, and emit a single non-root `distroless` container exposing one HTTP port (`3000`) with zero dev/test artifacts.
   - **Playwright in CI:** `.github/workflows/ci.yml` can optionally run `npm run test:e2e` when Chromium is available, keeping `playwright-report/` and `test-results/` ignored via `.gitignore` and excluded in `.dockerignore`.
+
+---
+
+## Phase 6 — Single-Container Distroless Packaging, Compose, Release CI & Final Audit (`phase/6-packaging-release-hardening`)
+
+- **Status:** Done (awaiting human verification, commit, and push on `phase/6-packaging-release-hardening`)
+- **Base Commit:** `9f9dddb` (`HEAD -> phase/6-packaging-release-hardening, origin/phase/6-packaging-release-hardening, origin/main, origin/HEAD, main` — `Merge pull request #5 from trashdid/phase/5-admin-ui-and-e2e`)
+- **Deliverables:**
+  - Multi-stage non-root `distroless` `Dockerfile` (`node:22-bookworm-slim` -> `golang:1.26.12-bookworm` `CGO_ENABLED=0` embedding `frontend/dist` -> `gcr.io/distroless/static-debian12:nonroot`, port `3000`, `HEALTHCHECK` using `/usr/local/bin/clocktower --healthcheck`, plus optional `mockserver` dev target) and `hadolint` target in `Makefile`
+  - `deploy/docker-compose.yml` (production Compose: external `proxy-tier` & `docker-proxynet`, zero host ports, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, `:ro` `services.yaml`/icons/status JSONs/optional `custom.css` + scoped `:rw` `/triggers`), `deploy/docker-compose.dev.yml` (offsite fixture stack with `mockserver`), and `deploy/.env.example` (complete `CLOCKTOWER_*` template incl. `ADR-003` OIDC/Forward Auth, `ADR-004` `CLOCKTOWER_TELEMETRY_GROUPS`, and `CLOCKTOWER_CUSTOM_CSS_PATH`)
+  - Finalized `.github/workflows/ci.yml` (hygiene, invariants, OpenAPI Go/TS drift checks, lint/tests, `hadolint`, Compose config check, Docker build, non-root/`/healthz` verification, `trivy image`, container-backed Playwright E2E) and `.github/workflows/release.yml` (Trivy-gated `v*.*.*` multi-arch `linux/amd64,linux/arm64` GHCR publish)
+  - Container-backed Playwright E2E support (`CLOCKTOWER_E2E_IMAGE` in `frontend/e2e/harness.ts` & `clocktower.spec.ts`, adaptive `PLAYWRIGHT_BROWSERS_PATH` in `frontend/playwright.config.ts`)
+  - Security remediation: upgraded indirect `golang.org/x/text` (`v0.14.0` -> `v0.41.0`) in `backend/go.mod`/`go.sum` to eliminate `CVE-2026-56851` & `CVE-2026-56852` (HIGH) flagged by `trivy image`
+  - Documentation Walk Test updates across `AGENTS.md`, `README.md`, `work/CONTEXT.md`, `context/{deployment-contract,product-brief,design-system}.md`, and `context/integrations/{CONTEXT,host-telemetry-weather}.md`; `work/tasks/TASK-008-packaging-release-hardening.md` (`Done`), `work/reports/PHASE-6-report.md`, and finalized `work/phase-log.md`
+- **Verification Metrics:**
+  - `hadolint Dockerfile && actionlint`: **PASS (exit 0)** — `0` warnings/errors across `Dockerfile`, `ci.yml`, and `release.yml`.
+  - `docker compose -f deploy/docker-compose.yml config -q && docker compose -f deploy/docker-compose.dev.yml config -q`: **PASS (exit 0)**.
+  - `docker build -t clocktower:verify .` & `docker compose -f deploy/docker-compose.dev.yml build`: **PASS (exit 0)** — final runtime image `20,811,749` B (`19.85 MiB` / `20.8 MB`), `nonroot:nonroot`, port `3000/tcp`.
+  - `trivy image --exit-code 1 --severity HIGH,CRITICAL clocktower:verify`: **PASS (exit 0)** — `0` OS (`debian 12.15`) and `0` Go binary vulnerabilities.
+  - Non-root UID & `/healthz` runtime check: **PASS (exit 0)** — live `docker top` UID/GID `65532:65532` under `--read-only --cap-drop ALL --security-opt no-new-privileges:true`, unauth `GET /healthz` `200`, `docker exec ... --healthcheck` exit `0`, unauth `/api/v1/me` `401`, unauth `/custom.css` `200`.
+  - `cd frontend && CLOCKTOWER_E2E_IMAGE=clocktower:verify npm run test:e2e` *(outside sandbox)*: **PASS (exit 0)** — **4/4 Chromium scenarios passed** against the built distroless container (`4.1s`, `3.4s`, `3.3s`, `3.6s`).
+  - `cd backend && GOTOOLCHAIN=go1.26.12 govulncheck ./... && golangci-lint run && go test -count=1 -race ./...`: **PASS (exit 0)** — `0` vulns, `0` lint issues, all 11 testable Go packages passed with `-race`.
+  - `cd frontend && npm run lint && npm run typecheck && npm run test`: **PASS (exit 0)** — ESLint/Prettier clean, `tsc --noEmit` `0` errors, `13` test files / `92` tests passed.
+  - `make ci-local`: **PASS (exit 0)** — `check-repo-hygiene.sh` (`5/5`), `check-invariants.sh` (`6/6`), `oapi-codegen`, `actionlint`, `hadolint` all passed.
+- **Post-Phase-6 Operator Notes:**
+  - Ensure `${CLOCKTOWER_TRIGGERS_HOST_DIR}` on the Ubuntu host is writable by container UID/GID `65532` (`nonroot`) so atomic `0600` trigger writes succeed under `read_only: true`.
+  - Supply real host-exported status JSON samples when ready to replace the provisional `TBD` decoders in `backend/internal/statusfiles/` without changing any OpenAPI or UI contracts.
+  - After human review, commit, and merge to `main`, pushing a `v*.*.*` tag triggers `.github/workflows/release.yml` to scan and publish multi-arch images to GHCR.

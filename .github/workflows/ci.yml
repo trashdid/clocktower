@@ -8,46 +8,39 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
+env:
+  GO_VERSION: "1.26.12"
+  NODE_VERSION: "22"
+  OAPI_CODEGEN_VERSION: "v2.9.0"
+  ACTIONLINT_VERSION: "v1.7.12"
+  TRIVY_VERSION: "v0.71.2"
 
 jobs:
   hygiene-and-contracts:
     name: Hygiene, Invariants & OpenAPI
-    runs-on: ubuntu-latest
-    outputs:
-      has_backend: ${{ steps.detect.outputs.has_backend }}
-      has_frontend: ${{ steps.detect.outputs.has_frontend }}
-      has_docker: ${{ steps.detect.outputs.has_docker }}
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect optional build components
-        id: detect
-        env:
-          HAS_BACKEND: ${{ hashFiles('backend/go.mod') != '' }}
-          HAS_FRONTEND: ${{ hashFiles('frontend/package.json') != '' }}
-          HAS_DOCKER: ${{ hashFiles('Dockerfile') != '' }}
-        run: |
-          {
-            echo "has_backend=${HAS_BACKEND}"
-            echo "has_frontend=${HAS_FRONTEND}"
-            echo "has_docker=${HAS_DOCKER}"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version: ${{ env.GO_VERSION }}
           cache: false
 
       - name: Cache Go CLI tools (oapi-codegen, actionlint)
-        id: cache-tools
         uses: actions/cache@v4
         with:
           path: ~/go/bin
-          key: ${{ runner.os }}-ci-tools-oapi-v2.9.0-actionlint-v1.7.12
+          key: ${{ runner.os }}-ci-tools-oapi-${{ env.OAPI_CODEGEN_VERSION }}-actionlint-${{ env.ACTIONLINT_VERSION }}
 
       - name: Install oapi-codegen and actionlint
         run: |
@@ -55,17 +48,17 @@ jobs:
           mkdir -p "$GOBIN"
           echo "$GOBIN" >> "$GITHUB_PATH"
           if [[ ! -x "$GOBIN/oapi-codegen" ]]; then
-            GOBIN="$GOBIN" go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+            GOBIN="$GOBIN" go install "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@${OAPI_CODEGEN_VERSION}"
           fi
           if [[ ! -x "$GOBIN/actionlint" ]]; then
-            GOBIN="$GOBIN" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+            GOBIN="$GOBIN" go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
           fi
 
       - name: Cache Trivy binary
         uses: actions/cache@v4
         with:
           path: ~/.local/trivy-bin
-          key: ${{ runner.os }}-trivy-v0.71.2
+          key: ${{ runner.os }}-trivy-${{ env.TRIVY_VERSION }}
 
       - name: Install Trivy
         run: |
@@ -73,7 +66,7 @@ jobs:
           mkdir -p "$TRIVY_BIN"
           echo "$TRIVY_BIN" >> "$GITHUB_PATH"
           if [[ ! -x "$TRIVY_BIN/trivy" ]]; then
-            curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b "$TRIVY_BIN" v0.71.2
+            curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b "$TRIVY_BIN" "${TRIVY_VERSION}"
           fi
 
       - name: Run repository hygiene check
@@ -91,8 +84,7 @@ jobs:
   backend:
     name: Backend (Go)
     needs: hygiene-and-contracts
-    if: needs.hygiene-and-contracts.outputs.has_backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: backend
@@ -103,8 +95,27 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: backend/go.sum
+
+      - name: Cache Go CLI tools (oapi-codegen)
+        uses: actions/cache@v4
+        with:
+          path: ~/go/bin
+          key: ${{ runner.os }}-ci-tools-oapi-${{ env.OAPI_CODEGEN_VERSION }}-actionlint-${{ env.ACTIONLINT_VERSION }}
+
+      - name: Verify Go OpenAPI codegen has no drift
+        working-directory: .
+        run: |
+          GOBIN="$(go env GOPATH)/bin"
+          mkdir -p "$GOBIN"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          if [[ ! -x "$GOBIN/oapi-codegen" ]]; then
+            GOBIN="$GOBIN" go install "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@${OAPI_CODEGEN_VERSION}"
+          fi
+          export PATH="$GOBIN:$PATH"
+          make codegen-go
+          git diff --exit-code backend/internal/api/openapi.gen.go
 
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v7
@@ -112,8 +123,8 @@ jobs:
           version: latest
           working-directory: backend
 
-      - name: Run Go unit tests
-        run: go test -race -cover ./...
+      - name: Run Go unit & RBAC tests
+        run: go test -count=1 -race -cover ./...
 
       - name: Run govulncheck
         run: |
@@ -123,8 +134,7 @@ jobs:
   frontend:
     name: Frontend (React / TypeScript)
     needs: hygiene-and-contracts
-    if: needs.hygiene-and-contracts.outputs.has_frontend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -135,12 +145,17 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ env.NODE_VERSION }}
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify TypeScript OpenAPI codegen has no drift
+        run: |
+          npm run codegen
+          git diff --exit-code src/api/schema.d.ts
 
       - name: Lint frontend
         run: npm run lint
@@ -148,17 +163,16 @@ jobs:
       - name: Typecheck frontend
         run: npm run typecheck
 
-      - name: Run frontend tests
+      - name: Run frontend unit & isolation tests
         run: npm run test
 
       - name: Build frontend
         run: npm run build
 
   docker:
-    name: Container Build & Scan
+    name: Container Build, Scan & E2E
     needs: [hygiene-and-contracts, backend, frontend]
-    if: ${{ !failure() && !cancelled() && needs.hygiene-and-contracts.outputs.has_docker == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -168,17 +182,41 @@ jobs:
         with:
           dockerfile: Dockerfile
 
+      - name: Validate Compose manifests
+        run: |
+          docker compose -f deploy/docker-compose.yml config -q
+          docker compose -f deploy/docker-compose.dev.yml config -q
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build container image
+      - name: Build production container image
         run: docker build -t clocktower:ci .
+
+      - name: Verify non-root runtime user and unauthenticated /healthz
+        run: |
+          IMAGE_USER="$(docker inspect --format '{{.Config.User}}' clocktower:ci)"
+          echo "Configured image user: ${IMAGE_USER}"
+          if [[ "${IMAGE_USER}" != "nonroot:nonroot" && "${IMAGE_USER}" != "65532:65532" && "${IMAGE_USER}" != "nonroot" ]]; then
+            echo "FAIL: Expected non-root image user, got '${IMAGE_USER}'" >&2
+            exit 1
+          fi
+          CID="$(docker run -d --rm -p 127.0.0.1:13000:3000 clocktower:ci)"
+          trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:13000/healthz | grep -q '"status":"ok"'; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:13000/healthz | grep -q '"status":"ok"'
+          docker exec "$CID" /usr/local/bin/clocktower --healthcheck
 
       - name: Cache Trivy binary
         uses: actions/cache@v4
         with:
           path: ~/.local/trivy-bin
-          key: ${{ runner.os }}-trivy-v0.71.2
+          key: ${{ runner.os }}-trivy-${{ env.TRIVY_VERSION }}
 
       - name: Install Trivy
         run: |
@@ -186,8 +224,34 @@ jobs:
           mkdir -p "$TRIVY_BIN"
           echo "$TRIVY_BIN" >> "$GITHUB_PATH"
           if [[ ! -x "$TRIVY_BIN/trivy" ]]; then
-            curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b "$TRIVY_BIN" v0.71.2
+            curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b "$TRIVY_BIN" "${TRIVY_VERSION}"
           fi
 
       - name: Scan container image with Trivy
         run: trivy image --exit-code 1 --severity HIGH,CRITICAL clocktower:ci
+
+      - name: Set up Go for mockserver
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: backend/go.sum
+
+      - name: Set up Node.js for Playwright E2E
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run container-backed Playwright E2E suite
+        working-directory: frontend
+        env:
+          CLOCKTOWER_E2E_IMAGE: clocktower:ci
+          PLAYWRIGHT_BROWSERS_PATH: ""
+        run: npm run test:e2e

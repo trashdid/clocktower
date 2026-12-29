@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 368 72" width="368" height="72" role="img" aria-label="Clocktower — Self-Hosted Server Homepage">
+  <title>Clocktower — Self-Hosted Server Homepage</title>
+  <g transform="translate(4 4) scale(2)">
+    <path d="M5 2H16V6A7 7 0 1 0 23 13H27V26H29V30H3V26H5V2Z" fill="#131617" />
+    <circle cx="16" cy="13" r="3" fill="#A67C37" />
+  </g>
+  <text x="82" y="37" fill="#131617" font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="31" font-weight="600" letter-spacing="4.6">CLOCKTOWER</text>
+  <rect x="84" y="46" width="269" height="1.5" fill="#4E7F69" />
+  <text x="84" y="61" fill="#4A5550" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="500" letter-spacing="5.25">SELF-HOSTED SERVER HOMEPAGE</text>
+</svg>

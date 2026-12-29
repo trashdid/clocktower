@@ -10,6 +10,7 @@
 work/
 fixtures/
 context/
+docs/
 scripts/
 deploy/
 **/*.md

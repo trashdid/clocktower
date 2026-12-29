@@ -1,42 +1,9 @@
-export interface ClocktowerEmblemProps {
-  className?: string;
-}
-
-export function ClocktowerEmblem({ className = 'h-[18px] w-[18px]' }: ClocktowerEmblemProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className={`shrink-0 ${className}`.trim()}
-    >
-      <circle cx="12" cy="12" r="9.5" stroke="var(--ct-accent-primary)" strokeWidth="1.5" />
-      <line x1="12" y1="2.5" x2="12" y2="5" stroke="var(--ct-accent-primary)" strokeWidth="1.5" />
-      <line x1="21.5" y1="12" x2="19" y2="12" stroke="var(--ct-accent-primary)" strokeWidth="1.2" />
-      <line x1="12" y1="21.5" x2="12" y2="19" stroke="var(--ct-accent-primary)" strokeWidth="1.2" />
-      <line x1="2.5" y1="12" x2="5" y2="12" stroke="var(--ct-accent-primary)" strokeWidth="1.2" />
-      <line
-        x1="12"
-        y1="12"
-        x2="12"
-        y2="7.2"
-        stroke="var(--ct-text-primary)"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <line
-        x1="12"
-        y1="12"
-        x2="15.8"
-        y2="13.8"
-        stroke="var(--ct-accent-secondary)"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-      <circle cx="12" cy="12" r="1.4" fill="var(--ct-accent-secondary)" />
-    </svg>
-  );
-}
+export {
+  ClocktowerMark,
+  ClocktowerMark as ClocktowerEmblem,
+  type ClocktowerMarkProps,
+  type ClocktowerMarkProps as ClocktowerEmblemProps,
+} from './ClocktowerMark';
 
 interface DialTick {
   index: number;

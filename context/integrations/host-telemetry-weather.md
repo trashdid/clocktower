@@ -6,7 +6,9 @@
 ## 1. Purpose & Visibility Scope
 
 - **Purpose:** Provides live host telemetry (CPU usage, memory usage, `/` and `/mnt/storage` disk capacity, host network throughput, CPU temperature with cool/warm/hot bands, uptime) and cached local weather conditions.
-- **Visibility / RBAC:** Authenticated User (available on `/api/v1/telemetry` and `/api/v1/weather` for any signed-in user; `401 Unauthorized` when Forward-Auth identity is missing).
+- **Visibility / RBAC:**
+  - `/api/v1/telemetry`: Restricted server-side to **admins by default** plus any groups listed in `CLOCKTOWER_TELEMETRY_GROUPS` (`*` for all authenticated users) per `ADR-004` (`401 Unauthorized` when pluggable auth identity is missing; `403 Forbidden` when authenticated without telemetry permission).
+  - `/api/v1/weather`: Available to any authenticated user (`401 Unauthorized` when pluggable auth identity is missing).
 
 ## 2. Source, Transport & Configuration
 

@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../api/types';
 import { formatClockDate, getGreeting } from '../utils/formatters';
 import { safeUrl } from '../utils/url';
-import { ChronometerDial, ClocktowerEmblem } from './ClocktowerDial';
+import { ChronometerDial } from './ClocktowerDial';
+import { ClocktowerMark } from './ClocktowerMark';
 
 export interface HeroProps {
   me: MeResponse;
@@ -66,8 +67,11 @@ export function Hero({
         {viewSwitcher ? (
           <div className="min-w-0">{viewSwitcher}</div>
         ) : (
-          <div className="flex min-w-0 items-center gap-2">
-            <ClocktowerEmblem />
+          <div
+            style={{ color: 'var(--ct-text-primary)' }}
+            className="flex min-w-0 items-center gap-2"
+          >
+            <ClocktowerMark className="h-[18px] w-[18px]" />
             <span
               style={{ color: 'var(--ct-text-muted)', fontFamily: 'var(--ct-font-mono)' }}
               className="truncate text-[10px] font-medium tracking-[0.16em] uppercase"

@@ -7,7 +7,7 @@
 **Clocktower** is a custom, self-hosted server homepage web application designed to replace `gethomepage/homepage` with greater flexibility, richer observability, and tighter identity/RBAC integration.
 
 - **Development model:** Built and tested offsite; deployed to an Ubuntu Linux home server as a single Docker container image with pluggable authentication (native OIDC or generic reverse-proxy Forward Auth).
-- **Current stage:** Phase 0 (`TASK-002`) is complete and awaiting human verification/commit on `main`, with the `TASK-003`–`TASK-008` queue ready for Phase 1+ (see `work/CONTEXT.md`, `work/phase-log.md`, and `work/reports/PHASE-0-report.md`). Git commits/pushes are strictly human-only.
+- **Current stage:** Phases 0–6 (`TASK-001`–`TASK-008`) are implemented, with Phase 6 packaging, Compose manifests, CI/GHCR release workflows, container security scans, container-backed E2E, and Walk Test complete and awaiting human verification/commit on `phase/6-packaging-release-hardening` (see `work/CONTEXT.md`, `work/phase-log.md`, and `work/reports/PHASE-6-report.md`). Git commits, tags, and pushes are strictly human-only.
 
 ## Non-Negotiable Invariants (Quick Reference)
 
@@ -29,7 +29,8 @@ Load only the files relevant to your current task:
 | Understanding product goals & features | `context/product-brief.md` |
 | Checking security, operational, or design rules | `context/invariants.md` |
 | UI layout, styling, colors, or component design | `context/design-system.md` |
-| Docker, mounts, networks, env vars, or reverse proxy | `context/deployment-contract.md` |
+| API endpoints, request/response schemas, or codegen | `api/openapi.yaml` and `Makefile` |
+| Docker, mounts, networks, env vars, or reverse proxy | `context/deployment-contract.md`, `Dockerfile`, and `deploy/` |
 | An external data source or API integration | `context/integrations/CONTEXT.md` (then the specific contract) |
 | Local dev mock data or sample configs | `fixtures/CONTEXT.md` |
 | Making a tech-stack or architecture choice | `work/CONTEXT.md` and `work/decisions/` |
@@ -40,10 +41,17 @@ Load only the files relevant to your current task:
 ```text
 clocktower/
 ├── AGENTS.md                  # [Catalog] You are here — root router & rules
-├── README.md                  # Human-facing overview
+├── README.md                  # Human-facing overview & navigation
+├── Dockerfile                 # Multi-stage Node 22 + Go 1.26.12+ -> distroless:nonroot
+├── Makefile                   # Local CI, codegen, test & build targets
 ├── .gitignore / .dockerignore # Layered VCS & build-context exclusions
 ├── .devcontainer/             # Standardized Linux dev & verification environment
-├── scripts/                   # Repo hygiene & invariant verification scripts
+├── .github/workflows/         # CI (ci.yml) & Trivy-gated GHCR release (release.yml)
+├── api/                       # Canonical OpenAPI 3.1 contract (openapi.yaml)
+├── backend/                   # Go backend, pluggable auth/RBAC, adapters & mockserver
+├── frontend/                  # React/Vite/TS/Tailwind SPA, unit tests & Playwright E2E
+├── deploy/                    # Production & offsite dev Compose + .env.example
+├── scripts/                   # Repo hygiene, invariant checks & smoke verification
 ├── context/                   # [Factory] Stable requirements, invariants & contracts
 │   ├── CONTEXT.md
 │   ├── product-brief.md
@@ -53,8 +61,8 @@ clocktower/
 │   └── integrations/          # [Shelf] Uniform external integration contracts
 ├── fixtures/                  # [Factory] Sanitized local dev & test mock data
 └── work/                      # [Product] Active ADRs, task queue & phase tracking
-    ├── decisions/
-    ├── reports/               # Phase report template & PHASE-N-report.md
+    ├── decisions/             # Accepted ADRs (ADR-001 .. ADR-004)
+    ├── reports/               # Phase report template & PHASE-0..6-report.md
     ├── tasks/                 # Scoped task briefs (TASK-001 .. TASK-008)
     └── phase-log.md           # Cross-phase metrics & hygiene dashboard
 ```

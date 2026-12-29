@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -41,8 +42,10 @@ export interface PreparedFixtures {
 
 export interface ManagedServer {
   baseUrl: string;
+  containerBaseUrl: string;
   port: number;
-  process: ChildProcess;
+  process: ChildProcess | null;
+  containerId?: string;
   getLogs: () => string;
   stop: () => Promise<void>;
 }
@@ -80,8 +83,133 @@ export interface StartClocktowerOptions {
   extraEnv?: Record<string, string>;
 }
 
+interface DockerOutsideOfDockerContext {
+  hostWorkspaceRoot: string;
+  bridgeIp: string;
+}
+
+let cachedDoodContext: DockerOutsideOfDockerContext | null | undefined;
+
+export function getE2EContainerImage(): string | undefined {
+  const image = process.env.CLOCKTOWER_E2E_IMAGE?.trim();
+  return image ? image : undefined;
+}
+
+function detectDockerOutsideOfDocker(): DockerOutsideOfDockerContext | null {
+  if (cachedDoodContext !== undefined) {
+    return cachedDoodContext;
+  }
+
+  try {
+    const selfId = os.hostname();
+    const raw = execFileSync('docker', ['inspect', selfId], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8',
+    });
+    const parsed = JSON.parse(raw) as Array<{
+      Mounts?: Array<{ Source?: string; Destination?: string; Type?: string }>;
+      NetworkSettings?: {
+        Networks?: Record<string, { IPAddress?: string }>;
+      };
+    }>;
+    const info = parsed[0];
+    if (!info) {
+      cachedDoodContext = null;
+      return null;
+    }
+
+    const repoMount = (info.Mounts ?? []).find(
+      (m) => m.Type === 'bind' && m.Destination === REPO_ROOT && Boolean(m.Source),
+    );
+    const bridgeIp = info.NetworkSettings?.Networks?.bridge?.IPAddress?.trim();
+
+    if (repoMount?.Source && bridgeIp) {
+      cachedDoodContext = {
+        hostWorkspaceRoot: repoMount.Source,
+        bridgeIp,
+      };
+      return cachedDoodContext;
+    }
+  } catch {
+    // Running directly on host (e.g. GitHub Actions ubuntu-latest), not inside a devcontainer.
+  }
+
+  cachedDoodContext = null;
+  return null;
+}
+
+function toDockerHostPath(localPath: string): string {
+  const resolved = path.resolve(localPath);
+  const dood = detectDockerOutsideOfDocker();
+  if (!dood) {
+    return resolved;
+  }
+
+  const rel = path.relative(REPO_ROOT, resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(
+      `Container E2E bind path ${resolved} must live under ${REPO_ROOT} when running in Docker-outside-of-Docker`,
+    );
+  }
+
+  const hostRoot = dood.hostWorkspaceRoot.replaceAll('\\', '/').replace(/\/+$/, '');
+  const posixRel = rel.split(path.sep).join('/');
+  return posixRel ? `${hostRoot}/${posixRel}` : hostRoot;
+}
+
+function chmodRecursiveWorldReadable(targetPath: string): void {
+  const stat = fs.statSync(targetPath);
+  if (stat.isDirectory()) {
+    fs.chmodSync(targetPath, 0o755);
+    for (const entry of fs.readdirSync(targetPath)) {
+      chmodRecursiveWorldReadable(path.join(targetPath, entry));
+    }
+    return;
+  }
+  fs.chmodSync(targetPath, 0o644);
+}
+
+export function readTriggerFile(server: ManagedServer, localPath: string): string {
+  try {
+    return fs.readFileSync(localPath, 'utf8');
+  } catch (err: unknown) {
+    const code = (err as { code?: string }).code;
+    if (code !== 'EACCES' || !server.containerId) {
+      throw err;
+    }
+    // Container runs as nonroot (UID 65532) writing 0600 atomic trigger files;
+    // read via `docker cp` stream (512-byte POSIX tar header + file payload).
+    const containerPath = `${server.containerId}:/triggers/${path.basename(localPath)}`;
+    const tarBuf = execFileSync('docker', ['cp', containerPath, '-'], {
+      cwd: REPO_ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (tarBuf.length < 512) {
+      throw new Error(`Unexpected short tar stream reading ${containerPath}`);
+    }
+    const sizeOctal = tarBuf.subarray(124, 136).toString('ascii').replace(/\0.*$/, '').trim();
+    const size = Number.parseInt(sizeOctal, 8);
+    if (!Number.isFinite(size) || size < 0 || 512 + size > tarBuf.length) {
+      throw new Error(`Invalid tar size ${sizeOctal} reading ${containerPath}`);
+    }
+    return tarBuf.subarray(512, 512 + size).toString('utf8');
+  }
+}
+
 export function createTempWorkspace(prefix = 'clocktower-e2e-'): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  if (getE2EContainerImage() && detectDockerOutsideOfDocker()) {
+    const baseDir = path.join(REPO_ROOT, 'test-results');
+    fs.mkdirSync(baseDir, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(baseDir, prefix));
+    fs.chmodSync(dir, 0o755);
+    return dir;
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  if (getE2EContainerImage()) {
+    fs.chmodSync(dir, 0o755);
+  }
+  return dir;
 }
 
 export function cleanupTempWorkspace(tmpDir: string): void {
@@ -102,9 +230,9 @@ export function restoreWebuiDist(webuiDistDir = WEBUI_DIST_DIR): void {
   }
 }
 
-function runCommandSync(cmd: string, args: string[], cwd: string): void {
+function runCommandSync(cmd: string, args: string[], cwd: string): string {
   try {
-    execFileSync(cmd, args, {
+    return execFileSync(cmd, args, {
       cwd,
       stdio: 'pipe',
       encoding: 'utf8',
@@ -131,13 +259,19 @@ function runCommandSync(cmd: string, args: string[], cwd: string): void {
 }
 
 export function buildEmbeddedBinaries(tmpDir: string): EmbeddedBinaries {
-  const frontendDistDir = path.join(FRONTEND_DIR, 'dist');
   const binDir = path.join(tmpDir, 'bin');
   const clocktowerBin = path.join(binDir, 'clocktower');
   const mockserverBin = path.join(binDir, 'mockserver');
 
   fs.mkdirSync(binDir, { recursive: true });
 
+  if (getE2EContainerImage()) {
+    // Container-backed E2E tests the already-built Docker image; only build local mockserver.
+    runCommandSync('go', ['build', '-o', mockserverBin, './cmd/mockserver'], BACKEND_DIR);
+    return { clocktowerBin: '', mockserverBin };
+  }
+
+  const frontendDistDir = path.join(FRONTEND_DIR, 'dist');
   runCommandSync('npm', ['run', 'build'], FRONTEND_DIR);
 
   if (!fs.existsSync(path.join(frontendDistDir, 'index.html'))) {
@@ -199,11 +333,13 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
   const iconsDir = path.join(fixturesRoot, 'icons');
   const customCssPath = path.join(fixturesRoot, 'custom.css');
   const statusDir = path.join(fixturesRoot, 'status');
+  const telemetryDir = path.join(fixturesRoot, 'telemetry');
 
   fs.cpSync(path.join(FIXTURES_DIR, 'services.yaml'), servicesYamlPath);
   fs.cpSync(path.join(FIXTURES_DIR, 'icons'), iconsDir, { recursive: true });
   fs.cpSync(path.join(FIXTURES_DIR, 'custom.css'), customCssPath);
   fs.cpSync(path.join(FIXTURES_DIR, 'status'), statusDir, { recursive: true });
+  fs.cpSync(path.join(FIXTURES_DIR, 'telemetry'), telemetryDir, { recursive: true });
 
   const nowIso = new Date().toISOString();
   const mediaDir = path.join(statusDir, 'media');
@@ -218,6 +354,7 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
   const degradedSecurityMalformedPath = path.join(statusDir, 'degraded', 'security-malformed.json');
   const degradedBackupsStalePath = path.join(statusDir, 'degraded', 'backups-stale.json');
   const degradedUpdatesPendingPath = path.join(statusDir, 'degraded', 'updates-pending.json');
+  const telemetryJsonPath = path.join(telemetryDir, 'host-metrics.json');
 
   // Refresh timestamps on happy-path & active-alert fixtures so tests remain date-independent.
   // Intentionally leave degraded/backups-stale.json untouched to exercise sourceState: "stale".
@@ -227,6 +364,10 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
   updateJsonTimestamp(updatesOkPath, 'generatedAt', nowIso);
   updateJsonTimestamp(degradedSecurityActiveBansPath, 'generatedAt', nowIso);
   updateJsonTimestamp(degradedUpdatesPendingPath, 'generatedAt', nowIso);
+
+  if (getE2EContainerImage()) {
+    chmodRecursiveWorldReadable(fixturesRoot);
+  }
 
   return {
     rootDir: fixturesRoot,
@@ -245,7 +386,7 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
     authDir: path.join(FIXTURES_DIR, 'auth'),
     dockerContainersPath: path.join(FIXTURES_DIR, 'docker', 'containers.json'),
     weatherFilePath: path.join(FIXTURES_DIR, 'weather', 'openmeteo-forecast.json'),
-    telemetryJsonPath: path.join(FIXTURES_DIR, 'telemetry', 'host-metrics.json'),
+    telemetryJsonPath,
   };
 }
 
@@ -300,14 +441,14 @@ async function stopChildProcess(child: ChildProcess, timeoutMs = 5_000): Promise
 async function waitForHealthz(
   name: string,
   healthzUrl: string,
-  child: ChildProcess,
+  child: ChildProcess | null,
   getLogs: () => string,
   timeoutMs = 15_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
-    if (child.exitCode !== null || child.signalCode !== null) {
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
       throw new Error(
         `${name} exited prematurely (code=${String(child.exitCode)}, signal=${String(child.signalCode)})\n${getLogs()}`,
       );
@@ -325,7 +466,9 @@ async function waitForHealthz(
     await sleep(100);
   }
 
-  await stopChildProcess(child);
+  if (child) {
+    await stopChildProcess(child);
+  }
   throw new Error(
     `${name} did not become healthy at ${healthzUrl} within ${timeoutMs}ms\n${getLogs()}`,
   );
@@ -333,12 +476,23 @@ async function waitForHealthz(
 
 export async function startMockServer(opts: StartMockServerOptions): Promise<ManagedServer> {
   const fixturesRoot = opts.fixturesRoot ?? FIXTURES_DIR;
+  const containerMode = Boolean(getE2EContainerImage());
+  const dood = containerMode ? detectDockerOutsideOfDocker() : null;
+
+  const listenAddr = containerMode ? `0.0.0.0:${opts.port}` : `127.0.0.1:${opts.port}`;
   const baseUrl = `http://127.0.0.1:${opts.port}`;
+  let containerBaseUrl = baseUrl;
+  if (containerMode) {
+    containerBaseUrl = dood
+      ? `http://${dood.bridgeIp}:${opts.port}`
+      : `http://host.docker.internal:${opts.port}`;
+  }
+
   const args = [
     '--addr',
-    `127.0.0.1:${opts.port}`,
+    listenAddr,
     '--issuer-url',
-    baseUrl,
+    containerBaseUrl,
     '--auth-dir',
     path.join(fixturesRoot, 'auth'),
     '--docker-containers',
@@ -360,6 +514,7 @@ export async function startMockServer(opts: StartMockServerOptions): Promise<Man
 
   return {
     baseUrl,
+    containerBaseUrl,
     port: opts.port,
     process: child,
     getLogs,
@@ -377,7 +532,192 @@ function buildSanitizedBaseEnv(): NodeJS.ProcessEnv {
   return cleanEnv;
 }
 
+async function startClocktowerContainer(
+  image: string,
+  opts: StartClocktowerOptions,
+): Promise<ManagedServer> {
+  const dood = detectDockerOutsideOfDocker();
+  const containerName = `clocktower-e2e-${crypto.randomBytes(6).toString('hex')}`;
+
+  // Deduplicate read-only parent directory mounts so live edits & not-yet-created files
+  // (e.g. Scenario 4 custom.css, Scenario 3 mutable security.json) reload cleanly.
+  const roDirToContainer = new Map<string, string>();
+  const mountArgs: string[] = [];
+
+  const mountRoDir = (localDir: string): string => {
+    const resolvedDir = path.resolve(localDir);
+    const existing = roDirToContainer.get(resolvedDir);
+    if (existing) {
+      return existing;
+    }
+    fs.mkdirSync(resolvedDir, { recursive: true });
+    chmodRecursiveWorldReadable(resolvedDir);
+    const target = `/ct-ro-${roDirToContainer.size}`;
+    roDirToContainer.set(resolvedDir, target);
+    mountArgs.push(
+      '--mount',
+      `type=bind,source=${toDockerHostPath(resolvedDir)},target=${target},readonly`,
+    );
+    return target;
+  };
+
+  const mountRoFile = (localFilePath: string): string => {
+    const resolvedFile = path.resolve(localFilePath);
+    const containerDir = mountRoDir(path.dirname(resolvedFile));
+    return path.posix.join(containerDir, path.basename(resolvedFile));
+  };
+
+  const triggerHostDir = path.resolve(path.dirname(opts.updatesTriggerPath));
+  fs.mkdirSync(triggerHostDir, { recursive: true });
+  fs.chmodSync(triggerHostDir, 0o777);
+  mountArgs.push(
+    '--mount',
+    `type=bind,source=${toDockerHostPath(triggerHostDir)},target=/triggers`,
+  );
+
+  const containerServicesPath = mountRoFile(opts.servicesConfigPath);
+  const containerIconsDir = mountRoDir(opts.iconsDir);
+  const containerTelemetryPath = mountRoFile(opts.telemetryJsonPath);
+  const containerMediaDir = mountRoDir(opts.mediaHighlightsDir);
+  const containerSecurityPath = mountRoFile(opts.securityStatusPath);
+  const containerBackupPath = mountRoFile(opts.backupStatusPath);
+  const containerUpdatesPath = mountRoFile(opts.updatesStatusPath);
+  const containerTriggerPath = path.posix.join('/triggers', path.basename(opts.updatesTriggerPath));
+  const containerCustomCssPath =
+    opts.customCssPath !== undefined ? mountRoFile(opts.customCssPath) : undefined;
+
+  const containerEnv: Record<string, string> = {
+    CLOCKTOWER_ADDR: ':3000',
+    CLOCKTOWER_AUTH_MODE: 'forward_auth',
+    CLOCKTOWER_ADMIN_GROUP: opts.adminGroup ?? 'admins',
+    CLOCKTOWER_SERVICES_CONFIG_PATH: containerServicesPath,
+    CLOCKTOWER_ICONS_DIR: containerIconsDir,
+    CLOCKTOWER_DOCKER_PROXY_URL: opts.dockerProxyUrl,
+    CLOCKTOWER_DOCKER_CACHE_TTL: opts.dockerCacheTtl ?? '15s',
+    CLOCKTOWER_TELEMETRY_JSON_PATH: containerTelemetryPath,
+    CLOCKTOWER_WEATHER_URL: opts.weatherUrl,
+    CLOCKTOWER_WEATHER_LAT: opts.weatherLat ?? '40.7128',
+    CLOCKTOWER_WEATHER_LON: opts.weatherLon ?? '-74.0060',
+    CLOCKTOWER_WEATHER_LOCATION_NAME: opts.weatherLocationName ?? 'Home Server',
+    CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: containerMediaDir,
+    CLOCKTOWER_MEDIA_STATS_URL: opts.mediaStatsUrl ?? 'https://stats.home.example.test',
+    CLOCKTOWER_MEDIA_WRAPPED_URL: opts.mediaWrappedUrl ?? 'https://stats.home.example.test/wrapped',
+    CLOCKTOWER_SECURITY_STATUS_PATH: containerSecurityPath,
+    CLOCKTOWER_BACKUP_STATUS_PATH: containerBackupPath,
+    CLOCKTOWER_UPDATES_STATUS_PATH: containerUpdatesPath,
+    CLOCKTOWER_UPDATES_TRIGGER_PATH: containerTriggerPath,
+    CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: opts.updatesTriggerCooldown ?? '60s',
+    CLOCKTOWER_ADMIN_METRICS_URL: opts.adminMetricsUrl ?? 'https://metrics.home.example.test',
+    CLOCKTOWER_ADMIN_LOGS_URL: opts.adminLogsUrl ?? 'https://logs.home.example.test',
+    ...(containerCustomCssPath !== undefined
+      ? { CLOCKTOWER_CUSTOM_CSS_PATH: containerCustomCssPath }
+      : {}),
+    ...(opts.extraEnv ?? {}),
+  };
+
+  const dockerArgs = [
+    'run',
+    '-d',
+    '--rm',
+    '--name',
+    containerName,
+    '--read-only',
+    '--cap-drop',
+    'ALL',
+    '--security-opt',
+    'no-new-privileges:true',
+    '--tmpfs',
+    '/tmp:noexec,nosuid,size=16m',
+  ];
+
+  if (!dood) {
+    dockerArgs.push('--add-host', 'host.docker.internal:host-gateway');
+    dockerArgs.push('-p', `127.0.0.1:${opts.port}:3000`);
+  }
+
+  dockerArgs.push(...mountArgs);
+
+  for (const [key, value] of Object.entries(containerEnv)) {
+    dockerArgs.push('-e', `${key}=${value}`);
+  }
+
+  dockerArgs.push(image);
+
+  const containerId = runCommandSync('docker', dockerArgs, REPO_ROOT).trim();
+
+  const getLogs = (): string => {
+    try {
+      return execFileSync('docker', ['logs', containerName], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        encoding: 'utf8',
+      });
+    } catch {
+      return '';
+    }
+  };
+
+  const stop = async (): Promise<void> => {
+    try {
+      execFileSync('docker', ['rm', '-f', containerName], {
+        stdio: 'ignore',
+      });
+    } catch {
+      // Container already stopped/removed
+    }
+  };
+
+  let baseUrl = `http://127.0.0.1:${opts.port}`;
+  let targetPort = opts.port;
+
+  try {
+    if (dood) {
+      const containerIp = runCommandSync(
+        'docker',
+        [
+          'inspect',
+          '--format',
+          '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
+          containerName,
+        ],
+        REPO_ROOT,
+      ).trim();
+      if (!containerIp) {
+        throw new Error(`Could not determine bridge IP for container ${containerName}`);
+      }
+      baseUrl = `http://${containerIp}:3000`;
+      targetPort = 3000;
+    }
+
+    await waitForHealthz(`clocktower(${image})`, `${baseUrl}/healthz`, null, getLogs);
+
+    // Also verify built-in distroless --healthcheck probe succeeds inside container.
+    runCommandSync(
+      'docker',
+      ['exec', containerName, '/usr/local/bin/clocktower', '--healthcheck'],
+      REPO_ROOT,
+    );
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+
+  return {
+    baseUrl,
+    containerBaseUrl: baseUrl,
+    port: targetPort,
+    process: null,
+    containerId,
+    getLogs,
+    stop,
+  };
+}
+
 export async function startClocktower(opts: StartClocktowerOptions): Promise<ManagedServer> {
+  const containerImage = getE2EContainerImage();
+  if (containerImage) {
+    return startClocktowerContainer(containerImage, opts);
+  }
+
   const baseUrl = `http://127.0.0.1:${opts.port}`;
   const env: NodeJS.ProcessEnv = {
     ...buildSanitizedBaseEnv(),
@@ -417,6 +757,7 @@ export async function startClocktower(opts: StartClocktowerOptions): Promise<Man
 
   return {
     baseUrl,
+    containerBaseUrl: baseUrl,
     port: opts.port,
     process: child,
     getLogs,

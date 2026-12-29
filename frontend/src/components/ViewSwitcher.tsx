@@ -1,7 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Activity, Check, ChevronDown, HardDrive, LayoutGrid, Package, Shield } from 'lucide-react';
 import type { AdminPillStatus } from '../utils/adminStatus';
-import { ClocktowerEmblem } from './ClocktowerDial';
+import { ClocktowerMark } from './ClocktowerMark';
 
 export type WorkspaceView = 'dashboard' | 'ops';
 export type OpsTabId = 'vitals' | 'security' | 'backups' | 'updates';
@@ -44,9 +44,10 @@ export function ViewSwitcher({
           type="button"
           data-ct-view-switcher=""
           aria-label="Switch Clocktower view"
+          style={{ color: 'var(--ct-text-primary)' }}
           className="ct-view-switcher-trigger inline-flex min-w-0 cursor-pointer items-center gap-2 px-2 py-1 text-left"
         >
-          <ClocktowerEmblem />
+          <ClocktowerMark className="h-[18px] w-[18px]" />
           <span
             data-ct-mono=""
             style={{ color: 'var(--ct-text-primary)' }}

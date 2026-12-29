@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  GO_VERSION: "1.26.12"
+  OAPI_CODEGEN_VERSION: "v2.9.0"
+  TRIVY_VERSION: "v0.71.2"
+  REGISTRY: ghcr.io
+
+jobs:
+  verify-and-scan:
+    name: Build & Trivy Gate
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Cache Trivy binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/trivy-bin
+          key: ${{ runner.os }}-trivy-${{ env.TRIVY_VERSION }}
+
+      - name: Install oapi-codegen and Trivy
+        run: |
+          GOBIN="$(go env GOPATH)/bin"
+          mkdir -p "$GOBIN"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          GOBIN="$GOBIN" go install "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@${OAPI_CODEGEN_VERSION}"
+
+          TRIVY_BIN="$HOME/.local/trivy-bin"
+          mkdir -p "$TRIVY_BIN"
+          echo "$TRIVY_BIN" >> "$GITHUB_PATH"
+          if [[ ! -x "$TRIVY_BIN/trivy" ]]; then
+            curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b "$TRIVY_BIN" "${TRIVY_VERSION}"
+          fi
+
+      - name: Run repository hygiene & invariants checks
+        run: |
+          bash scripts/check-repo-hygiene.sh
+          bash scripts/check-invariants.sh
+
+      - name: Lint Dockerfile with hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build release candidate image (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: clocktower:release-scan
+
+      - name: Verify non-root user and healthcheck probe
+        run: |
+          IMAGE_USER="$(docker inspect --format '{{.Config.User}}' clocktower:release-scan)"
+          if [[ "${IMAGE_USER}" != "nonroot:nonroot" && "${IMAGE_USER}" != "65532:65532" && "${IMAGE_USER}" != "nonroot" ]]; then
+            echo "FAIL: Expected non-root image user, got '${IMAGE_USER}'" >&2
+            exit 1
+          fi
+          CID="$(docker run -d --rm -p 127.0.0.1:13001:3000 clocktower:release-scan)"
+          trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:13001/healthz | grep -q '"status":"ok"'; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:13001/healthz | grep -q '"status":"ok"'
+          docker exec "$CID" /usr/local/bin/clocktower --healthcheck
+
+      - name: Gate release on Trivy container vulnerability scan
+        run: trivy image --exit-code 1 --severity HIGH,CRITICAL clocktower:release-scan
+
+  publish:
+    name: Publish Multi-Arch Image to GHCR
+    needs: verify-and-scan
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (semver tags & OCI labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build and push multi-arch image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

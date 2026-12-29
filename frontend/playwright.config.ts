@@ -1,6 +1,9 @@
+import fs from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= '/ms-playwright';
+if (process.env.PLAYWRIGHT_BROWSERS_PATH === undefined && fs.existsSync('/ms-playwright')) {
+  process.env.PLAYWRIGHT_BROWSERS_PATH = '/ms-playwright';
+}
 
 export default defineConfig({
   testDir: './e2e',

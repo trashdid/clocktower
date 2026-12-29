@@ -7,6 +7,7 @@ import {
   cleanupTempWorkspace,
   createTempWorkspace,
   prepareTempFixtures,
+  readTriggerFile,
   startClocktower,
   startMockServer,
   type EmbeddedBinaries,
@@ -122,9 +123,9 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       port: ctPort,
       servicesConfigPath: fixtures.servicesYamlPath,
       iconsDir: fixtures.iconsDir,
-      dockerProxyUrl: mockServer.baseUrl,
+      dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
-      weatherUrl: `${mockServer.baseUrl}/v1/forecast`,
+      weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       securityStatusPath: fixtures.securityOkPath,
       backupStatusPath: fixtures.backupsOkPath,
@@ -252,7 +253,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await refreshBtn.click();
       await expect(updatesPanel.locator('[data-ct-refresh-feedback="accepted"]')).toBeVisible();
       expect(fs.existsSync(triggerFile)).toBe(true);
-      expect(fs.readFileSync(triggerFile, 'utf8')).toContain('"requestedBy":"alice"');
+      expect(readTriggerFile(ct, triggerFile)).toContain('"requestedBy":"alice"');
 
       // Zero errors through full dashboard render, widget customization, Ops tabs & 202 refresh
       expect(errors.pageErrors).toEqual([]);
@@ -289,9 +290,9 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       port: ctPort,
       servicesConfigPath: fixtures.servicesYamlPath,
       iconsDir: fixtures.iconsDir,
-      dockerProxyUrl: mockServer.baseUrl,
+      dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
-      weatherUrl: `${mockServer.baseUrl}/v1/forecast`,
+      weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       securityStatusPath: fixtures.securityOkPath,
       backupStatusPath: fixtures.backupsOkPath,
@@ -402,7 +403,9 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     const emptyMediaDir = path.join(tmpDir, 'empty-media-s3');
     fs.mkdirSync(emptyMediaDir, { recursive: true });
 
-    const mutableSecurityPath = path.join(tmpDir, 'security-mutable-s3.json');
+    const mutableSecurityDir = path.join(tmpDir, 'mutable-security-s3');
+    fs.mkdirSync(mutableSecurityDir, { recursive: true });
+    const mutableSecurityPath = path.join(mutableSecurityDir, 'security.json');
     fs.cpSync(fixtures.degradedSecurityActiveBansPath, mutableSecurityPath);
 
     const triggerFile = path.join(tmpDir, 'triggers-s3', 'updates-refresh.trigger');
@@ -507,9 +510,9 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       servicesConfigPath: liveServicesPath,
       iconsDir: liveIconsDir,
       customCssPath: liveCustomCssPath,
-      dockerProxyUrl: mockServer.baseUrl,
+      dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
-      weatherUrl: `${mockServer.baseUrl}/v1/forecast`,
+      weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       securityStatusPath: fixtures.securityOkPath,
       backupStatusPath: fixtures.backupsOkPath,

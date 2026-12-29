@@ -38,13 +38,13 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
 > Strictly enforced on the backend (`401`/`403`); completely absent from API responses and UI for non-admin users. Raw host-exported JSON schemas remain explicitly marked **`TBD`** behind pluggable Go adapters, exposing normalized status responses with `sourceState` (`ok | stale | missing | error`).
 
 - **Security & IPS Monitor:**
-  - Summary status pill + accessible detail modal backed by a mounted `:ro` JSON file.
+  - Summary status pill + inline detail panel inside the unified System & Ops view backed by a mounted `:ro` JSON file.
   - Surfaces Fail2Ban jails, active bans, ban history, flagged probes, CrowdSec collaborative IPS status/decisions, and GeoIP2 edge filter drops.
 - **Backup & DR Monitor:**
-  - Summary status pill (`ok` / `stale` / `error`) + detail modal backed by a mounted `:ro` JSON file.
+  - Summary status pill (`ok` / `stale` / `error`) + inline detail panel inside the unified System & Ops view backed by a mounted `:ro` JSON file.
   - Surfaces nightly cross-drive Restic backup status, repository sizes (HDD & NVMe tiers), weekly verify drill status, and errors.
 - **Service Update Monitor:**
-  - Summary status pill (pending update count) + detail modal backed by a mounted `:ro` JSON file.
+  - Summary status pill (pending update count) + inline detail panel inside the unified System & Ops view backed by a mounted `:ro` JSON file.
   - Lists outdated/unpinned services with release links and notes.
   - Includes an **on-demand refresh trigger** (atomically writing a debounced trigger file to a scoped `:rw` mount watched by systemd on the host).
 - **Admin Tool Shortcuts:**

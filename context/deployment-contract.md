@@ -13,16 +13,17 @@ Defines the target runtime environment, least-privilege container boundaries, an
 
 ## 2. Container Packaging & Networking
 
-- **Image:** Single distroless/static Docker container image containing the Go backend and embedded React SPA (`gcr.io/distroless/static-debian12:nonroot`, per `ADR-001`).
-- **Port:** Exposes one internal HTTP port (`3000`, configurable via `CLOCKTOWER_ADDR`). **No host ports published** in production Compose.
-- **Healthcheck:** Unauthenticated `GET /healthz` endpoint (`security: []`) plus built-in `--healthcheck` CLI flag on the Go binary.
+- **Image:** Single distroless/static Docker container image containing the Go backend (`CGO_ENABLED=0`, built with Go `1.26.12+`) and embedded React SPA (`gcr.io/distroless/static-debian12:nonroot`, runtime binary `/usr/local/bin/clocktower`, UID/GID `65532` `nonroot`, per `ADR-001`).
+- **Hardening:** Production Compose (`deploy/docker-compose.yml`) runs with `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, and a small `noexec,nosuid` `/tmp` tmpfs.
+- **Port:** Exposes one internal HTTP port (`3000`, configurable via `CLOCKTOWER_ADDR`). **No host ports published** in production Compose (`deploy/docker-compose.yml`). Offsite development Compose (`deploy/docker-compose.dev.yml`) binds `127.0.0.1:3000` strictly to localhost.
+- **Healthcheck:** Unauthenticated `GET /healthz` endpoint (`security: []`) plus built-in `--healthcheck` CLI flag (`CMD ["/usr/local/bin/clocktower", "--healthcheck"]`).
 - **Docker Bridge Networks (external, pre-existing):**
   1. `proxy-tier` — Reverse proxy ingress (and outbound access to the configured OIDC issuer when `CLOCKTOWER_AUTH_MODE=oidc`).
   2. `docker-proxynet` — Internal-only network providing read-only access to `docker-socket-proxy` (`http://docker-proxy:2375`). Never use `network_mode: host` or mount `/var/run/docker.sock`.
 
 ## 3. Volume Mount Contract
 
-Keep host mounts minimal and read-only wherever possible (see `ADR-002` and `context/integrations/CONTEXT.md` for per-source contracts):
+Keep host mounts minimal and read-only wherever possible (see `ADR-002`, `deploy/docker-compose.yml`, and `context/integrations/CONTEXT.md` for per-source contracts):
 
 | Purpose | Container Path (Default) | Mode | Env Var | Notes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -33,7 +34,7 @@ Keep host mounts minimal and read-only wherever possible (see `ADR-002` and `con
 | Security & IPS status JSON | `/status/security.json` | `:ro` | `CLOCKTOWER_SECURITY_STATUS_PATH` | Host-exported Fail2Ban/CrowdSec/GeoIP2 JSON; raw schema marked `TBD` behind pluggable adapter. |
 | Backup & DR status JSON | `/status/backups.json` | `:ro` | `CLOCKTOWER_BACKUP_STATUS_PATH` | Host-exported Restic nightly/weekly status JSON; raw schema marked `TBD` behind pluggable adapter. |
 | Service updates status JSON | `/status/updates.json` | `:ro` | `CLOCKTOWER_UPDATES_STATUS_PATH` | Host-exported updates report JSON; raw schema marked `TBD` behind pluggable adapter. |
-| On-demand update refresh trigger | `/triggers/updates-refresh.trigger` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Scoped `:rw` mount/path written atomically (with cooldown debounce) and watched by host systemd. |
+| On-demand update refresh trigger dir | `/triggers` (`updates-refresh.trigger`) | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Scoped `:rw` directory (writable by UID `65532`) so atomic temp-file + rename writes `/triggers/updates-refresh.trigger` cleanly under `read_only: true` for host systemd. |
 | Bulk storage capacity probe *(optional)* | `/mnt/storage` | `:ro` | `CLOCKTOWER_STORAGE_PROBE_PATH` | `/mnt/storage/.stats:/mnt/storage:ro` — empty directory strictly for `statvfs` capacity reads without exposing user data. |
 | CPU thermal sensors *(optional)* | `/sys/class/thermal` | `:ro` | `CLOCKTOWER_THERMAL_PATH` | Read-only kernel thermal zone sysfs counters (`/sys/class/hwmon:ro` supported as fallback). |
 | Hardware monitor sensors *(optional)* | `/sys/class/hwmon` | `:ro` | — | Optional read-only hwmon sysfs fallback when `/sys/class/thermal` is absent. |
@@ -44,11 +45,11 @@ Keep host mounts minimal and read-only wherever possible (see `ADR-002` and `con
 
 ## 4. Configuration & Secrets Boundary
 
-- **Environment variables (`.env`, never committed to git):**
+- **Environment template:** `deploy/.env.example` (copy to `deploy/.env`; never commit real `.env` files or secrets to git).
   - **Server:** `CLOCKTOWER_ADDR` (default `:3000`).
   - **Authentication & RBAC (`ADR-003`, `ADR-004`):** `CLOCKTOWER_AUTH_MODE` (`forward_auth` | `oidc`), `CLOCKTOWER_ADMIN_GROUP` (default `admins`), `CLOCKTOWER_ADMIN_USER`, `CLOCKTOWER_TELEMETRY_GROUPS` (optional comma/pipe-separated groups allowed to view Host Vitals alongside admins; empty = admins only, `*` = all authenticated users), `CLOCKTOWER_AUTH_PROFILE_URL`, `CLOCKTOWER_AUTH_SIGNOUT_URL`; Forward Auth headers (`CLOCKTOWER_AUTH_HEADER_USER`, `CLOCKTOWER_AUTH_HEADER_GROUPS`, `CLOCKTOWER_AUTH_HEADER_NAME`, `CLOCKTOWER_AUTH_HEADER_EMAIL`, `CLOCKTOWER_AUTH_HEADER_AVATAR`, `CLOCKTOWER_AUTH_GROUP_DELIMITERS`); Native OIDC (`CLOCKTOWER_OIDC_ISSUER_URL`, `CLOCKTOWER_OIDC_CLIENT_ID`, `CLOCKTOWER_OIDC_CLIENT_SECRET`, `CLOCKTOWER_OIDC_REDIRECT_URL`, `CLOCKTOWER_OIDC_SCOPES`, `CLOCKTOWER_OIDC_SESSION_SECRET`, `CLOCKTOWER_OIDC_SESSION_TTL`, `CLOCKTOWER_OIDC_COOKIE_NAME`, `CLOCKTOWER_OIDC_COOKIE_SECURE`, `CLOCKTOWER_OIDC_CLAIM_USER`, `CLOCKTOWER_OIDC_CLAIM_GROUPS`, `CLOCKTOWER_OIDC_CLAIM_NAME`, `CLOCKTOWER_OIDC_CLAIM_EMAIL`, `CLOCKTOWER_OIDC_CLAIM_AVATAR`, `CLOCKTOWER_OIDC_SKIP_USERINFO`, `CLOCKTOWER_OIDC_POST_LOGOUT_REDIRECT_URL`, `CLOCKTOWER_OIDC_HTTP_TIMEOUT`).
   - **Docker Socket Proxy:** `CLOCKTOWER_DOCKER_PROXY_URL` (default `http://docker-proxy:2375`), `CLOCKTOWER_DOCKER_CACHE_TTL` (default `15s`).
   - **Catalog, Icons & Theme Override:** `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH`.
   - **Telemetry & Weather:** `CLOCKTOWER_PROC_PATH`, `CLOCKTOWER_STORAGE_PROBE_PATH`, `CLOCKTOWER_THERMAL_PATH`, `CLOCKTOWER_NET_STATS_PATH`, `CLOCKTOWER_TELEMETRY_JSON_PATH`, `CLOCKTOWER_WEATHER_URL` (default `https://api.open-meteo.com/v1/forecast`), `CLOCKTOWER_WEATHER_LAT`, `CLOCKTOWER_WEATHER_LON`, `CLOCKTOWER_WEATHER_LOCATION_NAME`, `CLOCKTOWER_WEATHER_CACHE_TTL` (default `15m`).
-  - **Media & Admin Status / Triggers:** `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_MEDIA_STALE_AFTER` (default `24h`), `CLOCKTOWER_MEDIA_STATS_URL`, `CLOCKTOWER_MEDIA_WRAPPED_URL`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_SECURITY_STALE_AFTER` (default `2h`), `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_BACKUP_STALE_AFTER` (default `26h`), `CLOCKTOWER_UPDATES_STATUS_PATH`, `CLOCKTOWER_UPDATES_STALE_AFTER` (default `24h`), `CLOCKTOWER_UPDATES_TRIGGER_PATH`, `CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN` (default `60s`), and admin shortcut URLs (`CLOCKTOWER_ADMIN_METRICS_URL`, `CLOCKTOWER_ADMIN_LOGS_URL`, or configured shortcut list).
+  - **Media & Admin Status / Triggers:** `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_MEDIA_STALE_AFTER` (default `24h`), `CLOCKTOWER_MEDIA_STATS_URL`, `CLOCKTOWER_MEDIA_WRAPPED_URL`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_SECURITY_STALE_AFTER` (default `2h`), `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_BACKUP_STALE_AFTER` (default `26h`), `CLOCKTOWER_UPDATES_STATUS_PATH`, `CLOCKTOWER_UPDATES_STALE_AFTER` (default `24h`), `CLOCKTOWER_UPDATES_TRIGGER_PATH`, `CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN` (default `60s`), and admin shortcut URLs (`CLOCKTOWER_ADMIN_METRICS_URL`, `CLOCKTOWER_ADMIN_LOGS_URL`).
 - **Authoritative Integration Shelf:** Exact transport, caching, staleness thresholds, and `TBD` raw host JSON boundaries for each source live in `context/integrations/`.

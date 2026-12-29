@@ -7,7 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 ARG HADOLINT_VERSION=v2.12.0
-ARG PLAYWRIGHT_VERSION=1.52.0
+ARG PLAYWRIGHT_VERSION=1.66.1
 
 # 1. Core CLI utilities, Node.js 22 LTS, and Trivy (official Aqua Security APT repo)
 # hadolint ignore=DL3008
