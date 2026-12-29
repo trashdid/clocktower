@@ -19,7 +19,7 @@ env:
 jobs:
   verify-and-scan:
     name: Build & Trivy Gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -97,7 +97,7 @@ jobs:
     name: Publish Multi-Arch Image to GHCR
     needs: verify-and-scan
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
