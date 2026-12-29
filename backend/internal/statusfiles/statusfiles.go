@@ -61,6 +61,8 @@ type SecurityData struct {
 	FlaggedProbes24h       int
 	GeoIPDrops24h          int
 	GeoIPAllowedCountries  []string
+	GeoIPAllowLan          *bool
+	GeoIPDroppedCountries  []api.GeoIpCountryDrop
 	CrowdsecDecisions      int
 	CrowdsecBlocklistCount *int
 	CrowdsecEdgeDrops      *int

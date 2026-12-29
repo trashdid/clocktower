@@ -146,7 +146,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       const hero = page.locator('[data-ct-hero]');
       await expect(hero).toBeVisible();
       await expect(hero.locator('svg').first()).toBeVisible();
-      await expect(hero).toContainText('Alice Admin');
+      await expect(hero).toContainText('Alice');
 
       await expect(page.locator('[data-ct-widget-rail]')).toBeVisible();
 
@@ -319,7 +319,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       // 1) Standard user (bob): clean widget sidebar, zero switcher/telemetry/admin DOM & traffic
       await bobPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
 
-      await expect(bobPage.locator('[data-ct-hero]')).toContainText('Bob Member');
+      await expect(bobPage.locator('[data-ct-hero]')).toContainText('Bob');
       await expect(bobPage.locator('[data-ct-widget-rail]')).toBeVisible();
       await expect(bobPage.locator('[data-ct-service-card]')).toHaveCount(8);
       await expect(bobPage.locator('[data-ct-group="artcraft-creative-suite"]')).toHaveCount(0);

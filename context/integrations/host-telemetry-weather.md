@@ -26,12 +26,12 @@
 
 ### 2.2 Weather (OpenMeteo HTTP API)
 
-- **Transport:** Outbound HTTPS (`GET`) to OpenMeteo Forecast API.
+- **Transport:** Outbound HTTPS (`GET`) to OpenMeteo Forecast API. By default, the frontend requests **browser geolocation** (rounded to 2 decimal places for privacy and cache reuse) so weather reflects each user's current location.
 - **Endpoint / Environment Variables:**
   - `CLOCKTOWER_WEATHER_URL` — OpenMeteo forecast endpoint (default: `https://api.open-meteo.com/v1/forecast`).
-  - `CLOCKTOWER_WEATHER_LAT` — Latitude coordinate (e.g., `40.7128`).
-  - `CLOCKTOWER_WEATHER_LON` — Longitude coordinate (e.g., `-74.0060`).
-  - `CLOCKTOWER_WEATHER_LOCATION_NAME` — Human-readable display label (e.g., `"Home Server"` / city name).
+  - `CLOCKTOWER_WEATHER_LAT` — Optional passive fallback latitude coordinate (e.g., `40.7128`) used only when browser geolocation is denied or unavailable.
+  - `CLOCKTOWER_WEATHER_LON` — Optional passive fallback longitude coordinate (e.g., `-74.0060`) used only when browser geolocation is denied or unavailable.
+  - `CLOCKTOWER_WEATHER_LOCATION_NAME` — Human-readable display label for the fallback location (e.g., `"Home Server"` / city name).
   - `CLOCKTOWER_WEATHER_CACHE_TTL` — In-memory weather response cache TTL (default: `15m`).
 - **Refresh / Caching Strategy:** Server-side in-memory TTL cache (`15m` default) so page reloads never hammer OpenMeteo.
 - **Write Side-Effects:** None (read-only).

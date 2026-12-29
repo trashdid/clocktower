@@ -360,6 +360,13 @@ if [ "$AUTH_MODE" = "oidc" ] && [ -n "$OIDC_ISSUER" ]; then
     info "curl not installed; skipping OIDC discovery check"
   fi
 else
+  AUTH_HDR_USER="${ENV_MAP[CLOCKTOWER_AUTH_HEADER_USER]:-Remote-User}"
+  AUTH_HDR_AVATAR="${ENV_MAP[CLOCKTOWER_AUTH_HEADER_AVATAR]:-Remote-Avatar}"
+  info "Forward Auth user header: $AUTH_HDR_USER"
+  info "Forward Auth avatar header: $AUTH_HDR_AVATAR"
+  if [[ "$AUTH_HDR_USER" != "Remote-User" && "$AUTH_HDR_AVATAR" == "Remote-Avatar" ]]; then
+    warn "CLOCKTOWER_AUTH_HEADER_USER is customized ('$AUTH_HDR_USER') while CLOCKTOWER_AUTH_HEADER_AVATAR is still default 'Remote-Avatar' (avatar will fall back to initials unless your proxy injects Remote-Avatar or you configure CLOCKTOWER_AUTH_HEADER_AVATAR)"
+  fi
   info "Skipping OIDC check (auth_mode=$AUTH_MODE)"
 fi
 

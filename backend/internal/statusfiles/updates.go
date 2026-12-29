@@ -283,7 +283,7 @@ type provisionalUpdatesPayload struct {
 		Service        string  `json:"service"`
 		CurrentVersion string  `json:"currentVersion"`
 		LatestVersion  string  `json:"latestVersion"`
-		Pinned         bool    `json:"pinned"`
+		Pinned         *bool   `json:"pinned"`
 		ReleaseURL     *string `json:"releaseUrl"`
 		Notes          *string `json:"notes"`
 		Severity       *string `json:"severity"`
@@ -307,14 +307,19 @@ func (ProvisionalUpdatesDecoder) Decode(raw []byte) (UpdatesData, error) {
 
 	items := make([]api.UpdateItem, 0, len(p.OutdatedServices))
 	for _, item := range p.OutdatedServices {
+		severity := mapUpdateSeverity(item.Severity)
+		pinned := inferPinnedStatus(item.CurrentVersion, item.LatestVersion, severity)
+		if item.Pinned != nil {
+			pinned = *item.Pinned
+		}
 		items = append(items, api.UpdateItem{
 			Name:           item.Service,
 			CurrentVersion: item.CurrentVersion,
 			LatestVersion:  item.LatestVersion,
-			Pinned:         item.Pinned,
+			Pinned:         pinned,
 			ReleaseUrl:     nonEmptyPtr(item.ReleaseURL),
 			Notes:          nonEmptyPtr(item.Notes),
-			Severity:       mapUpdateSeverity(item.Severity),
+			Severity:       severity,
 		})
 	}
 
@@ -344,8 +349,48 @@ func mapUpdateSeverity(raw *string) *api.UpdateItemSeverity {
 		sev = api.UpdateItemSeverityMinor
 	case "major":
 		sev = api.UpdateItemSeverityMajor
+	case "unpinned", "unpinned_latest", "unpinned-latest", "floating":
+		sev = api.UpdateItemSeverityUnpinned
 	default:
 		sev = api.UpdateItemSeverityUnknown
 	}
 	return &sev
+}
+
+var floatingTagTokens = map[string]struct{}{
+	"latest":   {},
+	"unpinned": {},
+	"edge":     {},
+	"nightly":  {},
+	"main":     {},
+	"master":   {},
+	"dev":      {},
+	"canary":   {},
+	"rolling":  {},
+	"unstable": {},
+}
+
+func isFloatingTag(raw string) bool {
+	trimmed := strings.TrimPrefix(strings.TrimSpace(raw), ":")
+	if trimmed == "" {
+		return false
+	}
+	token := strings.FieldsFunc(trimmed, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '('
+	})
+	if len(token) == 0 {
+		return false
+	}
+	_, ok := floatingTagTokens[strings.ToLower(token[0])]
+	return ok
+}
+
+func inferPinnedStatus(currentVersion, latestVersion string, severity *api.UpdateItemSeverity) bool {
+	if severity != nil && *severity == api.UpdateItemSeverityUnpinned {
+		return false
+	}
+	if isFloatingTag(currentVersion) || isFloatingTag(latestVersion) {
+		return false
+	}
+	return true
 }

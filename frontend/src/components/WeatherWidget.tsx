@@ -6,7 +6,6 @@ import {
   CloudSnow,
   Droplets,
   LocateFixed,
-  MapPin,
   Moon,
   Sun,
   Wind,
@@ -23,10 +22,10 @@ export interface WeatherWidgetProps {
   unit?: WeatherUnit;
   onToggleUnit?: () => void;
   locationMode?: WeatherLocationMode;
+  hasBrowserCoords?: boolean;
   isLocating?: boolean;
   locationError?: string | null;
   onRequestBrowserLocation?: () => void;
-  onUseServerLocation?: () => void;
 }
 
 function formatTempValue(celsius: number, unit: WeatherUnit): string {
@@ -47,51 +46,41 @@ function WeatherControls({
   unit,
   onToggleUnit,
   locationMode,
+  hasBrowserCoords,
   isLocating,
   onRequestBrowserLocation,
-  onUseServerLocation,
 }: {
   unit: WeatherUnit;
   onToggleUnit?: () => void;
   locationMode: WeatherLocationMode;
+  hasBrowserCoords: boolean;
   isLocating: boolean;
   onRequestBrowserLocation?: () => void;
-  onUseServerLocation?: () => void;
 }) {
-  if (!onToggleUnit && !onRequestBrowserLocation && !onUseServerLocation) {
+  if (!onToggleUnit && !onRequestBrowserLocation) {
     return null;
   }
 
-  const isBrowser = locationMode === 'browser';
-  const showLocationToggle = isBrowser
-    ? Boolean(onUseServerLocation)
-    : Boolean(onRequestBrowserLocation);
+  const isActiveBrowserLocation = locationMode === 'browser' && hasBrowserCoords;
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      {showLocationToggle && (
+      {onRequestBrowserLocation && (
         <button
           type="button"
-          onClick={isBrowser ? onUseServerLocation : onRequestBrowserLocation}
+          onClick={onRequestBrowserLocation}
           disabled={isLocating}
-          aria-label={isBrowser ? 'Switch to server location' : 'Use browser location'}
+          aria-label={isActiveBrowserLocation ? 'Refresh browser location' : 'Use browser location'}
           title={
-            isBrowser ? 'Using browser location (click for server default)' : 'Use browser location'
+            isActiveBrowserLocation ? 'Using your location (click to refresh)' : 'Use your location'
           }
           className="ct-btn-icon h-5 w-5 cursor-pointer"
         >
-          {isBrowser ? (
-            <MapPin
-              className="h-3 w-3"
-              style={{ color: 'var(--ct-accent-primary)' }}
-              aria-hidden="true"
-            />
-          ) : (
-            <LocateFixed
-              className={`h-3 w-3 ${isLocating ? 'animate-pulse' : ''}`.trim()}
-              aria-hidden="true"
-            />
-          )}
+          <LocateFixed
+            className={`h-3 w-3 ${isLocating ? 'animate-pulse' : ''}`.trim()}
+            style={isActiveBrowserLocation ? { color: 'var(--ct-accent-primary)' } : undefined}
+            aria-hidden="true"
+          />
         </button>
       )}
       {onToggleUnit && (
@@ -154,11 +143,11 @@ export function WeatherWidget({
   error = null,
   unit = 'C',
   onToggleUnit,
-  locationMode = 'server',
+  locationMode = 'browser',
+  hasBrowserCoords = false,
   isLocating = false,
   locationError = null,
   onRequestBrowserLocation,
-  onUseServerLocation,
 }: WeatherWidgetProps) {
   if (isLoading && !weather) {
     return (
@@ -182,9 +171,9 @@ export function WeatherWidget({
       unit={unit}
       onToggleUnit={onToggleUnit}
       locationMode={locationMode}
+      hasBrowserCoords={hasBrowserCoords}
       isLocating={isLocating}
       onRequestBrowserLocation={onRequestBrowserLocation}
-      onUseServerLocation={onUseServerLocation}
     />
   );
 
@@ -215,6 +204,14 @@ export function WeatherWidget({
   const hasMetrics = weather.temperatureCelsius != null;
 
   if (!hasMetrics && effectiveState !== 'ok') {
+    const missingMessage = isLocating
+      ? 'Locating…'
+      : effectiveState === 'missing' &&
+          weather.degradedReason === 'weather coordinates not configured' &&
+          onRequestBrowserLocation
+        ? 'Enable location for local weather'
+        : (weather.degradedReason ?? 'Weather unavailable');
+
     return (
       <section
         data-ct-weather-widget=""
@@ -223,7 +220,7 @@ export function WeatherWidget({
       >
         <div className="flex items-center justify-between gap-2">
           <span style={{ color: 'var(--ct-text-muted)' }} className="truncate">
-            {weather.degradedReason ?? 'Weather unavailable'}
+            {missingMessage}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             {controls}

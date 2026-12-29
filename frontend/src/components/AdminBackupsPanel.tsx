@@ -236,13 +236,57 @@ export function AdminBackupsPanel({
 
           {/* Restic Repositories */}
           <div className="flex flex-col gap-2">
-            <h3
-              data-ct-mono=""
-              style={{ color: 'var(--ct-text-muted)' }}
-              className="text-[10px] font-medium tracking-[0.14em] uppercase"
-            >
-              Repositories ({backups.repositories.length})
-            </h3>
+            {(() => {
+              const totalBytes = backups.repositories.reduce(
+                (sum, repo) => sum + (Number.isFinite(repo.sizeBytes) ? repo.sizeBytes : 0),
+                0,
+              );
+              const tierTotals = new Map<string, number>();
+              for (const repo of backups.repositories) {
+                const tier = repo.tier.trim();
+                if (!tier) continue;
+                tierTotals.set(
+                  tier,
+                  (tierTotals.get(tier) ?? 0) +
+                    (Number.isFinite(repo.sizeBytes) ? repo.sizeBytes : 0),
+                );
+              }
+              const tierEntries = Array.from(tierTotals.entries());
+              return (
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3
+                    data-ct-mono=""
+                    style={{ color: 'var(--ct-text-muted)' }}
+                    className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                  >
+                    Repositories ({backups.repositories.length})
+                  </h3>
+                  {backups.repositories.length > 0 && (
+                    <div
+                      data-ct-mono=""
+                      style={{ color: 'var(--ct-text-muted)' }}
+                      className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]"
+                    >
+                      <span>
+                        Total:{' '}
+                        <strong style={{ color: 'var(--ct-text-secondary)' }}>
+                          {formatBytes(totalBytes)}
+                        </strong>
+                      </span>
+                      {tierEntries.length >= 2 && (
+                        <span>
+                          (
+                          {tierEntries
+                            .map(([tier, bytes]) => `${tier}: ${formatBytes(bytes)}`)
+                            .join(' · ')}
+                          )
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {backups.repositories.length === 0 ? (
               <p style={{ color: 'var(--ct-text-muted)' }} className="ct-admin-panel p-3.5 text-xs">
                 No Restic repositories reported.
@@ -277,13 +321,23 @@ export function AdminBackupsPanel({
                         </span>
                         <StatusBadge status={repo.status} />
                       </div>
-                      <span
-                        data-ct-mono=""
-                        style={{ color: 'var(--ct-text-muted)' }}
-                        className="text-[11px]"
-                      >
-                        Last snapshot: {formatDateTime(repo.lastSnapshotAt)}
-                      </span>
+                      {repo.lastSnapshotAt ? (
+                        <span
+                          data-ct-mono=""
+                          style={{ color: 'var(--ct-text-muted)' }}
+                          className="text-[11px]"
+                        >
+                          Last snapshot: {formatDateTime(repo.lastSnapshotAt)}
+                        </span>
+                      ) : repo.lastVerifyAt ? (
+                        <span
+                          data-ct-mono=""
+                          style={{ color: 'var(--ct-text-muted)' }}
+                          className="text-[11px]"
+                        >
+                          Last verified: {formatDateTime(repo.lastVerifyAt)}
+                        </span>
+                      ) : null}
                     </div>
 
                     <div
@@ -301,17 +355,19 @@ export function AdminBackupsPanel({
                           Size
                         </span>
                       </div>
-                      <div className="flex flex-col">
-                        <span style={{ color: 'var(--ct-text-primary)' }} className="font-medium">
-                          {repo.snapshotCount}
-                        </span>
-                        <span
-                          style={{ color: 'var(--ct-text-muted)' }}
-                          className="text-[10px] uppercase"
-                        >
-                          Snapshots
-                        </span>
-                      </div>
+                      {repo.snapshotCount != null && (
+                        <div className="flex flex-col">
+                          <span style={{ color: 'var(--ct-text-primary)' }} className="font-medium">
+                            {repo.snapshotCount}
+                          </span>
+                          <span
+                            style={{ color: 'var(--ct-text-muted)' }}
+                            className="text-[10px] uppercase"
+                          >
+                            Snapshots
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

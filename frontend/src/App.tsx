@@ -298,10 +298,10 @@ export function App() {
             unit={weatherPrefs.unit}
             onToggleUnit={weatherPrefs.toggleUnit}
             locationMode={weatherPrefs.locationMode}
+            hasBrowserCoords={weatherPrefs.hasBrowserCoords}
             isLocating={weatherPrefs.isLocating}
             locationError={weatherPrefs.locationError}
             onRequestBrowserLocation={weatherPrefs.requestBrowserLocation}
-            onUseServerLocation={weatherPrefs.useServerLocation}
           />
         );
       case 'media':

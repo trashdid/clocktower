@@ -1,7 +1,7 @@
 import type { TempBand } from '../api/types';
 
-const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
-const THROUGHPUT_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s'] as const;
+const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] as const;
+const THROUGHPUT_UNITS = ['B/s', 'KiB/s', 'MiB/s', 'GiB/s', 'TiB/s'] as const;
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) {
@@ -16,7 +16,7 @@ export function formatBytes(bytes: number | null | undefined): string {
     value /= 1024;
     unitIdx += 1;
   }
-  const unit = BYTE_UNITS[unitIdx] ?? 'PB';
+  const unit = BYTE_UNITS[unitIdx] ?? 'PiB';
   return `${value.toFixed(1)} ${unit}`;
 }
 
@@ -33,7 +33,7 @@ export function formatThroughput(bytesPerSec: number | null | undefined): string
     value /= 1024;
     unitIdx += 1;
   }
-  const unit = THROUGHPUT_UNITS[unitIdx] ?? 'TB/s';
+  const unit = THROUGHPUT_UNITS[unitIdx] ?? 'TiB/s';
   return `${value.toFixed(1)} ${unit}`;
 }
 
@@ -96,6 +96,15 @@ export function getGreeting(date: Date = new Date()): string {
     return 'Good evening';
   }
   return 'Good night';
+}
+
+export function getFirstName(displayName: string | null | undefined, fallback: string): string {
+  const trimmed = displayName?.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  const firstToken = trimmed.split(/\s+/)[0];
+  return firstToken || fallback;
 }
 
 export function formatClockTime(date: Date = new Date()): string {

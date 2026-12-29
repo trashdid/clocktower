@@ -122,6 +122,13 @@ func (a *SecurityAdapter) GetStatus(ctx context.Context) api.SecurityStatusRespo
 		allowedCountries = &copied
 	}
 
+	var droppedCountries *[]api.GeoIpCountryDrop
+	if len(data.GeoIPDroppedCountries) > 0 {
+		copied := make([]api.GeoIpCountryDrop, len(data.GeoIPDroppedCountries))
+		copy(copied, data.GeoIPDroppedCountries)
+		droppedCountries = &copied
+	}
+
 	return api.SecurityStatusResponse{
 		SourceState:            sourceState,
 		LastUpdated:            data.LastUpdated,
@@ -131,6 +138,8 @@ func (a *SecurityAdapter) GetStatus(ctx context.Context) api.SecurityStatusRespo
 		FlaggedProbes24h:       data.FlaggedProbes24h,
 		GeoIpDrops24h:          data.GeoIPDrops24h,
 		GeoIpAllowedCountries:  allowedCountries,
+		GeoIpAllowLan:          data.GeoIPAllowLan,
+		GeoIpDroppedCountries:  droppedCountries,
 		Jails:                  jails,
 		RecentEvents:           events,
 		CrowdsecStatus:         nonEmptyPtr(data.CrowdsecStatus),
@@ -175,6 +184,7 @@ type provisionalSecurityPayload struct {
 			Name            string `json:"name"`
 			CurrentlyBanned int    `json:"currentlyBanned"`
 			TotalBanned     int    `json:"totalBanned"`
+			CurrentlyFailed *int   `json:"currentlyFailed"`
 		} `json:"jails"`
 		ActiveBans    []json.RawMessage `json:"activeBans"`
 		RecentHistory []struct {
@@ -192,10 +202,12 @@ type provisionalSecurityPayload struct {
 		EdgeDrops        *int `json:"edgeDrops"`
 	} `json:"crowdsec"`
 	GeoIP2 struct {
-		Enabled            bool     `json:"enabled"`
-		BlockedRequests24h int      `json:"blockedRequests24h"`
-		FlaggedProbes      int      `json:"flaggedProbes"`
-		AllowedCountries   []string `json:"allowedCountries"`
+		Enabled            bool              `json:"enabled"`
+		BlockedRequests24h int               `json:"blockedRequests24h"`
+		FlaggedProbes      int               `json:"flaggedProbes"`
+		AllowedCountries   []string          `json:"allowedCountries"`
+		AllowLan           *bool             `json:"allowLan"`
+		DroppedCountries   []json.RawMessage `json:"droppedCountries"`
 	} `json:"geoip2"`
 }
 
@@ -223,10 +235,11 @@ func (ProvisionalSecurityDecoder) Decode(raw []byte) (SecurityData, error) {
 			jailStatus = "alert"
 		}
 		jails = append(jails, api.SecurityJail{
-			Name:       j.Name,
-			ActiveBans: j.CurrentlyBanned,
-			TotalBans:  j.TotalBanned,
-			Status:     jailStatus,
+			Name:            j.Name,
+			ActiveBans:      j.CurrentlyBanned,
+			TotalBans:       j.TotalBanned,
+			CurrentlyFailed: j.CurrentlyFailed,
+			Status:          jailStatus,
 		})
 		activeBans += j.CurrentlyBanned
 		totalBans += j.TotalBanned
@@ -265,6 +278,13 @@ func (ProvisionalSecurityDecoder) Decode(raw []byte) (SecurityData, error) {
 		}
 	}
 
+	var droppedCountries []api.GeoIpCountryDrop
+	for _, rawEntry := range p.GeoIP2.DroppedCountries {
+		if entry, ok := parseDroppedCountryEntry(rawEntry); ok {
+			droppedCountries = append(droppedCountries, entry)
+		}
+	}
+
 	return SecurityData{
 		LastUpdated:            &lastUpdated,
 		Status:                 p.Status,
@@ -273,6 +293,8 @@ func (ProvisionalSecurityDecoder) Decode(raw []byte) (SecurityData, error) {
 		FlaggedProbes24h:       p.GeoIP2.FlaggedProbes,
 		GeoIPDrops24h:          p.GeoIP2.BlockedRequests24h,
 		GeoIPAllowedCountries:  allowedCountries,
+		GeoIPAllowLan:          p.GeoIP2.AllowLan,
+		GeoIPDroppedCountries:  droppedCountries,
 		CrowdsecDecisions:      p.CrowdSec.ActiveDecisions,
 		CrowdsecBlocklistCount: p.CrowdSec.BlocklistCount,
 		CrowdsecEdgeDrops:      p.CrowdSec.EdgeDrops,
@@ -280,4 +302,37 @@ func (ProvisionalSecurityDecoder) Decode(raw []byte) (SecurityData, error) {
 		Jails:                  jails,
 		RecentEvents:           events,
 	}, nil
+}
+
+func parseDroppedCountryEntry(raw json.RawMessage) (api.GeoIpCountryDrop, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return api.GeoIpCountryDrop{}, false
+	}
+
+	var code string
+	if err := json.Unmarshal(raw, &code); err == nil {
+		code = strings.TrimSpace(code)
+		if code == "" {
+			return api.GeoIpCountryDrop{}, false
+		}
+		return api.GeoIpCountryDrop{Country: code}, true
+	}
+
+	var obj struct {
+		Country string `json:"country"`
+		Count   *int   `json:"count"`
+	}
+	if err := json.Unmarshal(raw, &obj); err == nil {
+		country := strings.TrimSpace(obj.Country)
+		if country == "" {
+			return api.GeoIpCountryDrop{}, false
+		}
+		return api.GeoIpCountryDrop{
+			Country: country,
+			Count:   obj.Count,
+		}, true
+	}
+
+	return api.GeoIpCountryDrop{}, false
 }

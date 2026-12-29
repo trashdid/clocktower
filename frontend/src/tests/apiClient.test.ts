@@ -21,6 +21,7 @@ import {
   formatTemperature,
   formatThroughput,
   formatUptime,
+  getFirstName,
   getGreeting,
   tempBandToStatus,
 } from '../utils/formatters';
@@ -313,15 +314,15 @@ describe('utils/formatters', () => {
     expect(formatBytes(Number.NaN)).toBe('N/A');
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(1536)).toBe('1.5 KB');
-    expect(formatBytes(1024 ** 3)).toBe('1.0 GB');
+    expect(formatBytes(1536)).toBe('1.5 KiB');
+    expect(formatBytes(1024 ** 3)).toBe('1.0 GiB');
 
     expect(formatThroughput(null)).toBe('N/A');
     expect(formatThroughput(-10)).toBe('N/A');
     expect(formatThroughput(0)).toBe('0 B/s');
     expect(formatThroughput(500)).toBe('500 B/s');
-    expect(formatThroughput(2048)).toBe('2.0 KB/s');
-    expect(formatThroughput(5 * 1024 * 1024)).toBe('5.0 MB/s');
+    expect(formatThroughput(2048)).toBe('2.0 KiB/s');
+    expect(formatThroughput(5 * 1024 * 1024)).toBe('5.0 MiB/s');
   });
 
   it('formats percent, uptime, temperature, tempBandToStatus, and greetings', () => {
@@ -343,6 +344,12 @@ describe('utils/formatters', () => {
     expect(tempBandToStatus('warm')).toBe('warn');
     expect(tempBandToStatus('hot')).toBe('error');
     expect(tempBandToStatus(null)).toBe('unknown');
+
+    expect(getFirstName('Siddharth Karunakaran', 'sk')).toBe('Siddharth');
+    expect(getFirstName('  Alice  Admin  ', 'alice')).toBe('Alice');
+    expect(getFirstName('Madonna', 'm')).toBe('Madonna');
+    expect(getFirstName('   ', 'bob')).toBe('bob');
+    expect(getFirstName(null, 'bob')).toBe('bob');
 
     expect(getGreeting(new Date(2026, 0, 1, 8, 0))).toBe('Good morning');
     expect(getGreeting(new Date(2026, 0, 1, 14, 0))).toBe('Good afternoon');

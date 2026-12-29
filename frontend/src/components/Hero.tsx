@@ -1,7 +1,7 @@
 import { Command, LogOut, RefreshCw, User } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../api/types';
-import { formatClockDate, getGreeting } from '../utils/formatters';
+import { formatClockDate, getFirstName, getGreeting } from '../utils/formatters';
 import { safeUrl } from '../utils/url';
 import { ChronometerDial } from './ClocktowerDial';
 import { ClocktowerMark } from './ClocktowerMark';
@@ -49,6 +49,8 @@ export function Hero({
   }, [dashboardTitle]);
 
   const displayName = me.displayName || me.username;
+  const greetingName = getFirstName(me.displayName, me.username);
+  const greetingText = getGreeting(now);
   const avatarHref = safeUrl(me.avatarUrl);
   const profileHref = safeUrl(me.profileUrl);
   const signOutHref = safeUrl(me.signOutUrl);
@@ -211,10 +213,11 @@ export function Hero({
           </div>
 
           <h1
+            title={`${greetingText}, ${displayName}`}
             style={{ color: 'var(--ct-text-secondary)' }}
             className="mt-0.5 truncate text-[13px] leading-snug font-medium tracking-[-0.01em]"
           >
-            {getGreeting(now)}, {displayName}
+            {greetingText}, {greetingName}
           </h1>
 
           <div

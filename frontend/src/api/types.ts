@@ -14,6 +14,7 @@ export type TelemetryResponse = components['schemas']['TelemetryResponse'];
 export type WeatherResponse = components['schemas']['WeatherResponse'];
 export type MediaHighlightsResponse = components['schemas']['MediaHighlightsResponse'];
 export type SecurityJail = components['schemas']['SecurityJail'];
+export type GeoIpCountryDrop = components['schemas']['GeoIpCountryDrop'];
 export type SecurityEvent = components['schemas']['SecurityEvent'];
 export type SecurityStatusResponse = components['schemas']['SecurityStatusResponse'];
 export type BackupRepository = components['schemas']['BackupRepository'];

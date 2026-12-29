@@ -18,7 +18,7 @@ export function deriveSecurityPillStatus(
   if (!security) {
     return error ? 'error' : 'missing';
   }
-  if (security.sourceState === 'error' || security.threatLevel === 'high') {
+  if (security.sourceState === 'error') {
     return 'error';
   }
   if (security.sourceState === 'stale' || isStale) {
@@ -27,7 +27,11 @@ export function deriveSecurityPillStatus(
   if (security.sourceState === 'missing') {
     return 'missing';
   }
-  if (security.threatLevel === 'elevated' || security.activeBans > 0) {
+  if (
+    security.threatLevel === 'high' ||
+    security.threatLevel === 'elevated' ||
+    security.activeBans > 0
+  ) {
     return 'warn';
   }
   return 'ok';

@@ -177,7 +177,8 @@ type provisionalBackupPayload struct {
 		Name           string `json:"name"`
 		Tier           string `json:"tier"`
 		TotalSizeBytes int64  `json:"totalSizeBytes"`
-		SnapshotCount  int    `json:"snapshotCount"`
+		SnapshotCount  *int   `json:"snapshotCount"`
+		LastSnapshotAt string `json:"lastSnapshotAt"`
 		LastVerifyAt   string `json:"lastVerifyAt"`
 		VerifyStatus   string `json:"verifyStatus"`
 	} `json:"repositories"`
@@ -212,6 +213,10 @@ func (ProvisionalBackupDecoder) Decode(raw []byte) (BackupData, error) {
 
 	repos := make([]api.BackupRepository, 0, len(p.Repositories))
 	for _, r := range p.Repositories {
+		repoSnapshotAt, err := parseOptionalTime(r.LastSnapshotAt)
+		if err != nil {
+			return BackupData{}, fmt.Errorf("repository %q lastSnapshotAt: %w", r.Name, err)
+		}
 		repoVerifyAt, err := parseOptionalTime(r.LastVerifyAt)
 		if err != nil {
 			return BackupData{}, fmt.Errorf("repository %q lastVerifyAt: %w", r.Name, err)
@@ -221,7 +226,8 @@ func (ProvisionalBackupDecoder) Decode(raw []byte) (BackupData, error) {
 			Tier:           r.Tier,
 			SizeBytes:      r.TotalSizeBytes,
 			SnapshotCount:  r.SnapshotCount,
-			LastSnapshotAt: repoVerifyAt,
+			LastSnapshotAt: repoSnapshotAt,
+			LastVerifyAt:   repoVerifyAt,
 			Status:         mapRepoStatus(r.VerifyStatus),
 		})
 	}
