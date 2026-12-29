@@ -1,0 +1,614 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  allocatePort,
+  buildEmbeddedBinaries,
+  cleanupTempWorkspace,
+  createTempWorkspace,
+  prepareTempFixtures,
+  startClocktower,
+  startMockServer,
+  type EmbeddedBinaries,
+  type ManagedServer,
+  type PreparedFixtures,
+} from './harness';
+
+const ALICE_HEADERS: Record<string, string> = {
+  'Remote-User': 'alice',
+  'Remote-Groups': 'admins,artcraft',
+  'Remote-Name': 'Alice Admin',
+  'Remote-Email': 'alice@example.test',
+};
+
+const BOB_HEADERS: Record<string, string> = {
+  'Remote-User': 'bob',
+  'Remote-Groups': 'media-users',
+  'Remote-Name': 'Bob Member',
+  'Remote-Email': 'bob@example.test',
+};
+
+const CAROL_OPS_HEADERS: Record<string, string> = {
+  'Remote-User': 'carol',
+  'Remote-Groups': 'media-users,ops',
+  'Remote-Name': 'Carol Ops',
+  'Remote-Email': 'carol@example.test',
+};
+
+interface ErrorTracker {
+  pageErrors: string[];
+  consoleErrors: string[];
+}
+
+function attachErrorTracker(page: Page): ErrorTracker {
+  const tracker: ErrorTracker = {
+    pageErrors: [],
+    consoleErrors: [],
+  };
+
+  page.on('pageerror', (err) => {
+    tracker.pageErrors.push(err.message || String(err));
+  });
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      tracker.consoleErrors.push(msg.text());
+    }
+  });
+
+  return tracker;
+}
+
+interface BrowserCssGlobals {
+  document: { documentElement: unknown };
+  getComputedStyle: (el: unknown) => { getPropertyValue: (prop: string) => string };
+}
+
+async function readRootCssVariable(page: Page, variableName: string): Promise<string> {
+  return page.evaluate((prop) => {
+    const browserGlobal = globalThis as unknown as BrowserCssGlobals;
+    return browserGlobal
+      .getComputedStyle(browserGlobal.document.documentElement)
+      .getPropertyValue(prop)
+      .trim()
+      .toLowerCase();
+  }, variableName);
+}
+
+test.describe.serial('Clocktower End-to-End Verification', () => {
+  let tmpDir = '';
+  let binaries: EmbeddedBinaries;
+  let fixtures: PreparedFixtures;
+  let mockServer: ManagedServer | null = null;
+
+  test.beforeAll(async () => {
+    test.setTimeout(180_000);
+    tmpDir = createTempWorkspace();
+    fixtures = prepareTempFixtures(tmpDir);
+    binaries = buildEmbeddedBinaries(tmpDir);
+
+    const mockPort = await allocatePort();
+    mockServer = await startMockServer({
+      binPath: binaries.mockserverBin,
+      port: mockPort,
+    });
+  });
+
+  test.afterAll(async () => {
+    if (mockServer) {
+      await mockServer.stop();
+      mockServer = null;
+    }
+    if (tmpDir) {
+      cleanupTempWorkspace(tmpDir);
+      tmpDir = '';
+    }
+  });
+
+  test('Scenario 1 — Admin Persona (alice): widget sidebar, pinning, masthead dropdown & merged System/Ops tabs + refresh cooldown', async ({
+    browser,
+  }) => {
+    if (!mockServer) {
+      throw new Error('mockserver was not started');
+    }
+
+    const ctPort = await allocatePort();
+    const triggerDir = path.join(tmpDir, 'triggers-s1');
+    fs.mkdirSync(triggerDir, { recursive: true });
+    const triggerFile = path.join(triggerDir, 'updates-refresh.trigger');
+
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: fixtures.servicesYamlPath,
+      iconsDir: fixtures.iconsDir,
+      dockerProxyUrl: mockServer.baseUrl,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `${mockServer.baseUrl}/v1/forecast`,
+      mediaHighlightsDir: fixtures.mediaDir,
+      securityStatusPath: fixtures.securityOkPath,
+      backupStatusPath: fixtures.backupsOkPath,
+      updatesStatusPath: fixtures.degradedUpdatesPendingPath,
+      updatesTriggerPath: triggerFile,
+      updatesTriggerCooldown: '60s',
+    });
+
+    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const page = await context.newPage();
+    const errors = attachErrorTracker(page);
+
+    try {
+      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+
+      // Tower Hero, Chronometer SVG & Personal Widget Rail (Weather, Personal Media, Pinned)
+      await expect(page.locator('[data-ct-shell]')).toBeVisible();
+      const hero = page.locator('[data-ct-hero]');
+      await expect(hero).toBeVisible();
+      await expect(hero.locator('svg').first()).toBeVisible();
+      await expect(hero).toContainText('Alice Admin');
+
+      await expect(page.locator('[data-ct-widget-rail]')).toBeVisible();
+
+      const weather = page.locator('[data-ct-weather-widget]');
+      await expect(weather).toBeVisible();
+      await expect(weather).toContainText('Partly cloudy');
+
+      const mediaStrip = page.locator('[data-ct-media-strip]');
+      await expect(mediaStrip).toBeVisible();
+      await expect(mediaStrip).toContainText('42.5h');
+
+      // Customize sidebar widgets (hide Weather, then reset defaults)
+      await page.getByRole('button', { name: 'Customize sidebar widgets' }).click();
+      const customizeModal = page.locator('[data-ct-widget-customize-modal]');
+      await expect(customizeModal).toBeVisible();
+      await customizeModal.getByRole('checkbox', { name: 'Show Weather widget' }).click();
+      await expect(page.locator('[data-ct-widget="weather"]')).toHaveCount(0);
+      await customizeModal.getByRole('button', { name: /Reset defaults/i }).click();
+      await expect(page.locator('[data-ct-widget="weather"]')).toHaveCount(1);
+      await customizeModal.getByRole('button', { name: 'Done' }).click();
+      await expect(customizeModal).toBeHidden();
+
+      // Unified service groups (Media + Cloud & Storage including admin-only restic-browser)
+      await expect(page.locator('[data-ct-service-groups]')).toBeVisible();
+      const jellyfinCard = page.locator('[data-ct-service-card="jellyfin"]');
+      await expect(jellyfinCard).toBeVisible();
+      await expect(jellyfinCard).toHaveAttribute('data-ct-card-density', 'standard');
+      await expect(page.locator('[data-ct-service-card="restic-browser"]')).toBeVisible();
+
+      // Standard / Compact card density toggle
+      const densityGroup = page.getByRole('group', { name: /card density/i });
+      await densityGroup.getByRole('button', { name: /compact/i }).click();
+      await expect(jellyfinCard).toHaveAttribute('data-ct-card-density', 'compact');
+      await densityGroup.getByRole('button', { name: /standard/i }).click();
+      await expect(jellyfinCard).toHaveAttribute('data-ct-card-density', 'standard');
+
+      // Collapsible ArtCraft Creative Suite Studio Bay shelf
+      const artcraftGroup = page.locator('[data-ct-group="artcraft-creative-suite"]');
+      await expect(artcraftGroup).toBeVisible();
+      await expect(artcraftGroup.locator('[data-ct-service-card]')).toHaveCount(0);
+      await artcraftGroup.locator('button[aria-expanded="false"]').click();
+      await expect(artcraftGroup.locator('[data-ct-service-card]')).toHaveCount(16);
+
+      // Cmd/Ctrl+K Command Palette
+      await page.keyboard.press('Control+k');
+      const palette = page.locator('[data-ct-command-palette]');
+      await expect(palette).toBeVisible();
+      const paletteInput = palette.getByRole('textbox', { name: /search services and actions/i });
+      await paletteInput.fill('Penpot');
+      await expect(palette.getByRole('option', { name: /Penpot/i })).toBeVisible();
+      await paletteInput.fill('Security');
+      await expect(palette.getByRole('option', { name: /Security & IPS Monitor/i })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(palette).toBeHidden();
+
+      // Switch to unified System & Ops view via Clocktower masthead dropdown
+      const viewSwitcher = page.locator('[data-ct-view-switcher]');
+      await expect(viewSwitcher).toBeVisible();
+      await viewSwitcher.click();
+      await page.locator('[data-ct-view-option="ops-vitals"]').click();
+
+      const opsView = page.locator('[data-ct-ops-view]');
+      await expect(opsView).toBeVisible();
+      await expect(opsView.locator('[data-ct-telemetry-bar]')).toBeVisible();
+
+      // Admin summary strip + external admin tool shortcuts
+      const adminBar = opsView.locator('[data-ct-admin-bar]');
+      await expect(adminBar).toBeVisible();
+      await expect(opsView.locator('[data-ct-admin-shortcut="metrics"]')).toContainText(
+        'Host Metrics',
+      );
+      await expect(opsView.locator('[data-ct-admin-shortcut="logs"]')).toContainText(
+        'Container Logs',
+      );
+
+      // Security & IPS tab
+      await adminBar.locator('[data-ct-admin-pill="security"]').click();
+      const securityPanel = opsView.locator('[data-ct-admin-panel="security"]');
+      await expect(securityPanel).toBeVisible();
+      await expect(securityPanel).toContainText('sshd');
+      await expect(securityPanel).toContainText('npm-auth');
+      await expect(securityPanel).toContainText(/connected/i);
+      await expect(securityPanel).toContainText('118');
+
+      // Backup & DR tab
+      await adminBar.locator('[data-ct-admin-pill="backups"]').click();
+      const backupsPanel = opsView.locator('[data-ct-admin-panel="backups"]');
+      await expect(backupsPanel).toBeVisible();
+      await expect(backupsPanel).toContainText('hdd-archive');
+      await expect(backupsPanel).toContainText('nvme-fast');
+      await expect(backupsPanel).toContainText(/Weekly Verify Drill/i);
+      await expect(backupsPanel.locator('[data-ct-status="ok"]')).toHaveCount(5);
+
+      // Service Updates tab + Refresh Now (202 -> trigger file -> 429 cooldown)
+      await adminBar.locator('[data-ct-admin-pill="updates"]').click();
+      const updatesPanel = opsView.locator('[data-ct-admin-panel="updates"]');
+      await expect(updatesPanel).toBeVisible();
+      await expect(updatesPanel).toContainText('jellyfin');
+      await expect(updatesPanel).toContainText('immich-server');
+      await expect(updatesPanel).toContainText('streamystats');
+      await expect(updatesPanel.getByRole('link', { name: /Release/i })).toHaveCount(3);
+
+      const refreshBtn = updatesPanel.locator('[data-ct-updates-refresh]');
+      await refreshBtn.click();
+      await expect(updatesPanel.locator('[data-ct-refresh-feedback="accepted"]')).toBeVisible();
+      expect(fs.existsSync(triggerFile)).toBe(true);
+      expect(fs.readFileSync(triggerFile, 'utf8')).toContain('"requestedBy":"alice"');
+
+      // Zero errors through full dashboard render, widget customization, Ops tabs & 202 refresh
+      expect(errors.pageErrors).toEqual([]);
+      expect(errors.consoleErrors).toEqual([]);
+
+      // Second immediate click -> 429 cooldown feedback
+      const preCooldownConsoleCount = errors.consoleErrors.length;
+      await refreshBtn.click();
+      await expect(updatesPanel.locator('[data-ct-refresh-feedback="cooldown"]')).toBeVisible();
+
+      expect(errors.pageErrors).toEqual([]);
+      const postCooldownErrors = errors.consoleErrors.slice(preCooldownConsoleCount);
+      for (const msg of postCooldownErrors) {
+        expect(msg).toMatch(/429|Too Many Requests/i);
+      }
+    } finally {
+      await context.close();
+      await ct.stop();
+    }
+  });
+
+  test('Scenario 2 — Standard (bob) & Telemetry-Group (carol) RBAC: strict isolation on /api/v1/telemetry and /api/v1/admin/*', async ({
+    browser,
+  }) => {
+    if (!mockServer) {
+      throw new Error('mockserver was not started');
+    }
+
+    const ctPort = await allocatePort();
+    const triggerFile = path.join(tmpDir, 'triggers-s2', 'updates-refresh.trigger');
+
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: fixtures.servicesYamlPath,
+      iconsDir: fixtures.iconsDir,
+      dockerProxyUrl: mockServer.baseUrl,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `${mockServer.baseUrl}/v1/forecast`,
+      mediaHighlightsDir: fixtures.mediaDir,
+      securityStatusPath: fixtures.securityOkPath,
+      backupStatusPath: fixtures.backupsOkPath,
+      updatesStatusPath: fixtures.updatesOkPath,
+      updatesTriggerPath: triggerFile,
+      extraEnv: {
+        CLOCKTOWER_TELEMETRY_GROUPS: 'ops',
+      },
+    });
+
+    const bobContext = await browser.newContext({ extraHTTPHeaders: BOB_HEADERS });
+    const bobPage = await bobContext.newPage();
+    const bobErrors = attachErrorTracker(bobPage);
+    const bobUrls: string[] = [];
+    bobPage.on('request', (req) => bobUrls.push(req.url()));
+
+    const carolContext = await browser.newContext({ extraHTTPHeaders: CAROL_OPS_HEADERS });
+    const carolPage = await carolContext.newPage();
+    const carolErrors = attachErrorTracker(carolPage);
+    const carolUrls: string[] = [];
+    carolPage.on('request', (req) => carolUrls.push(req.url()));
+
+    try {
+      // 1) Standard user (bob): clean widget sidebar, zero switcher/telemetry/admin DOM & traffic
+      await bobPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+
+      await expect(bobPage.locator('[data-ct-hero]')).toContainText('Bob Member');
+      await expect(bobPage.locator('[data-ct-widget-rail]')).toBeVisible();
+      await expect(bobPage.locator('[data-ct-service-card]')).toHaveCount(8);
+      await expect(bobPage.locator('[data-ct-group="artcraft-creative-suite"]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-service-card="restic-browser"]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-media-strip]')).toBeHidden();
+
+      await expect(bobPage.locator('[data-ct-view-switcher]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-ops-view]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-telemetry-bar]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
+
+      await bobPage.keyboard.press('Control+k');
+      const bobPalette = bobPage.locator('[data-ct-command-palette]');
+      await expect(bobPalette).toBeVisible();
+      await expect(bobPalette).not.toContainText('Host Vitals Monitor');
+      await expect(bobPalette).not.toContainText('Security & IPS Monitor');
+      await bobPage.keyboard.press('Escape');
+
+      const refreshPromise = bobPage.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/services') && res.status() === 200,
+      );
+      await bobPage.getByRole('button', { name: /refresh dashboard/i }).click();
+      await refreshPromise;
+
+      expect(bobUrls.filter((u) => u.includes('/api/v1/telemetry'))).toEqual([]);
+      expect(bobUrls.filter((u) => u.includes('/api/v1/admin/'))).toEqual([]);
+      expect(bobErrors.pageErrors).toEqual([]);
+      expect(bobErrors.consoleErrors).toEqual([]);
+
+      // Direct backend RBAC verification for bob: 403 on telemetry AND all 5 admin endpoints
+      const bobTelRes = await bobPage.request.get(`${ct.baseUrl}/api/v1/telemetry`, {
+        headers: BOB_HEADERS,
+      });
+      expect(bobTelRes.status()).toBe(403);
+
+      for (const endpoint of ['security', 'backups', 'updates', 'shortcuts']) {
+        const res = await bobPage.request.get(`${ct.baseUrl}/api/v1/admin/${endpoint}`, {
+          headers: BOB_HEADERS,
+        });
+        expect(res.status()).toBe(403);
+      }
+      const bobRefreshRes = await bobPage.request.post(
+        `${ct.baseUrl}/api/v1/admin/updates/refresh`,
+        { headers: BOB_HEADERS },
+      );
+      expect(bobRefreshRes.status()).toBe(403);
+
+      // 2) Optional telemetry group member (carol in "ops"): sees Host Vitals only, zero admin access
+      await carolPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+      await expect(carolPage.locator('[data-ct-view-switcher]')).toBeVisible();
+      await carolPage.locator('[data-ct-view-switcher]').click();
+      await expect(carolPage.locator('[data-ct-view-option="ops-vitals"]')).toBeVisible();
+      await expect(carolPage.locator('[data-ct-view-option="ops-security"]')).toHaveCount(0);
+      await carolPage.locator('[data-ct-view-option="ops-vitals"]').click();
+
+      await expect(carolPage.locator('[data-ct-ops-view]')).toBeVisible();
+      await expect(carolPage.locator('[data-ct-telemetry-bar]')).toBeVisible();
+      await expect(carolPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
+
+      expect(carolUrls.filter((u) => u.includes('/api/v1/admin/'))).toEqual([]);
+      expect(carolErrors.pageErrors).toEqual([]);
+      expect(carolErrors.consoleErrors).toEqual([]);
+
+      const carolSecRes = await carolPage.request.get(`${ct.baseUrl}/api/v1/admin/security`, {
+        headers: CAROL_OPS_HEADERS,
+      });
+      expect(carolSecRes.status()).toBe(403);
+    } finally {
+      await bobContext.close();
+      await carolContext.close();
+      await ct.stop();
+    }
+  });
+
+  test('Scenario 3 — Degraded State Persona: unreachable backends, stale backups, active bans & malformed security JSON', async ({
+    browser,
+  }) => {
+    const ctPort = await allocatePort();
+    const closedPort = await allocatePort();
+
+    const emptyMediaDir = path.join(tmpDir, 'empty-media-s3');
+    fs.mkdirSync(emptyMediaDir, { recursive: true });
+
+    const mutableSecurityPath = path.join(tmpDir, 'security-mutable-s3.json');
+    fs.cpSync(fixtures.degradedSecurityActiveBansPath, mutableSecurityPath);
+
+    const triggerFile = path.join(tmpDir, 'triggers-s3', 'updates-refresh.trigger');
+
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: fixtures.servicesYamlPath,
+      iconsDir: fixtures.iconsDir,
+      dockerProxyUrl: `http://127.0.0.1:${closedPort}`,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `http://127.0.0.1:${closedPort}/v1/forecast`,
+      mediaHighlightsDir: emptyMediaDir,
+      securityStatusPath: mutableSecurityPath,
+      backupStatusPath: fixtures.degradedBackupsStalePath,
+      updatesStatusPath: fixtures.updatesOkPath,
+      updatesTriggerPath: triggerFile,
+    });
+
+    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const page = await context.newPage();
+    const errors = attachErrorTracker(page);
+
+    try {
+      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+
+      // Missing per-user media collapses calmly; unreachable weather degrades calmly
+      await expect(page.locator('[data-ct-media-strip]')).toBeHidden();
+      const weather = page.locator('[data-ct-weather-widget]');
+      await expect(weather).toBeVisible();
+      await expect(weather.locator('[data-ct-status]')).toBeVisible();
+
+      // Open unified System & Ops view via masthead dropdown
+      await page.locator('[data-ct-view-switcher]').click();
+      await page.locator('[data-ct-view-option="ops-backups"]').click();
+
+      const opsView = page.locator('[data-ct-ops-view]');
+      await expect(opsView).toBeVisible();
+
+      const backupsPill = opsView.locator('[data-ct-admin-pill="backups"]');
+      await expect(backupsPill).toHaveAttribute('data-ct-status', 'stale');
+      const backupsPanel = opsView.locator('[data-ct-admin-panel="backups"]');
+      await expect(backupsPanel.getByRole('status')).toContainText(/stale/i);
+
+      // Switch to Security & IPS tab -> active bans & CrowdSec decisions
+      const securityPill = opsView.locator('[data-ct-admin-pill="security"]');
+      await expect(securityPill).toHaveAttribute('data-ct-status', 'warn');
+      await expect(securityPill).toContainText('3 bans');
+      await securityPill.click();
+
+      const securityPanel = opsView.locator('[data-ct-admin-panel="security"]');
+      await expect(securityPanel).toContainText('sshd');
+      await expect(securityPanel).toContainText('npm-auth');
+      await expect(securityPanel).toContainText('Active decisions: 4');
+      await expect(securityPanel).toContainText('942');
+
+      // Overwrite security status JSON on disk with malformed JSON -> live degrade to error state
+      fs.cpSync(fixtures.degradedSecurityMalformedPath, mutableSecurityPath);
+      const bumpedTime = new Date(Date.now() + 2_000);
+      fs.utimesSync(mutableSecurityPath, bumpedTime, bumpedTime);
+
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('[data-ct-view-switcher]').click();
+      await page.locator('[data-ct-view-option="ops-security"]').click();
+
+      await expect(page.locator('[data-ct-admin-pill="security"]')).toHaveAttribute(
+        'data-ct-status',
+        'error',
+      );
+      await expect(page.locator('[data-ct-admin-panel="security"]')).toContainText(/error state/i);
+
+      expect(errors.pageErrors).toEqual([]);
+      expect(errors.consoleErrors).toEqual([]);
+    } finally {
+      await context.close();
+      await ct.stop();
+    }
+  });
+
+  test('Scenario 4 — Zero-Rebuild Extensibility & Runtime Custom CSS Override (+ 512 KiB safety cap)', async ({
+    browser,
+  }) => {
+    if (!mockServer) {
+      throw new Error('mockserver was not started');
+    }
+
+    const liveDir = path.join(tmpDir, 'live');
+    const liveIconsDir = path.join(liveDir, 'icons');
+    const liveServicesPath = path.join(liveDir, 'services.yaml');
+    const liveCustomCssPath = path.join(liveDir, 'custom.css');
+    const triggerFile = path.join(tmpDir, 'triggers-s4', 'updates-refresh.trigger');
+
+    fs.mkdirSync(liveDir, { recursive: true });
+    fs.cpSync(fixtures.servicesYamlPath, liveServicesPath);
+    fs.cpSync(fixtures.iconsDir, liveIconsDir, { recursive: true });
+    fs.rmSync(liveCustomCssPath, { force: true });
+
+    const ctPort = await allocatePort();
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: liveServicesPath,
+      iconsDir: liveIconsDir,
+      customCssPath: liveCustomCssPath,
+      dockerProxyUrl: mockServer.baseUrl,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `${mockServer.baseUrl}/v1/forecast`,
+      mediaHighlightsDir: fixtures.mediaDir,
+      securityStatusPath: fixtures.securityOkPath,
+      backupStatusPath: fixtures.backupsOkPath,
+      updatesStatusPath: fixtures.updatesOkPath,
+      updatesTriggerPath: triggerFile,
+    });
+
+    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const page = await context.newPage();
+    const errors = attachErrorTracker(page);
+
+    try {
+      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+
+      const initialAccent = await readRootCssVariable(page, '--ct-accent-primary');
+      expect(initialAccent).toBe('#7eb39a');
+      await expect(page.locator('[data-ct-service-card="e2e-live-service"]')).toHaveCount(0);
+
+      const liveSvg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
+        '  <circle cx="16" cy="16" r="14" fill="#2dd4bf" />',
+        '  <path d="M10 16h12M16 10v12" stroke="#061016" stroke-width="2.5" stroke-linecap="round" />',
+        '</svg>',
+        '',
+      ].join('\n');
+      fs.writeFileSync(path.join(liveIconsDir, 'e2e-live-icon.svg'), liveSvg, 'utf8');
+
+      const originalYaml = fs.readFileSync(liveServicesPath, 'utf8');
+      const insertionMarker = '  - id: "cloud-storage"';
+      expect(originalYaml).toContain(insertionMarker);
+
+      const newServiceBlock = [
+        '      - id: "e2e-live-service"',
+        '        name: "E2E Live Signal"',
+        '        description: "Hot-reloaded service verified without rebuilding Clocktower."',
+        '        url: "https://signal.home.example.test"',
+        '        icon: "e2e-live-icon.svg"',
+        '        allowed_groups: []',
+        '        open_in_new_tab: true',
+        '',
+        insertionMarker,
+      ].join('\n');
+
+      fs.writeFileSync(
+        liveServicesPath,
+        originalYaml.replace(insertionMarker, newServiceBlock),
+        'utf8',
+      );
+      const servicesTouchTime = new Date(Date.now() + 2_000);
+      fs.utimesSync(liveServicesPath, servicesTouchTime, servicesTouchTime);
+
+      fs.cpSync(fixtures.customCssPath, liveCustomCssPath);
+      const cssTouchTime = new Date(Date.now() + 2_000);
+      fs.utimesSync(liveCustomCssPath, cssTouchTime, cssTouchTime);
+
+      await page.reload({ waitUntil: 'networkidle' });
+
+      const liveCard = page.locator('[data-ct-service-card="e2e-live-service"]');
+      await expect(liveCard).toBeVisible();
+      await expect(liveCard).toContainText('E2E Live Signal');
+
+      const iconRes = await page.request.get(`${ct.baseUrl}/icons/e2e-live-icon.svg`);
+      expect(iconRes.status()).toBe(200);
+
+      const iconLoaded = await liveCard.locator('img').evaluate((el) => {
+        const img = el as unknown as { complete: boolean; naturalWidth: number };
+        return img.complete && img.naturalWidth > 0;
+      });
+      expect(iconLoaded).toBe(true);
+
+      const cssRes = await page.request.get(`${ct.baseUrl}/custom.css`);
+      expect(cssRes.status()).toBe(200);
+      expect(await cssRes.text()).toContain('Midnight Teal');
+
+      const overriddenAccent = await readRootCssVariable(page, '--ct-accent-primary');
+      expect(overriddenAccent).toBe('#2dd4bf');
+
+      // 512 KiB safety cap verification
+      const oversizedHeader = ':root { --ct-accent-primary: #ff00ff; }\n/* ';
+      const targetBytes = 530 * 1024;
+      const padding = 'x'.repeat(Math.max(0, targetBytes - oversizedHeader.length - 4));
+      fs.writeFileSync(liveCustomCssPath, `${oversizedHeader}${padding} */\n`, 'utf8');
+      const oversizedTouchTime = new Date(Date.now() + 4_000);
+      fs.utimesSync(liveCustomCssPath, oversizedTouchTime, oversizedTouchTime);
+
+      const fallbackCssRes = await page.request.get(`${ct.baseUrl}/custom.css`);
+      expect(fallbackCssRes.status()).toBe(200);
+      expect(await fallbackCssRes.text()).toContain('/* clocktower: no custom.css mounted */');
+
+      await page.reload({ waitUntil: 'networkidle' });
+
+      const revertedAccent = await readRootCssVariable(page, '--ct-accent-primary');
+      expect(revertedAccent).toBe('#7eb39a');
+
+      expect(errors.pageErrors).toEqual([]);
+      expect(errors.consoleErrors).toEqual([]);
+    } finally {
+      await context.close();
+      await ct.stop();
+    }
+  });
+});

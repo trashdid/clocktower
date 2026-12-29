@@ -255,6 +255,7 @@ func TestLoadValidationErrors(t *testing.T) {
 func TestLoadProcessEnv(t *testing.T) {
 	t.Setenv("CLOCKTOWER_ADDR", ":4123")
 	t.Setenv("CLOCKTOWER_OIDC_SESSION_TTL", "6h")
+	t.Setenv("CLOCKTOWER_TELEMETRY_GROUPS", "ops, monitoring | ops")
 
 	cfg, err := Load()
 	if err != nil {
@@ -262,5 +263,9 @@ func TestLoadProcessEnv(t *testing.T) {
 	}
 	if cfg.Addr != ":4123" || cfg.OIDCSessionTTL != 6*time.Hour {
 		t.Errorf("unexpected process env config: addr=%q ttl=%v", cfg.Addr, cfg.OIDCSessionTTL)
+	}
+	wantTelemetryGroups := []string{"ops", "monitoring"}
+	if !slices.Equal(cfg.TelemetryGroups, wantTelemetryGroups) {
+		t.Errorf("TelemetryGroups = %v, want %v", cfg.TelemetryGroups, wantTelemetryGroups)
 	}
 }

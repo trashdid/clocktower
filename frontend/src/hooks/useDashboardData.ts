@@ -1,10 +1,27 @@
 import { useCallback, useRef, useState } from 'react';
-import { getMe, getMediaHighlights, getServices, getTelemetry, getWeather } from '../api/client';
+import {
+  ApiError,
+  getAdminBackups,
+  getAdminSecurity,
+  getAdminShortcuts,
+  getAdminUpdates,
+  getMe,
+  getMediaHighlights,
+  getServices,
+  getTelemetry,
+  getWeather,
+  triggerAdminUpdatesRefresh,
+} from '../api/client';
 import type {
+  AdminShortcutsResponse,
+  BackupStatusResponse,
   MeResponse,
   MediaHighlightsResponse,
+  SecurityStatusResponse,
   ServicesResponse,
   TelemetryResponse,
+  UpdateRefreshResponse,
+  UpdatesStatusResponse,
   WeatherResponse,
 } from '../api/types';
 import { clearAuthLoopGuard, handleUnauthorized, type AuthResolution } from '../auth/authSession';
@@ -14,6 +31,10 @@ export const SERVICES_POLL_INTERVAL_MS = 15_000;
 export const TELEMETRY_POLL_INTERVAL_MS = 5_000;
 export const WEATHER_POLL_INTERVAL_MS = 300_000;
 export const MEDIA_HIGHLIGHTS_POLL_INTERVAL_MS = 60_000;
+export const ADMIN_SECURITY_POLL_INTERVAL_MS = 30_000;
+export const ADMIN_BACKUPS_POLL_INTERVAL_MS = 60_000;
+export const ADMIN_UPDATES_POLL_INTERVAL_MS = 120_000;
+export const ADMIN_SHORTCUTS_POLL_INTERVAL_MS = 300_000;
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -25,6 +46,11 @@ export interface DashboardDataResult {
   telemetry: UsePollingQueryResult<TelemetryResponse>;
   weather: UsePollingQueryResult<WeatherResponse>;
   mediaHighlights: UsePollingQueryResult<MediaHighlightsResponse>;
+  adminSecurity: UsePollingQueryResult<SecurityStatusResponse>;
+  adminBackups: UsePollingQueryResult<BackupStatusResponse>;
+  adminUpdates: UsePollingQueryResult<UpdatesStatusResponse>;
+  adminShortcuts: UsePollingQueryResult<AdminShortcutsResponse>;
+  triggerUpdatesRefresh: () => Promise<UpdateRefreshResponse>;
   refreshAll: () => Promise<void>;
   retryAuth: () => Promise<void>;
 }
@@ -68,12 +94,27 @@ export function useDashboardData(): DashboardDataResult {
   });
 
   const authenticated = authStatus === 'authenticated';
+  const canViewTelemetry =
+    authenticated && (me.data?.canViewTelemetry === true || me.data?.isAdmin === true);
+  const canViewTelemetryRef = useRef<boolean>(canViewTelemetry);
+  canViewTelemetryRef.current = canViewTelemetry;
+  const isAdminAuthenticated = authenticated && me.data?.isAdmin === true;
+  const isAdminRef = useRef<boolean>(isAdminAuthenticated);
+  isAdminRef.current = isAdminAuthenticated;
 
   const fetchServices = useCallback((signal: AbortSignal) => getServices({ signal }), []);
   const fetchTelemetry = useCallback((signal: AbortSignal) => getTelemetry({ signal }), []);
   const fetchWeather = useCallback((signal: AbortSignal) => getWeather({ signal }), []);
   const fetchMediaHighlights = useCallback(
     (signal: AbortSignal) => getMediaHighlights({ signal }),
+    [],
+  );
+
+  const fetchAdminSecurity = useCallback((signal: AbortSignal) => getAdminSecurity({ signal }), []);
+  const fetchAdminBackups = useCallback((signal: AbortSignal) => getAdminBackups({ signal }), []);
+  const fetchAdminUpdates = useCallback((signal: AbortSignal) => getAdminUpdates({ signal }), []);
+  const fetchAdminShortcuts = useCallback(
+    (signal: AbortSignal) => getAdminShortcuts({ signal }),
     [],
   );
 
@@ -87,7 +128,7 @@ export function useDashboardData(): DashboardDataResult {
   const telemetry = usePollingQuery<TelemetryResponse>({
     fetcher: fetchTelemetry,
     intervalMs: TELEMETRY_POLL_INTERVAL_MS,
-    enabled: authenticated,
+    enabled: canViewTelemetry,
     onUnauthorized,
   });
 
@@ -105,19 +146,77 @@ export function useDashboardData(): DashboardDataResult {
     onUnauthorized,
   });
 
+  const adminSecurity = usePollingQuery<SecurityStatusResponse>({
+    fetcher: fetchAdminSecurity,
+    intervalMs: ADMIN_SECURITY_POLL_INTERVAL_MS,
+    enabled: isAdminAuthenticated,
+    onUnauthorized,
+  });
+
+  const adminBackups = usePollingQuery<BackupStatusResponse>({
+    fetcher: fetchAdminBackups,
+    intervalMs: ADMIN_BACKUPS_POLL_INTERVAL_MS,
+    enabled: isAdminAuthenticated,
+    onUnauthorized,
+  });
+
+  const adminUpdates = usePollingQuery<UpdatesStatusResponse>({
+    fetcher: fetchAdminUpdates,
+    intervalMs: ADMIN_UPDATES_POLL_INTERVAL_MS,
+    enabled: isAdminAuthenticated,
+    onUnauthorized,
+  });
+
+  const adminShortcuts = usePollingQuery<AdminShortcutsResponse>({
+    fetcher: fetchAdminShortcuts,
+    intervalMs: ADMIN_SHORTCUTS_POLL_INTERVAL_MS,
+    enabled: isAdminAuthenticated,
+    onUnauthorized,
+  });
+
+  const triggerUpdatesRefresh = useCallback(async (): Promise<UpdateRefreshResponse> => {
+    if (authStatusRef.current !== 'authenticated' || !isAdminRef.current) {
+      throw new ApiError(403, 'forbidden', 'Admin privileges required');
+    }
+    const response = await triggerAdminUpdatesRefresh({ onUnauthorized });
+    void adminUpdates.refetch();
+    return response;
+  }, [onUnauthorized, adminUpdates]);
+
   const refreshAll = useCallback(async () => {
     if (authStatusRef.current !== 'authenticated') {
       await me.refetch();
       return;
     }
-    await Promise.all([
+    const tasks: Array<Promise<void>> = [
       me.refetch(),
       services.refetch(),
-      telemetry.refetch(),
       weather.refetch(),
       mediaHighlights.refetch(),
-    ]);
-  }, [me, services, telemetry, weather, mediaHighlights]);
+    ];
+    if (canViewTelemetryRef.current) {
+      tasks.push(telemetry.refetch());
+    }
+    if (isAdminRef.current) {
+      tasks.push(
+        adminSecurity.refetch(),
+        adminBackups.refetch(),
+        adminUpdates.refetch(),
+        adminShortcuts.refetch(),
+      );
+    }
+    await Promise.all(tasks);
+  }, [
+    me,
+    services,
+    telemetry,
+    weather,
+    mediaHighlights,
+    adminSecurity,
+    adminBackups,
+    adminUpdates,
+    adminShortcuts,
+  ]);
 
   const retryAuth = useCallback(async () => {
     unauthorizedHandledRef.current = false;
@@ -134,6 +233,11 @@ export function useDashboardData(): DashboardDataResult {
     telemetry,
     weather,
     mediaHighlights,
+    adminSecurity,
+    adminBackups,
+    adminUpdates,
+    adminShortcuts,
+    triggerUpdatesRefresh,
     refreshAll,
     retryAuth,
   };

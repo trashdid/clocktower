@@ -197,7 +197,7 @@ describe('hooks/useDashboardData', () => {
     vi.unstubAllGlobals();
   });
 
-  it('gates dependent polls on 200 /api/v1/me, clears auth loop guard, never calls /api/v1/admin/*, and halts polling on 401', async () => {
+  it('gates dependent and admin polls on 200 /api/v1/me (isAdmin=true), clears auth loop guard, and halts polling on 401', async () => {
     window.sessionStorage.setItem('clocktower:oidc_redirect_ts', String(Date.now()));
 
     let telemetry401 = false;
@@ -216,6 +216,7 @@ describe('hooks/useDashboardData', () => {
           displayName: 'Admin User',
           initials: 'AU',
           isAdmin: true,
+          canViewTelemetry: true,
           groups: ['admins'],
           signOutUrl: '/auth/logout',
         });
@@ -233,7 +234,13 @@ describe('hooks/useDashboardData', () => {
           memoryPercent: 25,
           memoryUsedBytes: 100,
           memoryTotalBytes: 400,
-          rootDisk: { mount: '/', usedPercent: 20, usedBytes: 20, totalBytes: 100 },
+          rootDisk: {
+            mountPath: '/',
+            usedPercent: 20,
+            usedBytes: 20,
+            totalBytes: 100,
+            freeBytes: 80,
+          },
           uptimeSeconds: 120,
           cpuTempBand: 'cool',
           degradedReasons: [],
@@ -258,6 +265,38 @@ describe('hooks/useDashboardData', () => {
           episodesCompleted: null,
         });
       }
+      if (url === '/api/v1/admin/security') {
+        return jsonResponse({
+          sourceState: 'ok',
+          threatLevel: 'low',
+          activeBans: 0,
+          totalBans24h: 0,
+          flaggedProbes24h: 0,
+          geoIpDrops24h: 0,
+          jails: [],
+          recentEvents: [],
+          crowdsecDecisions: 0,
+        });
+      }
+      if (url === '/api/v1/admin/backups') {
+        return jsonResponse({
+          sourceState: 'ok',
+          overallStatus: 'ok',
+          verifyStatus: 'ok',
+          repositories: [],
+          errors: [],
+        });
+      }
+      if (url === '/api/v1/admin/updates') {
+        return jsonResponse({
+          sourceState: 'ok',
+          pendingCount: 0,
+          items: [],
+        });
+      }
+      if (url === '/api/v1/admin/shortcuts') {
+        return jsonResponse({ shortcuts: [] });
+      }
       return jsonResponse({ code: 'not_found', message: 'Not found' }, 404);
     });
 
@@ -265,7 +304,7 @@ describe('hooks/useDashboardData', () => {
 
     const { result } = renderHook(() => useDashboardData());
 
-    // Initial mount: flush /api/v1/me -> triggers dependent polls
+    // Initial mount: flush /api/v1/me -> triggers dependent + admin polls
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -278,7 +317,10 @@ describe('hooks/useDashboardData', () => {
     expect(requestedPaths).toContain('/api/v1/telemetry');
     expect(requestedPaths).toContain('/api/v1/weather');
     expect(requestedPaths).toContain('/api/v1/media/highlights');
-    expect(requestedPaths.some((path) => path.startsWith('/api/v1/admin'))).toBe(false);
+    expect(requestedPaths).toContain('/api/v1/admin/security');
+    expect(requestedPaths).toContain('/api/v1/admin/backups');
+    expect(requestedPaths).toContain('/api/v1/admin/updates');
+    expect(requestedPaths).toContain('/api/v1/admin/shortcuts');
 
     // Next telemetry interval returns 401 -> stops all polling
     telemetry401 = true;
@@ -295,6 +337,105 @@ describe('hooks/useDashboardData', () => {
     });
 
     expect(requestedPaths.length).toBe(countAfterUnauthorized);
+  });
+
+  it('never calls /api/v1/telemetry or /api/v1/admin/* for standard non-admin users across polling and refreshAll', async () => {
+    const requestedPaths: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      requestedPaths.push(url);
+
+      switch (url) {
+        case '/api/v1/me':
+          return jsonResponse({
+            username: 'bob',
+            displayName: 'Bob Member',
+            initials: 'BM',
+            isAdmin: false,
+            canViewTelemetry: false,
+            groups: ['media-users'],
+            signOutUrl: '/logout',
+          });
+        case '/api/v1/services':
+          return jsonResponse({ title: 'Clocktower', groups: [] });
+        case '/api/v1/weather':
+          return jsonResponse({ sourceState: 'ok', locationName: 'Home' });
+        case '/api/v1/media/highlights':
+          return jsonResponse({ sourceState: 'missing', username: 'bob' });
+        default:
+          return jsonResponse({ code: 'forbidden', message: 'Forbidden' }, 403);
+      }
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() => useDashboardData());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.authStatus).toBe('authenticated');
+
+    await act(async () => {
+      await result.current.refreshAll();
+      await vi.advanceTimersByTimeAsync(SERVICES_POLL_INTERVAL_MS * 2);
+    });
+
+    await expect(result.current.triggerUpdatesRefresh()).rejects.toMatchObject({ status: 403 });
+    expect(requestedPaths.some((path) => path.startsWith('/api/v1/telemetry'))).toBe(false);
+    expect(requestedPaths.some((path) => path.startsWith('/api/v1/admin'))).toBe(false);
+  });
+
+  it('polls /api/v1/telemetry but never /api/v1/admin/* for telemetry-group non-admin users', async () => {
+    const requestedPaths: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      requestedPaths.push(url);
+
+      switch (url) {
+        case '/api/v1/me':
+          return jsonResponse({
+            username: 'carol',
+            displayName: 'Carol Ops',
+            initials: 'CO',
+            isAdmin: false,
+            canViewTelemetry: true,
+            groups: ['ops'],
+            signOutUrl: '/logout',
+          });
+        case '/api/v1/services':
+          return jsonResponse({ title: 'Clocktower', groups: [] });
+        case '/api/v1/telemetry':
+          return jsonResponse({
+            sourceState: 'ok',
+            collectedAt: '2026-12-29T05:00:00Z',
+            degradedReasons: [],
+          });
+        case '/api/v1/weather':
+          return jsonResponse({ sourceState: 'ok', locationName: 'Home' });
+        case '/api/v1/media/highlights':
+          return jsonResponse({ sourceState: 'missing', username: 'carol' });
+        default:
+          return jsonResponse({ code: 'forbidden', message: 'Forbidden' }, 403);
+      }
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() => useDashboardData());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.authStatus).toBe('authenticated');
+    expect(requestedPaths).toContain('/api/v1/telemetry');
+    expect(requestedPaths.some((path) => path.startsWith('/api/v1/admin'))).toBe(false);
   });
 
   it('does not call dependent endpoints when initial /api/v1/me returns 401', async () => {

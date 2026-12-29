@@ -356,3 +356,47 @@ func TestMiddlewareAndOpenAPISecurity(t *testing.T) {
 	})).ServeHTTP(recNoChi, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	assertErrorJSON(t, recNoChi, http.StatusUnauthorized, "unauthorized")
 }
+
+func TestComputeCanViewTelemetryAndRequireTelemetry(t *testing.T) {
+	if !ComputeCanViewTelemetry(true, nil, nil) {
+		t.Error("admins must always have telemetry access")
+	}
+	if ComputeCanViewTelemetry(false, []string{"media-users"}, nil) {
+		t.Error("non-admin must not have telemetry access when telemetry groups are empty")
+	}
+	if !ComputeCanViewTelemetry(false, []string{"media-users", "ops"}, []string{"ops", "monitoring"}) {
+		t.Error("user in configured telemetry group must have telemetry access")
+	}
+	if !ComputeCanViewTelemetry(false, []string{"anyone"}, []string{"*"}) {
+		t.Error("wildcard '*' must grant telemetry access to authenticated users")
+	}
+
+	reqNoCtx := httptest.NewRequest(http.MethodGet, "/api/v1/telemetry", nil)
+	recNoCtx := httptest.NewRecorder()
+	RequireTelemetry()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("should not reach handler without identity")
+	})).ServeHTTP(recNoCtx, reqNoCtx)
+	if recNoCtx.Code != http.StatusUnauthorized {
+		t.Fatalf("RequireTelemetry without identity = %d, want 401", recNoCtx.Code)
+	}
+
+	reqDenied := httptest.NewRequest(http.MethodGet, "/api/v1/telemetry", nil)
+	reqDenied = reqDenied.WithContext(ContextWithIdentity(reqDenied.Context(), Identity{Username: "bob", IsAdmin: false, CanViewTelemetry: false}))
+	recDenied := httptest.NewRecorder()
+	RequireTelemetry()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("should not reach handler without telemetry privilege")
+	})).ServeHTTP(recDenied, reqDenied)
+	if recDenied.Code != http.StatusForbidden {
+		t.Fatalf("RequireTelemetry without privilege = %d, want 403", recDenied.Code)
+	}
+
+	reqAllowed := httptest.NewRequest(http.MethodGet, "/api/v1/telemetry", nil)
+	reqAllowed = reqAllowed.WithContext(ContextWithIdentity(reqAllowed.Context(), Identity{Username: "carol", IsAdmin: false, CanViewTelemetry: true}))
+	recAllowed := httptest.NewRecorder()
+	RequireTelemetry()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})).ServeHTTP(recAllowed, reqAllowed)
+	if recAllowed.Code != http.StatusOK {
+		t.Fatalf("RequireTelemetry with privilege = %d, want 200", recAllowed.Code)
+	}
+}

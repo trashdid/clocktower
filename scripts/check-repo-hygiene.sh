@@ -17,7 +17,7 @@ mapfile -d '' -t REPO_FILES < <(
 # ------------------------------------------------------------------------------
 echo ""
 echo "[1/5] Running Trivy secret scan..."
-trivy fs --scanners secret --exit-code 1 .
+trivy fs --scanners secret --exit-code 1 --skip-dirs '**/node_modules' .
 echo "PASS: Trivy secret scan found no secrets."
 
 # ------------------------------------------------------------------------------

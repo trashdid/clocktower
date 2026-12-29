@@ -43,7 +43,8 @@ describe('Gate 2 regression probes', () => {
           initials: 'AL',
           avatarUrl: null,
           isAdmin: false,
-          groups: ['users'],
+          canViewTelemetry: true,
+          groups: ['ops'],
           profileUrl: null,
           signOutUrl: '/auth/logout',
         });

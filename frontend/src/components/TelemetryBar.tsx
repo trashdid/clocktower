@@ -16,6 +16,7 @@ export interface TelemetryBarProps {
   isLoading: boolean;
   isStale?: boolean;
   error?: Error | null;
+  layout?: 'sidebar' | 'workspace';
 }
 
 function clampPercent(value: number | null | undefined): number {
@@ -229,9 +230,11 @@ export function TelemetryBar({
   isLoading,
   isStale = false,
   error = null,
+  layout = 'sidebar',
 }: TelemetryBarProps) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const samples = useTelemetryHistory(telemetry);
+  const isWorkspace = layout === 'workspace';
 
   const effectiveState =
     telemetry == null
@@ -270,43 +273,49 @@ export function TelemetryBar({
       aria-label="System telemetry"
       className="flex flex-col gap-3 px-5 py-3.5"
     >
-      {/* Header strip (desktop/tablet) + Collapsible toggle (mobile < 768px) */}
+      {/* Header strip (desktop/tablet/workspace) + Collapsible toggle (mobile sidebar only) */}
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-expanded={mobileExpanded}
-          onClick={() => setMobileExpanded((prev) => !prev)}
-          className="flex flex-1 cursor-pointer items-center justify-between gap-2 text-left md:hidden"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <span
-              data-ct-mono=""
-              style={{ color: 'var(--ct-text-muted)' }}
-              className="text-[10px] font-medium tracking-[0.14em] uppercase"
-            >
-              HOST VITALS
+        {!isWorkspace && (
+          <button
+            type="button"
+            aria-expanded={mobileExpanded}
+            onClick={() => setMobileExpanded((prev) => !prev)}
+            className="flex flex-1 cursor-pointer items-center justify-between gap-2 text-left md:hidden"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                data-ct-mono=""
+                style={{ color: 'var(--ct-text-muted)' }}
+                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+              >
+                HOST VITALS
+              </span>
+              <span
+                data-ct-mono=""
+                style={{ color: 'var(--ct-text-secondary)' }}
+                className="truncate text-[11px]"
+              >
+                {isLoading && !telemetry ? 'Loading...' : mobileSummary}
+              </span>
             </span>
-            <span
-              data-ct-mono=""
-              style={{ color: 'var(--ct-text-secondary)' }}
-              className="truncate text-[11px]"
-            >
-              {isLoading && !telemetry ? 'Loading...' : mobileSummary}
+            <span style={{ color: 'var(--ct-text-muted)' }} className="shrink-0">
+              {mobileExpanded ? (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </span>
-          </span>
-          <span style={{ color: 'var(--ct-text-muted)' }} className="shrink-0">
-            {mobileExpanded ? (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </span>
-        </button>
+          </button>
+        )}
 
         <span
           data-ct-mono=""
           style={{ color: 'var(--ct-text-muted)' }}
-          className="hidden text-[10px] font-medium tracking-[0.14em] uppercase md:inline"
+          className={
+            isWorkspace
+              ? 'text-[10px] font-medium tracking-[0.14em] uppercase'
+              : 'hidden text-[10px] font-medium tracking-[0.14em] uppercase md:inline'
+          }
         >
           HOST VITALS
         </span>
@@ -328,7 +337,11 @@ export function TelemetryBar({
       </div>
 
       {/* Instrument Bay Body */}
-      <div className={mobileExpanded ? 'flex flex-col gap-3.5' : 'hidden flex-col gap-3.5 md:flex'}>
+      <div
+        className={
+          isWorkspace || mobileExpanded ? 'flex flex-col gap-4' : 'hidden flex-col gap-3.5 md:flex'
+        }
+      >
         {isLoading && !telemetry ? (
           <div aria-label="Loading host telemetry" className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1.5">

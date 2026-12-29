@@ -114,3 +114,19 @@ export function formatClockDate(date: Date = new Date()): string {
     year: 'numeric',
   }).format(date);
 }
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return 'N/A';
+  }
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'N/A';
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed);
+}

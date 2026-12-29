@@ -52,6 +52,7 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	requireAuth := auth.RequireAuth(deps.Auth)
 	requireAdmin := auth.RequireAdmin()
+	requireTelemetry := auth.RequireTelemetry()
 
 	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
 		methodNotAllowed := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -62,6 +63,8 @@ func NewRouter(deps Dependencies) http.Handler {
 			var h http.Handler = methodNotAllowed
 			if isAdminAPIPath(req.URL.Path) {
 				h = requireAdmin(h)
+			} else if isTelemetryAPIPath(req.URL.Path) {
+				h = requireTelemetry(h)
 			}
 			requireAuth(h).ServeHTTP(w, req)
 			return
@@ -135,6 +138,12 @@ func isAdminAPIPath(rawPath string) bool {
 	clean := path.Clean(collapsed)
 	return collapsed == "/api/v1/admin" || strings.HasPrefix(collapsed, "/api/v1/admin/") ||
 		clean == "/api/v1/admin" || strings.HasPrefix(clean, "/api/v1/admin/")
+}
+
+func isTelemetryAPIPath(rawPath string) bool {
+	collapsed := collapseSlashes("/" + rawPath)
+	clean := path.Clean(collapsed)
+	return collapsed == "/api/v1/telemetry" || clean == "/api/v1/telemetry"
 }
 
 func collapseSlashes(p string) string {

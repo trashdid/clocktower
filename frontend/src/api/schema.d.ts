@@ -248,6 +248,7 @@ export interface components {
             email?: string | null;
             groups: string[];
             isAdmin: boolean;
+            canViewTelemetry: boolean;
             avatarUrl?: string | null;
             initials: string;
             profileUrl?: string | null;
@@ -635,6 +636,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
         };
     };
     getWeather: {

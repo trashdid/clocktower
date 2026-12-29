@@ -1,0 +1,439 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
+import type {
+  AdminShortcut,
+  BackupStatusResponse,
+  SecurityStatusResponse,
+  TelemetryResponse,
+  UpdateRefreshResponse,
+  UpdatesStatusResponse,
+} from '../api/types';
+import { AdminBackupsPanel } from '../components/AdminBackupsPanel';
+import { AdminSecurityPanel } from '../components/AdminSecurityPanel';
+import { AdminUpdatesPanel } from '../components/AdminUpdatesPanel';
+import { OpsWorkspace } from '../components/OpsWorkspace';
+import { WidgetRail } from '../components/WidgetRail';
+import type { WidgetId } from '../hooks/useWidgetPreferences';
+
+const TELEMETRY_OK: TelemetryResponse = {
+  sourceState: 'ok',
+  collectedAt: '2026-12-29T05:00:00Z',
+  cpuPercent: 22.4,
+  memoryPercent: 48.0,
+  memoryUsedBytes: 8 * 1024 ** 3,
+  memoryTotalBytes: 16 * 1024 ** 3,
+  uptimeSeconds: 86400,
+  cpuTempCelsius: 44.5,
+  cpuTempBand: 'cool',
+  rootDisk: {
+    mountPath: '/',
+    usedPercent: 32,
+    usedBytes: 32 * 1024 ** 3,
+    totalBytes: 100 * 1024 ** 3,
+    freeBytes: 68 * 1024 ** 3,
+  },
+  storageDisk: null,
+  networkRxBytesPerSec: 4096,
+  networkTxBytesPerSec: 2048,
+  degradedReasons: [],
+};
+
+const SECURITY_OK: SecurityStatusResponse = {
+  sourceState: 'ok',
+  lastUpdated: '2026-12-29T04:55:00Z',
+  threatLevel: 'low',
+  activeBans: 0,
+  totalBans24h: 20,
+  flaggedProbes24h: 0,
+  geoIpDrops24h: 118,
+  jails: [
+    { name: 'sshd', activeBans: 0, totalBans: 14, status: 'ok' },
+    { name: 'npm-auth', activeBans: 0, totalBans: 6, status: 'ok' },
+  ],
+  recentEvents: [
+    {
+      timestamp: '2026-12-28T16:10:00Z',
+      source: 'fail2ban',
+      action: 'unban',
+      summary: 'sshd unban 198.51.100.42',
+    },
+  ],
+  crowdsecStatus: 'connected',
+  crowdsecDecisions: 0,
+};
+
+const SECURITY_ELEVATED: SecurityStatusResponse = {
+  ...SECURITY_OK,
+  threatLevel: 'elevated',
+  activeBans: 3,
+  flaggedProbes24h: 7,
+  geoIpDrops24h: 942,
+  crowdsecDecisions: 4,
+  jails: [
+    { name: 'sshd', activeBans: 2, totalBans: 29, status: 'alert' },
+    { name: 'npm-auth', activeBans: 1, totalBans: 11, status: 'alert' },
+  ],
+};
+
+const BACKUPS_OK: BackupStatusResponse = {
+  sourceState: 'ok',
+  overallStatus: 'ok',
+  lastUpdated: '2026-12-29T04:15:00Z',
+  lastRunAt: '2026-12-29T03:42:18Z',
+  lastVerifyAt: '2026-12-27T05:10:00Z',
+  verifyStatus: 'ok',
+  repositories: [
+    {
+      name: 'hdd-archive',
+      tier: 'HDD',
+      sizeBytes: 4294967296000,
+      snapshotCount: 42,
+      lastSnapshotAt: '2026-12-27T05:10:00Z',
+      status: 'ok',
+    },
+    {
+      name: 'nvme-fast',
+      tier: 'NVMe',
+      sizeBytes: 312458870784,
+      snapshotCount: 30,
+      lastSnapshotAt: '2026-12-27T04:45:00Z',
+      status: 'ok',
+    },
+  ],
+  errors: [],
+};
+
+const UPDATES_PENDING: UpdatesStatusResponse = {
+  sourceState: 'ok',
+  lastUpdated: '2026-12-29T04:45:00Z',
+  pendingCount: 2,
+  items: [
+    {
+      name: 'jellyfin',
+      currentVersion: '10.10.2',
+      latestVersion: '10.10.3',
+      pinned: true,
+      releaseUrl: 'https://github.com/jellyfin/jellyfin/releases/tag/v10.10.3',
+      notes: 'Bugfix release addressing subtitle transcode fallback.',
+    },
+    {
+      name: 'streamystats',
+      currentVersion: 'latest',
+      latestVersion: 'unpinned',
+      pinned: false,
+      releaseUrl: 'javascript:alert(1)',
+      notes: 'Container uses unpinned :latest tag; consider pinning a release tag.',
+    },
+  ],
+};
+
+const SHORTCUTS: AdminShortcut[] = [
+  {
+    id: 'metrics',
+    label: 'Host Metrics',
+    description: 'Server performance',
+    url: 'https://metrics.home.example.test',
+  },
+  {
+    id: 'logs',
+    label: 'Container Logs',
+    description: 'Live logs',
+    url: 'https://logs.home.example.test',
+  },
+  {
+    id: 'unsafe',
+    label: 'Blocked JS Link',
+    description: 'Should be filtered out',
+    url: 'javascript:alert(1)',
+  },
+];
+
+describe('components/OpsWorkspace', () => {
+  it('renders merged Host Vitals + Admin Ops tabs, summary pills, and filtered shortcuts for admins', () => {
+    const onSelectTab = vi.fn();
+    const onBackToDashboard = vi.fn();
+
+    render(
+      <OpsWorkspace
+        isAdmin
+        activeTab="vitals"
+        onSelectTab={onSelectTab}
+        onBackToDashboard={onBackToDashboard}
+        telemetry={TELEMETRY_OK}
+        telemetryLoading={false}
+        security={SECURITY_OK}
+        securityLoading={false}
+        backups={BACKUPS_OK}
+        backupsLoading={false}
+        updates={UPDATES_PENDING}
+        updatesLoading={false}
+        shortcuts={SHORTCUTS}
+        onTriggerUpdatesRefresh={vi.fn()}
+      />,
+    );
+
+    expect(document.querySelector('[data-ct-ops-view]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-telemetry-bar]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-admin-bar]')).not.toBeNull();
+
+    const secPill = document.querySelector('[data-ct-admin-pill="security"]') as HTMLButtonElement;
+    const bkpPill = document.querySelector('[data-ct-admin-pill="backups"]') as HTMLButtonElement;
+    const updPill = document.querySelector('[data-ct-admin-pill="updates"]') as HTMLButtonElement;
+
+    expect(secPill).toHaveAttribute('data-ct-status', 'ok');
+    expect(secPill).toHaveTextContent('0 bans');
+    expect(bkpPill).toHaveAttribute('data-ct-status', 'ok');
+    expect(bkpPill).toHaveTextContent('OK');
+    expect(updPill).toHaveAttribute('data-ct-status', 'warn');
+    expect(updPill).toHaveTextContent('2 pending');
+
+    fireEvent.click(secPill);
+    fireEvent.click(bkpPill);
+    fireEvent.click(updPill);
+    expect(onSelectTab).toHaveBeenNthCalledWith(1, 'security');
+    expect(onSelectTab).toHaveBeenNthCalledWith(2, 'backups');
+    expect(onSelectTab).toHaveBeenNthCalledWith(3, 'updates');
+
+    expect(screen.getByRole('link', { name: /Host Metrics/i })).toHaveAttribute(
+      'href',
+      'https://metrics.home.example.test',
+    );
+    expect(screen.getByRole('link', { name: /Container Logs/i })).toHaveAttribute(
+      'href',
+      'https://logs.home.example.test',
+    );
+    expect(screen.queryByRole('link', { name: /Blocked JS Link/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Dashboard/i }));
+    expect(onBackToDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Host Vitals tab only with zero admin DOM hooks for telemetry-group non-admins', () => {
+    render(
+      <OpsWorkspace
+        isAdmin={false}
+        activeTab="security"
+        onSelectTab={vi.fn()}
+        onBackToDashboard={vi.fn()}
+        telemetry={TELEMETRY_OK}
+        telemetryLoading={false}
+        security={SECURITY_OK}
+        securityLoading={false}
+        backups={BACKUPS_OK}
+        backupsLoading={false}
+        updates={UPDATES_PENDING}
+        updatesLoading={false}
+        shortcuts={SHORTCUTS}
+        onTriggerUpdatesRefresh={vi.fn()}
+      />,
+    );
+
+    expect(document.querySelector('[data-ct-telemetry-bar]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-admin-bar]')).toBeNull();
+    expect(document.querySelector('[data-ct-admin-pill]')).toBeNull();
+    expect(document.querySelector('[data-ct-admin-shortcut]')).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Security & IPS/i })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Backup & DR/i })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Service Updates/i })).toBeNull();
+  });
+});
+
+describe('components/AdminSecurityPanel', () => {
+  it('renders Fail2Ban jails, CrowdSec status, GeoIP2 drops, and recent ban history', () => {
+    render(<AdminSecurityPanel security={SECURITY_ELEVATED} isLoading={false} />);
+
+    expect(document.querySelector('[data-ct-admin-panel="security"]')).not.toBeNull();
+    expect(screen.getByText('Threat: Elevated')).toBeInTheDocument();
+    expect(screen.getByText('942')).toBeInTheDocument();
+    expect(screen.getByText('connected')).toBeInTheDocument();
+    expect(screen.getByText('sshd')).toBeInTheDocument();
+    expect(screen.getByText('npm-auth')).toBeInTheDocument();
+    expect(screen.getByText('sshd unban 198.51.100.42')).toBeInTheDocument();
+  });
+
+  it('renders degraded/error states gracefully', () => {
+    const { rerender } = render(
+      <AdminSecurityPanel
+        security={{
+          sourceState: 'error',
+          threatLevel: 'unknown',
+          activeBans: 0,
+          totalBans24h: 0,
+          flaggedProbes24h: 0,
+          geoIpDrops24h: 0,
+          jails: [],
+          recentEvents: [],
+          crowdsecDecisions: 0,
+          degradedReason: 'security status data could not be parsed',
+        }}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText(/security status data could not be parsed/i)).toBeInTheDocument();
+    expect(screen.getByText('No Fail2Ban jails reported.')).toBeInTheDocument();
+    expect(screen.getByText('No recent security events recorded.')).toBeInTheDocument();
+
+    rerender(
+      <AdminSecurityPanel
+        security={null}
+        isLoading={false}
+        error={new Error('Endpoint unreachable')}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Endpoint unreachable');
+  });
+});
+
+describe('components/AdminBackupsPanel', () => {
+  it('renders HDD & NVMe repositories, sizes, snapshots, and error lists', () => {
+    const { rerender } = render(<AdminBackupsPanel backups={BACKUPS_OK} isLoading={false} />);
+
+    expect(document.querySelector('[data-ct-admin-panel="backups"]')).not.toBeNull();
+    expect(screen.getByText('hdd-archive')).toBeInTheDocument();
+    expect(screen.getByText('HDD')).toBeInTheDocument();
+    expect(screen.getByText('nvme-fast')).toBeInTheDocument();
+    expect(screen.getByText('NVMe')).toBeInTheDocument();
+
+    rerender(
+      <AdminBackupsPanel
+        backups={{
+          ...BACKUPS_OK,
+          sourceState: 'error',
+          overallStatus: 'error',
+          verifyStatus: 'failed',
+          errors: [
+            'restic snapshot failed for repository hdd-archive: target volume busy',
+            'weekly integrity check reported 1 missing pack file',
+          ],
+          degradedReason: 'backup or verification error reported',
+        }}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText(/backup or verification error reported/i)).toBeInTheDocument();
+    expect(screen.getByText(/Backup Errors \(2\)/i)).toBeInTheDocument();
+  });
+});
+
+describe('components/AdminUpdatesPanel', () => {
+  it('renders outdated/unpinned items with safe release links and handles 202, 429 cooldown, and 500 Refresh Now states', async () => {
+    const acceptedResp: UpdateRefreshResponse = {
+      status: 'accepted',
+      requestedAt: '2026-12-29T05:00:00Z',
+      message: 'Update check trigger written',
+    };
+
+    const onTriggerRefresh = vi
+      .fn<() => Promise<UpdateRefreshResponse>>()
+      .mockResolvedValueOnce(acceptedResp)
+      .mockRejectedValueOnce(
+        new ApiError(
+          429,
+          'cooldown_active',
+          'Update check refresh cooldown is active; please wait before retrying',
+        ),
+      )
+      .mockRejectedValueOnce(new ApiError(500, 'trigger_write_failed', 'Failed to write trigger'));
+
+    render(
+      <AdminUpdatesPanel
+        updates={UPDATES_PENDING}
+        isLoading={false}
+        onTriggerRefresh={onTriggerRefresh}
+      />,
+    );
+
+    expect(document.querySelector('[data-ct-admin-panel="updates"]')).not.toBeNull();
+    expect(screen.getByText('jellyfin')).toBeInTheDocument();
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+    expect(screen.getByText('streamystats')).toBeInTheDocument();
+    expect(screen.getByText('Unpinned')).toBeInTheDocument();
+
+    const releaseLinks = screen.getAllByRole('link', { name: /Release/i });
+    expect(releaseLinks).toHaveLength(1);
+    expect(releaseLinks[0]).toHaveAttribute(
+      'href',
+      'https://github.com/jellyfin/jellyfin/releases/tag/v10.10.3',
+    );
+
+    const refreshBtn = screen.getByRole('button', { name: /Refresh Now/i });
+
+    fireEvent.click(refreshBtn);
+    await waitFor(() => {
+      const banner = document.querySelector('[data-ct-refresh-feedback="accepted"]');
+      expect(banner).not.toBeNull();
+      expect(banner).toHaveTextContent('Update check trigger written');
+    });
+
+    fireEvent.click(refreshBtn);
+    await waitFor(() => {
+      const banner = document.querySelector('[data-ct-refresh-feedback="cooldown"]');
+      expect(banner).not.toBeNull();
+      expect(banner).toHaveTextContent('cooldown is active');
+    });
+
+    fireEvent.click(refreshBtn);
+    await waitFor(() => {
+      const banner = document.querySelector('[data-ct-refresh-feedback="error"]');
+      expect(banner).not.toBeNull();
+      expect(banner).toHaveTextContent('Failed to write trigger');
+    });
+
+    expect(onTriggerRefresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('renders calm up-to-date state when pendingCount is 0', () => {
+    render(
+      <AdminUpdatesPanel
+        updates={{
+          sourceState: 'ok',
+          lastUpdated: '2026-12-29T05:00:00Z',
+          pendingCount: 0,
+          items: [],
+        }}
+        isLoading={false}
+        onTriggerRefresh={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('All pinned services are up to date.')).toBeInTheDocument();
+  });
+});
+
+describe('components/WidgetRail', () => {
+  it('supports toggling, reordering, and resetting widgets via the Customize dialog', () => {
+    const onToggleWidget = vi.fn();
+    const onMoveWidget = vi.fn();
+    const onResetWidgets = vi.fn();
+    const order: WidgetId[] = ['weather', 'media'];
+
+    render(
+      <WidgetRail
+        widgetOrder={order}
+        enabledWidgets={{ weather: true, media: false }}
+        onToggleWidget={onToggleWidget}
+        onMoveWidget={onMoveWidget}
+        onResetWidgets={onResetWidgets}
+        renderWidget={(id) => <div>widget:{id}</div>}
+      />,
+    );
+
+    expect(screen.getByText('widget:weather')).toBeInTheDocument();
+    expect(screen.queryByText('widget:media')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Customize sidebar widgets' }));
+    expect(document.querySelector('[data-ct-widget-customize-modal]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Personal Media widget' }));
+    expect(onToggleWidget).toHaveBeenCalledWith('media');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move Weather down' }));
+    expect(onMoveWidget).toHaveBeenCalledWith('weather', 'down');
+
+    fireEvent.click(screen.getByRole('button', { name: /Reset defaults/i }));
+    expect(onResetWidgets).toHaveBeenCalledTimes(1);
+  });
+});

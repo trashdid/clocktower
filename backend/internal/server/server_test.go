@@ -196,20 +196,21 @@ func TestFailClosedRBACAcrossAllAPIRoutes(t *testing.T) {
 	})
 
 	allAPIRoutes := []struct {
-		method string
-		path   string
-		admin  bool
+		method    string
+		path      string
+		admin     bool
+		telemetry bool
 	}{
-		{http.MethodGet, "/api/v1/me", false},
-		{http.MethodGet, "/api/v1/services", false},
-		{http.MethodGet, "/api/v1/telemetry", false},
-		{http.MethodGet, "/api/v1/weather", false},
-		{http.MethodGet, "/api/v1/media/highlights", false},
-		{http.MethodGet, "/api/v1/admin/security", true},
-		{http.MethodGet, "/api/v1/admin/backups", true},
-		{http.MethodGet, "/api/v1/admin/updates", true},
-		{http.MethodPost, "/api/v1/admin/updates/refresh", true},
-		{http.MethodGet, "/api/v1/admin/shortcuts", true},
+		{http.MethodGet, "/api/v1/me", false, false},
+		{http.MethodGet, "/api/v1/services", false, false},
+		{http.MethodGet, "/api/v1/telemetry", false, true},
+		{http.MethodGet, "/api/v1/weather", false, false},
+		{http.MethodGet, "/api/v1/media/highlights", false, false},
+		{http.MethodGet, "/api/v1/admin/security", true, false},
+		{http.MethodGet, "/api/v1/admin/backups", true, false},
+		{http.MethodGet, "/api/v1/admin/updates", true, false},
+		{http.MethodPost, "/api/v1/admin/updates/refresh", true, false},
+		{http.MethodGet, "/api/v1/admin/shortcuts", true, false},
 	}
 
 	for _, route := range allAPIRoutes {
@@ -231,7 +232,7 @@ func TestFailClosedRBACAcrossAllAPIRoutes(t *testing.T) {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 
-		if route.admin {
+		if route.admin || route.telemetry {
 			assertJSONError(t, rec, http.StatusForbidden, "forbidden")
 		} else if rec.Code != http.StatusOK {
 			t.Fatalf("bob %s %s = %d, want 200 (body=%s)", route.method, route.path, rec.Code, rec.Body.String())
@@ -797,15 +798,18 @@ func TestUserStubEndpointsAndHandlerDefenseInDepth(t *testing.T) {
 	router := newTestRouter(t)
 
 	for _, tc := range []struct {
-		path string
-		want string
+		path   string
+		user   string
+		groups string
+		want   string
 	}{
-		{"/api/v1/telemetry", `"sourceState":"missing"`},
-		{"/api/v1/weather", `"locationName":"Home Server"`},
-		{"/api/v1/media/highlights", `"username":"bob"`},
+		{"/api/v1/telemetry", "alice", "admins", `"sourceState":"missing"`},
+		{"/api/v1/weather", "bob", "media-users", `"locationName":"Home Server"`},
+		{"/api/v1/media/highlights", "bob", "media-users", `"username":"bob"`},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
-		req.Header.Set(config.DefaultAuthHeaderUser, "bob")
+		req.Header.Set(config.DefaultAuthHeaderUser, tc.user)
+		req.Header.Set(config.DefaultAuthHeaderGroups, tc.groups)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -815,6 +819,36 @@ func TestUserStubEndpointsAndHandlerDefenseInDepth(t *testing.T) {
 			t.Errorf("GET %s body %s missing %s", tc.path, rec.Body.String(), tc.want)
 		}
 	}
+
+	// Telemetry group RBAC: optional CLOCKTOWER_TELEMETRY_GROUPS grants telemetry without admin privileges.
+	routerOps := newTestRouter(t, func(d *Dependencies) {
+		d.Config.TelemetryGroups = []string{"ops", "monitoring"}
+		d.Auth = auth.NewForwardAuthAuthenticator(d.Config)
+	})
+	reqOpsMe := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqOpsMe.Header.Set(config.DefaultAuthHeaderUser, "carol")
+	reqOpsMe.Header.Set(config.DefaultAuthHeaderGroups, "ops")
+	recOpsMe := httptest.NewRecorder()
+	routerOps.ServeHTTP(recOpsMe, reqOpsMe)
+	if recOpsMe.Code != http.StatusOK || !strings.Contains(recOpsMe.Body.String(), `"canViewTelemetry":true`) || !strings.Contains(recOpsMe.Body.String(), `"isAdmin":false`) {
+		t.Fatalf("ops /api/v1/me = %d %s", recOpsMe.Code, recOpsMe.Body.String())
+	}
+
+	reqOpsTel := httptest.NewRequest(http.MethodGet, "/api/v1/telemetry", nil)
+	reqOpsTel.Header.Set(config.DefaultAuthHeaderUser, "carol")
+	reqOpsTel.Header.Set(config.DefaultAuthHeaderGroups, "ops")
+	recOpsTel := httptest.NewRecorder()
+	routerOps.ServeHTTP(recOpsTel, reqOpsTel)
+	if recOpsTel.Code != http.StatusOK {
+		t.Fatalf("ops GET /api/v1/telemetry = %d, want 200", recOpsTel.Code)
+	}
+
+	reqOpsAdmin := httptest.NewRequest(http.MethodGet, "/api/v1/admin/security", nil)
+	reqOpsAdmin.Header.Set(config.DefaultAuthHeaderUser, "carol")
+	reqOpsAdmin.Header.Set(config.DefaultAuthHeaderGroups, "ops")
+	recOpsAdmin := httptest.NewRecorder()
+	routerOps.ServeHTTP(recOpsAdmin, reqOpsAdmin)
+	assertJSONError(t, recOpsAdmin, http.StatusForbidden, "forbidden")
 
 	h := NewHandler(Dependencies{Logger: discardLogger()})
 	for _, fn := range []func(http.ResponseWriter, *http.Request){
