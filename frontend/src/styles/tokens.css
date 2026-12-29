@@ -1,0 +1,52 @@
+:root {
+  /* Surfaces — Anodized Basalt Graphite */
+  --ct-bg-canvas: #0d0f10;
+  --ct-bg-surface: #131617;
+  --ct-bg-surface-elevated: #1a1e20;
+  --ct-bg-glass: rgba(19, 22, 23, 0.84);
+
+  /* Structural Hairlines & Diffusion */
+  --ct-border-subtle: rgba(226, 232, 228, 0.085);
+  --ct-border-accent: rgba(126, 179, 154, 0.36);
+  --ct-backdrop-blur: 14px;
+
+  /* Ink Hierarchy (All WCAG AA verified >= 5.0:1 across all 3 surfaces) */
+  --ct-text-primary: #edf1ee;
+  --ct-text-secondary: #b0bbb5;
+  --ct-text-muted: #839089;
+
+  /* Self-Hosted Typography */
+  --ct-font-sans:
+    'Instrument Sans Variable', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --ct-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Horological Accent Triad (Mineral Sage + Burnished Brass + Barometric Slate) */
+  --ct-accent-primary: #7eb39a;
+  --ct-accent-secondary: #c9a86a;
+  --ct-accent-tertiary: #7fa6bf;
+
+  /* Semantic Telemetry & Container Status */
+  --ct-status-ok: #6ebd94;
+  --ct-status-warn: #d4a75a;
+  --ct-status-error: #e07676;
+
+  /* Subtle Hairline Focus Halo */
+  --ct-glow-primary: rgba(126, 179, 154, 0.14);
+
+  /* Precision-Machined Radii */
+  --ct-radius-sm: 4px;
+  --ct-radius-md: 8px;
+  --ct-radius-lg: 12px;
+  --ct-radius-pill: 9999px;
+
+  /* Derived Internal Layout & Tint Helpers (all inherit /custom.css overrides automatically) */
+  --ct-tower-width: 340px;
+  --ct-courtyard-max: 1280px;
+  --ct-accent-primary-soft: color-mix(in srgb, var(--ct-accent-primary) 12%, transparent);
+  --ct-accent-secondary-soft: color-mix(in srgb, var(--ct-accent-secondary) 14%, transparent);
+  --ct-accent-tertiary-soft: color-mix(in srgb, var(--ct-accent-tertiary) 14%, transparent);
+  --ct-status-ok-soft: color-mix(in srgb, var(--ct-status-ok) 14%, transparent);
+  --ct-status-warn-soft: color-mix(in srgb, var(--ct-status-warn) 14%, transparent);
+  --ct-status-error-soft: color-mix(in srgb, var(--ct-status-error) 14%, transparent);
+  --ct-ease-tactile: cubic-bezier(0.16, 1, 0.3, 1);
+}

@@ -1,8 +1,8 @@
 # TASK-006: Frontend Core — Tokenized Default Theme, Custom CSS & User UI (Phase 4)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** AI Agent (Coordinator + Parallel Workers)
-- **Related ADRs:** ADR-001, ADR-002
+- **Related ADRs:** ADR-001, ADR-002, ADR-003
 
 ## Context to Read First
 
@@ -23,7 +23,7 @@
   - Load `<link rel="stylesheet" href="/custom.css" />` in `index.html` **after** the Vite app CSS (with Vite dev proxy rules for `/custom.css`, `/icons`, `/api`) so operators can override tokens or styles via a **single optional read-only `custom.css` file** (`CLOCKTOWER_CUSTOM_CSS_PATH`, `GET /custom.css`, 512 KiB cap) without rebuilding.
   - Generate `src/api/schema.d.ts` via `make codegen-ts` and build typed API client + polling hooks consuming backend endpoints backed by **`services.yaml` (YAML)** and pluggable **`TBD`** host-exported JSON adapters (Media Highlights, Security/IPS, Backup/DR, Service Updates).
   - Build core user dashboard:
-    - Personalized Hero (time-of-day greeting, avatar + initials/SVG fallback, online indicator, live clock/date, dynamic `<title>`, Authentik profile & sign-out links).
+    - Personalized Hero (time-of-day greeting, avatar + initials/SVG fallback, online indicator, live clock/date, dynamic `<title>`, provider-agnostic `/api/v1/me` `profileUrl` & `signOutUrl` links, and `401` handling across `oidc` `/auth/login` vs `forward_auth` session-expired view per `ADR-003`).
     - System Telemetry & Weather Bar (CPU, RAM, `/` & `/mnt/storage` capacity, network throughput, CPU temp color bands, uptime, OpenMeteo weather, graceful degraded states).
     - Per-User Media Highlights Strip (graceful empty/degraded handling).
     - Scalable Categorized Service Launcher (runtime `/icons/*`, live Docker status dot, collapsible/filterable UX for the 16-app *ArtCraft Creative Suite*, instant search) and `Cmd/Ctrl+K` Command Palette.
@@ -35,11 +35,11 @@
 
 ## Definition of Done
 
-- [ ] `make codegen-ts` generates `frontend/src/api/schema.d.ts` cleanly from `api/openapi.yaml`.
-- [ ] Clocktower Default theme uses `--ct-*` tokens and `data-ct-*` hooks (`data-ct-theme="default"`), with `/custom.css` loaded last so single-file `:ro` `custom.css` overrides (`CLOCKTOWER_CUSTOM_CSS_PATH`, 512 KiB cap) apply with zero rebuild.
-- [ ] Core UI renders catalog cards from backend `services.yaml` data and handles degraded responses from `TBD` pluggable host-JSON adapters cleanly without crashing.
-- [ ] `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, invariant checks, and hygiene checks (`node_modules/`, `dist/`, `.vite/`, coverage ignored) all pass.
-- [ ] `work/reports/PHASE-4-report.md` written and `work/phase-log.md` updated.
+- [x] `make codegen-ts` generates `frontend/src/api/schema.d.ts` cleanly from `api/openapi.yaml`.
+- [x] Clocktower Default theme uses `--ct-*` tokens and `data-ct-*` hooks (`data-ct-theme="default"`), with `/custom.css` loaded last so single-file `:ro` `custom.css` overrides (`CLOCKTOWER_CUSTOM_CSS_PATH`, 512 KiB cap) apply with zero rebuild.
+- [x] Core UI renders catalog cards from backend `services.yaml` data and handles degraded responses from `TBD` pluggable host-JSON adapters cleanly without crashing.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, invariant checks, and hygiene checks (`node_modules/`, `dist/`, `.vite/`, coverage ignored) all pass.
+- [x] `work/reports/PHASE-4-report.md` written and `work/phase-log.md` updated.
 
 ## Verification Check (Quality Gate)
 

@@ -18,7 +18,7 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
 ## 2. Core User Interface & Features
 
 - **Default Theme & Runtime CSS Override:**
-  - Ships with the built-in **Clocktower Default** dark glassmorphic theme (`data-ct-theme="default"`), powered by `--ct-*` CSS custom properties and semantic `data-ct-*` DOM hooks (`context/design-system.md`).
+  - Ships with the built-in **Clocktower Default** dark graphite theme (`data-ct-theme="default"`), powered by `--ct-*` CSS custom properties and semantic `data-ct-*` DOM hooks (`context/design-system.md`).
   - Supports zero-rebuild runtime theme overrides via a **single optional read-only `custom.css` file** (`CLOCKTOWER_CUSTOM_CSS_PATH`, served at `GET /custom.css` with a 512 KiB / `524,288` B cap and safe `200 OK` empty comment fallback when unmounted).
 - **Personalized Hero / Header:**
   - Time-of-day greeting, user avatar with online indicator, live local clock/date, and dynamic page title.

@@ -1,0 +1,485 @@
+import { ChevronsDownUp, ChevronsUpDown, LogOut, RefreshCw, User } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MeResponse, ServiceGroup, ServiceItem } from '../api/types';
+import { safeUrl } from '../utils/url';
+import { ServiceIconFallback } from './ServiceIconFallback';
+import { StatusBadge } from './StatusBadge';
+
+export interface CommandPaletteProps {
+  isOpen: boolean;
+  onClose: () => void;
+  groups: ServiceGroup[];
+  me: MeResponse | null;
+  onExpandAll: () => void;
+  onCollapseAll: () => void;
+  onRefreshNow: () => void;
+}
+
+type PaletteEntry =
+  | {
+      kind: 'service';
+      key: string;
+      service: ServiceItem;
+      groupName: string;
+      href: string | null;
+    }
+  | {
+      kind: 'action';
+      key: string;
+      label: string;
+      description: string;
+      icon: 'expand' | 'collapse' | 'refresh' | 'profile' | 'signout';
+      onSelect: () => void;
+    };
+
+function PaletteServiceIcon({ service }: { service: ServiceItem }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [service.icon]);
+
+  return (
+    <span className="ct-icon-pedestal flex h-6 w-6 shrink-0 items-center justify-center p-1">
+      {!service.icon || failed ? (
+        <ServiceIconFallback name={service.name} seed={service.id} size="sm" />
+      ) : (
+        <img
+          src={`/icons/${encodeURIComponent(service.icon)}`}
+          alt=""
+          onError={() => setFailed(true)}
+          className="h-full w-full object-contain"
+        />
+      )}
+    </span>
+  );
+}
+
+export function CommandPalette({
+  isOpen,
+  onClose,
+  groups,
+  me,
+  onExpandAll,
+  onCollapseAll,
+  onRefreshNow,
+}: CommandPaletteProps) {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setQuery('');
+      setActiveIndex(0);
+      window.setTimeout(() => {
+        inputRef.current?.focus();
+      }, 0);
+    } else if (!isOpen && wasOpenRef.current) {
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (target && target.isConnected) {
+        target.focus();
+      }
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  const trimmedQuery = query.trim().toLowerCase();
+
+  const entries = useMemo<PaletteEntry[]>(() => {
+    const items: PaletteEntry[] = [];
+
+    for (const group of groups) {
+      for (const service of group.services) {
+        const matches =
+          !trimmedQuery ||
+          service.name.toLowerCase().includes(trimmedQuery) ||
+          service.description.toLowerCase().includes(trimmedQuery) ||
+          service.id.toLowerCase().includes(trimmedQuery) ||
+          group.name.toLowerCase().includes(trimmedQuery) ||
+          (service.container?.toLowerCase().includes(trimmedQuery) ?? false);
+
+        if (matches) {
+          items.push({
+            kind: 'service',
+            key: `service:${group.id}:${service.id}`,
+            service,
+            groupName: group.name,
+            href: safeUrl(service.url),
+          });
+        }
+      }
+    }
+
+    const actions: Omit<Extract<PaletteEntry, { kind: 'action' }>, 'kind'>[] = [
+      {
+        key: 'action:expand-all',
+        label: 'Expand All Groups',
+        description: 'Expand every service group in the Courtyard',
+        icon: 'expand',
+        onSelect: onExpandAll,
+      },
+      {
+        key: 'action:collapse-all',
+        label: 'Collapse All Groups',
+        description: 'Collapse every service group in the Courtyard',
+        icon: 'collapse',
+        onSelect: onCollapseAll,
+      },
+      {
+        key: 'action:refresh-now',
+        label: 'Refresh Now',
+        description: 'Re-fetch services, telemetry, weather, and media highlights',
+        icon: 'refresh',
+        onSelect: onRefreshNow,
+      },
+    ];
+
+    const profileHref = safeUrl(me?.profileUrl);
+    if (profileHref) {
+      actions.push({
+        key: 'action:profile',
+        label: 'Open Profile',
+        description: 'Open account profile in a new tab',
+        icon: 'profile',
+        onSelect: () => {
+          window.open(profileHref, '_blank', 'noopener,noreferrer');
+        },
+      });
+    }
+
+    const signOutHref = safeUrl(me?.signOutUrl);
+    if (signOutHref) {
+      actions.push({
+        key: 'action:sign-out',
+        label: 'Sign Out',
+        description: 'End your current Clocktower session',
+        icon: 'signout',
+        onSelect: () => {
+          window.location.assign(signOutHref);
+        },
+      });
+    }
+
+    for (const action of actions) {
+      if (
+        !trimmedQuery ||
+        action.label.toLowerCase().includes(trimmedQuery) ||
+        action.description.toLowerCase().includes(trimmedQuery)
+      ) {
+        items.push({ kind: 'action', ...action });
+      }
+    }
+
+    return items;
+  }, [groups, me, trimmedQuery, onExpandAll, onCollapseAll, onRefreshNow]);
+
+  const boundedActiveIndex = entries.length === 0 ? -1 : Math.min(activeIndex, entries.length - 1);
+
+  useEffect(() => {
+    if (!isOpen || boundedActiveIndex < 0) {
+      return;
+    }
+    const el = optionRefs.current[boundedActiveIndex];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [isOpen, boundedActiveIndex]);
+
+  const activateEntry = useCallback(
+    (entry: PaletteEntry) => {
+      if (entry.kind === 'service') {
+        if (entry.href) {
+          if (entry.service.openInNewTab) {
+            window.open(entry.href, '_blank', 'noopener,noreferrer');
+          } else {
+            window.location.assign(entry.href);
+          }
+        }
+        onClose();
+        return;
+      }
+
+      entry.onSelect();
+      onClose();
+    },
+    [onClose],
+  );
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+
+    if (entries.length === 0) {
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % entries.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + entries.length) % entries.length);
+    } else if (e.key === 'Enter' && boundedActiveIndex >= 0) {
+      const target = entries[boundedActiveIndex];
+      if (target) {
+        e.preventDefault();
+        activateEntry(target);
+      }
+    }
+  };
+
+  if (!isOpen) {
+    return null;
+  }
+
+  const firstServiceIdx = entries.findIndex((e) => e.kind === 'service');
+  const firstActionIdx = entries.findIndex((e) => e.kind === 'action');
+
+  return (
+    <div
+      className="ct-palette-backdrop fixed inset-0 z-50 flex items-start justify-center px-4 pt-16 sm:pt-24"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        data-ct-command-palette=""
+        onKeyDown={handleKeyDown}
+        className="flex max-h-[72vh] w-full max-w-[600px] flex-col overflow-hidden"
+      >
+        {/* Top Monospace Prompt Row */}
+        <div
+          style={{ borderColor: 'var(--ct-border-subtle)' }}
+          className="flex items-center gap-3 border-b px-4 py-3.5"
+        >
+          <span
+            data-ct-mono=""
+            aria-hidden="true"
+            style={{ color: 'var(--ct-accent-primary)' }}
+            className="text-sm font-semibold select-none"
+          >
+            &gt;
+          </span>
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
+            aria-label="Search services and actions"
+            placeholder="Jump to service or action..."
+            style={{ color: 'var(--ct-text-primary)' }}
+            className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--ct-text-muted)]"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close command palette"
+            className="ct-kbd cursor-pointer px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:border-[var(--ct-border-accent)] hover:text-[var(--ct-text-primary)]"
+          >
+            ESC
+          </button>
+        </div>
+
+        {/* Results List */}
+        <div role="listbox" aria-label="Command palette results" className="overflow-y-auto p-2">
+          {entries.length === 0 ? (
+            <p style={{ color: 'var(--ct-text-muted)' }} className="px-3 py-8 text-center text-sm">
+              No matching services or actions.
+            </p>
+          ) : (
+            entries.map((entry, idx) => {
+              const isActive = idx === boundedActiveIndex;
+              const showServicesHeading = idx === firstServiceIdx;
+              const showActionsHeading = idx === firstActionIdx;
+
+              return (
+                <div key={entry.key}>
+                  {showServicesHeading && (
+                    <div
+                      data-ct-mono=""
+                      style={{ color: 'var(--ct-text-muted)' }}
+                      className="px-3 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase"
+                    >
+                      SERVICES
+                    </div>
+                  )}
+                  {showActionsHeading && (
+                    <div
+                      data-ct-mono=""
+                      style={{
+                        color: 'var(--ct-text-muted)',
+                        borderColor: 'var(--ct-border-subtle)',
+                      }}
+                      className={`px-3 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase ${
+                        firstServiceIdx !== -1 ? 'mt-2 border-t pt-2.5' : 'pt-1.5'
+                      }`.trim()}
+                    >
+                      QUICK ACTIONS
+                    </div>
+                  )}
+
+                  {entry.kind === 'service' ? (
+                    <button
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => activateEntry(entry)}
+                      className="ct-palette-row flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <PaletteServiceIcon service={entry.service} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              style={{ color: 'var(--ct-text-primary)' }}
+                              className="truncate text-sm font-medium"
+                            >
+                              {entry.service.name}
+                            </span>
+                            <span
+                              data-ct-mono=""
+                              style={{
+                                backgroundColor: 'var(--ct-bg-surface)',
+                                borderColor: 'var(--ct-border-subtle)',
+                                color: 'var(--ct-text-muted)',
+                                borderRadius: 'var(--ct-radius-sm)',
+                              }}
+                              className="shrink-0 truncate border px-1.5 py-0.5 text-[10px] leading-none"
+                            >
+                              {entry.groupName}
+                            </span>
+                          </div>
+                          <p style={{ color: 'var(--ct-text-muted)' }} className="truncate text-xs">
+                            {entry.service.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {entry.service.containerStatus !== 'none' && (
+                          <StatusBadge status={entry.service.containerStatus} compact />
+                        )}
+                        {isActive && (
+                          <kbd
+                            aria-hidden="true"
+                            className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none"
+                          >
+                            ↵
+                          </kbd>
+                        )}
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => activateEntry(entry)}
+                      className="ct-palette-row flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          style={{ color: 'var(--ct-accent-primary)' }}
+                          className="ct-icon-pedestal flex h-6 w-6 shrink-0 items-center justify-center"
+                        >
+                          {entry.icon === 'expand' && (
+                            <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'collapse' && (
+                            <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'refresh' && (
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'profile' && (
+                            <User className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'signout' && (
+                            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <span
+                            style={{ color: 'var(--ct-text-primary)' }}
+                            className="block truncate text-sm font-medium"
+                          >
+                            {entry.label}
+                          </span>
+                          <span
+                            style={{ color: 'var(--ct-text-muted)' }}
+                            className="block truncate text-xs"
+                          >
+                            {entry.description}
+                          </span>
+                        </div>
+                      </div>
+                      {isActive && (
+                        <kbd
+                          aria-hidden="true"
+                          className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none"
+                        >
+                          ↵
+                        </kbd>
+                      )}
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Bottom Legend Footer */}
+        <div
+          data-ct-mono=""
+          style={{
+            borderColor: 'var(--ct-border-subtle)',
+            color: 'var(--ct-text-muted)',
+          }}
+          className="flex items-center justify-between border-t px-4 py-2.5 text-[11px]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <kbd className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none">↑↓</kbd>
+            <span>Navigate</span>
+            <span aria-hidden="true" className="opacity-40">
+              ·
+            </span>
+            <kbd className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none">↵</kbd>
+            <span>Open</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none">ESC</kbd>
+            <span>Close</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

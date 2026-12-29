@@ -1,0 +1,238 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  apiGet,
+  getMe,
+  getMediaHighlights,
+  getServices,
+  getTelemetry,
+  getWeather,
+} from '../api/client';
+import {
+  formatBytes,
+  formatPercent,
+  formatTemperature,
+  formatThroughput,
+  formatUptime,
+  getGreeting,
+  tempBandToStatus,
+} from '../utils/formatters';
+import { safeUrl } from '../utils/url';
+
+function jsonResponse(body: unknown, status = 200, statusText = 'OK'): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    statusText,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('api/client', () => {
+  it('fetches typed 200 responses with credentials and Accept header', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      switch (url) {
+        case '/api/v1/me':
+          return jsonResponse({
+            username: 'alex',
+            displayName: 'Alex',
+            initials: 'AL',
+            isAdmin: false,
+            groups: ['users'],
+            signOutUrl: '/auth/logout',
+          });
+        case '/api/v1/services':
+          return jsonResponse({ title: 'Clocktower', groups: [] });
+        case '/api/v1/telemetry':
+          return jsonResponse({
+            sourceState: 'ok',
+            cpuPercent: 12.5,
+            memoryPercent: 40,
+            memoryUsedBytes: 4_000_000_000,
+            memoryTotalBytes: 10_000_000_000,
+            rootDisk: { mount: '/', usedPercent: 30, usedBytes: 30, totalBytes: 100 },
+            uptimeSeconds: 3600,
+            cpuTempBand: 'cool',
+            degradedReasons: [],
+          });
+        case '/api/v1/weather':
+          return jsonResponse({
+            sourceState: 'ok',
+            locationName: 'Home',
+            temperatureCelsius: 21,
+            conditionLabel: 'Clear',
+            isDay: true,
+          });
+        case '/api/v1/media/highlights':
+          return jsonResponse({
+            sourceState: 'ok',
+            username: 'alex',
+            hoursWatched: 12.5,
+            totalPlays: 8,
+            moviesCompleted: 3,
+            episodesCompleted: 5,
+          });
+        default:
+          return jsonResponse({ code: 'not_found', message: 'not found' }, 404);
+      }
+    });
+
+    const controller = new AbortController();
+    const me = await getMe({ fetchImpl: fetchMock, signal: controller.signal });
+    const services = await getServices({ fetchImpl: fetchMock });
+    const telemetry = await getTelemetry({ fetchImpl: fetchMock });
+    const weather = await getWeather({ fetchImpl: fetchMock });
+    const media = await getMediaHighlights({ fetchImpl: fetchMock });
+
+    expect(me.username).toBe('alex');
+    expect(services.title).toBe('Clocktower');
+    expect(telemetry.cpuTempBand).toBe('cool');
+    expect(weather.locationName).toBe('Home');
+    expect(media.totalPlays).toBe(8);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/me',
+      expect.objectContaining({
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      }),
+    );
+  });
+
+  it.each([
+    [403, 'forbidden', 'Admin access required', 'missing admin group'],
+    [500, 'internal_error', 'Unexpected backend failure', null],
+    [503, 'catalog_unavailable', 'Catalog could not be loaded', 'syntax error'],
+  ] as const)(
+    'parses ErrorResponse on HTTP %i without invoking onUnauthorized',
+    async (status, code, message, details) => {
+      const onUnauthorized = vi.fn();
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(jsonResponse({ code, message, details }, status));
+
+      await expect(
+        apiGet('/api/v1/services', { fetchImpl: fetchMock, onUnauthorized }),
+      ).rejects.toMatchObject({
+        name: 'ApiError',
+        status,
+        code,
+        message,
+        details,
+      });
+
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    },
+  );
+
+  it('falls back to http_<status> when non-2xx body is not valid ErrorResponse JSON', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }));
+
+    await expect(apiGet('/api/v1/telemetry', { fetchImpl: fetchMock })).rejects.toEqual(
+      new ApiError(502, 'http_502', 'Bad Gateway'),
+    );
+
+    const emptyFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('', { status: 504, statusText: '' }));
+
+    await expect(apiGet('/api/v1/telemetry', { fetchImpl: emptyFetch })).rejects.toEqual(
+      new ApiError(504, 'http_504', 'HTTP 504'),
+    );
+  });
+
+  it('invokes onUnauthorized and throws ApiError on 401', async () => {
+    const onUnauthorized = vi.fn();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ code: 'unauthorized', message: 'Session expired' }, 401));
+
+    await expect(getMe({ fetchImpl: fetchMock, onUnauthorized })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 401,
+      code: 'unauthorized',
+      message: 'Session expired',
+    });
+
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('utils/url safeUrl', () => {
+  it.each([
+    ['https://plex.home.arpa/web', 'https://plex.home.arpa/web'],
+    ['http://127.0.0.1:8080/status', 'http://127.0.0.1:8080/status'],
+    ['  https://example.com/profile  ', 'https://example.com/profile'],
+    ['/auth/logout', '/auth/logout'],
+    ['/', '/'],
+  ])('allows safe URL %s', (input, expected) => {
+    expect(safeUrl(input)).toBe(expected);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'JAVASCRIPT:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    '//evil.com/phish',
+    '/\\evil.com',
+    'https://example.com/\u0000evil',
+    '   ',
+    'relative/no-leading-slash',
+    null,
+    undefined,
+  ])('rejects unsafe or invalid URL %s', (input) => {
+    expect(safeUrl(input)).toBeNull();
+  });
+});
+
+describe('utils/formatters', () => {
+  it('formats bytes and throughput across null, zero, and unit thresholds', () => {
+    expect(formatBytes(null)).toBe('N/A');
+    expect(formatBytes(undefined)).toBe('N/A');
+    expect(formatBytes(-1)).toBe('N/A');
+    expect(formatBytes(Number.NaN)).toBe('N/A');
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(1024 ** 3)).toBe('1.0 GB');
+
+    expect(formatThroughput(null)).toBe('N/A');
+    expect(formatThroughput(-10)).toBe('N/A');
+    expect(formatThroughput(0)).toBe('0 B/s');
+    expect(formatThroughput(500)).toBe('500 B/s');
+    expect(formatThroughput(2048)).toBe('2.0 KB/s');
+    expect(formatThroughput(5 * 1024 * 1024)).toBe('5.0 MB/s');
+  });
+
+  it('formats percent, uptime, temperature, tempBandToStatus, and greetings', () => {
+    expect(formatPercent(null)).toBe('N/A');
+    expect(formatPercent(42.34)).toBe('42.3%');
+    expect(formatPercent(42.34, 0)).toBe('42%');
+
+    expect(formatUptime(null)).toBe('N/A');
+    expect(formatUptime(-5)).toBe('N/A');
+    expect(formatUptime(0)).toBe('0m');
+    expect(formatUptime(300)).toBe('5m');
+    expect(formatUptime(3660)).toBe('1h 1m');
+    expect(formatUptime(90060)).toBe('1d 1h 1m');
+
+    expect(formatTemperature(null)).toBe('N/A');
+    expect(formatTemperature(54.26)).toBe('54.3°C');
+
+    expect(tempBandToStatus('cool')).toBe('ok');
+    expect(tempBandToStatus('warm')).toBe('warn');
+    expect(tempBandToStatus('hot')).toBe('error');
+    expect(tempBandToStatus(null)).toBe('unknown');
+
+    expect(getGreeting(new Date(2026, 0, 1, 8, 0))).toBe('Good morning');
+    expect(getGreeting(new Date(2026, 0, 1, 14, 0))).toBe('Good afternoon');
+    expect(getGreeting(new Date(2026, 0, 1, 19, 0))).toBe('Good evening');
+    expect(getGreeting(new Date(2026, 0, 1, 2, 0))).toBe('Good night');
+    expect(getGreeting(new Date(2026, 0, 1, 23, 0))).toBe('Good night');
+  });
+});
