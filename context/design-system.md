@@ -1,50 +1,59 @@
 # Design System — Clocktower Default Theme & CSS Contract
 
-Visual, token, and DOM hook contract for Clocktower. Defines the built-in default dark glassmorphic theme (**Clocktower Default**) and the zero-rebuild runtime CSS override contract.
+Visual, token, and DOM hook contract for Clocktower. Defines the built-in default **Horological Tower & Courtyard** dark graphite theme (**Clocktower Default**) and the zero-rebuild runtime CSS override contract.
 
 ---
 
 ## 1. Visual Identity & Default Theme
 
 - **Default Theme Name:** **Clocktower Default** (`data-ct-theme="default"`).
-- **Surface Language:** Deep dark slate canvas paired with translucent frosted-glass cards, subtle luminous borders, crisp typography, and restrained purple/cyan glow accents.
+- **Spatial Architecture:** **The Horological Tower & Courtyard** — a sticky left architectural instrument column (chronometer dial, tabular time readout, atmospheric weather strip, `⌘K` trigger, rolling CPU/RAM oscilloscopes, vernier storage bars, personal media summary block, and reserved Phase 5 ops plinth) paired with a fluid right workspace canvas dedicated purely to a unified searchable application launcher (consistent card geometry across all groups with a global Standard / Compact density toggle plus a collapsible Studio Bay icon-preview shelf for large suites).
+- **Surface Language:** Anodized Basalt Graphite layers (`#0D0F10` → `#131617` → `#1A1E20`), `1px` structural hairlines, whisper-subtle Tower dot registration texture, self-hosted `Instrument Sans Variable` + `IBM Plex Mono` typography with tabular numerals, and a restrained horological accent triad (**Mineral Sage** `#7EB39A`, **Burnished Brass** `#C9A86A`, **Barometric Slate** `#7FA6BF`).
 - **Token-First Architecture:** All component styles, layouts, status indicators, and modals consume `--ct-*` CSS custom properties and target semantic `data-ct-*` DOM attributes so operators can re-theme Clocktower at runtime without modifying or rebuilding the application.
 
 ## 2. CSS Custom Properties (`:root`)
 
-Clocktower ships **Clocktower Default** tokens on `:root`:
+Clocktower ships **Clocktower Default** tokens on `:root` (23 canonical contract tokens + derived `color-mix()`/layout helpers):
 
 ```css
 :root {
-  /* Surfaces & Glass */
-  --ct-bg-canvas: #09090f;
-  --ct-bg-surface: rgba(17, 17, 27, 0.72);
-  --ct-bg-surface-elevated: rgba(24, 24, 38, 0.85);
-  --ct-bg-glass: rgba(19, 19, 32, 0.60);
-  --ct-border-subtle: rgba(148, 163, 184, 0.14);
-  --ct-border-accent: rgba(168, 85, 247, 0.35);
-  --ct-backdrop-blur: 16px;
+  /* Surfaces — Anodized Basalt Graphite */
+  --ct-bg-canvas: #0D0F10;
+  --ct-bg-surface: #131617;
+  --ct-bg-surface-elevated: #1A1E20;
+  --ct-bg-glass: rgba(19, 22, 23, 0.84);
 
-  /* Typography */
-  --ct-text-primary: #f8fafc;
-  --ct-text-secondary: #cbd5e1;
-  --ct-text-muted: #94a3b8;
-  --ct-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --ct-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Structural Hairlines & Diffusion */
+  --ct-border-subtle: rgba(226, 232, 228, 0.085);
+  --ct-border-accent: rgba(126, 179, 154, 0.36);
+  --ct-backdrop-blur: 14px;
 
-  /* Brand & Semantic Colors */
-  --ct-accent-primary: #a855f7;
-  --ct-accent-secondary: #38bdf8;
-  --ct-accent-tertiary: #6366f1;
-  --ct-status-ok: #10b981;
-  --ct-status-warn: #f59e0b;
-  --ct-status-error: #f43f5e;
-  --ct-glow-primary: 0 0 24px rgba(168, 85, 247, 0.25);
+  /* Ink Hierarchy */
+  --ct-text-primary: #EDF1EE;
+  --ct-text-secondary: #B0BBB5;
+  --ct-text-muted: #839089;
 
-  /* Radii */
-  --ct-radius-sm: 0.5rem;
-  --ct-radius-md: 0.75rem;
-  --ct-radius-lg: 1rem;
+  /* Self-Hosted Typography */
+  --ct-font-sans: 'Instrument Sans Variable', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --ct-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Horological Accent Triad */
+  --ct-accent-primary: #7EB39A;
+  --ct-accent-secondary: #C9A86A;
+  --ct-accent-tertiary: #7FA6BF;
+
+  /* Semantic Telemetry & Container Status */
+  --ct-status-ok: #6EBD94;
+  --ct-status-warn: #D4A75A;
+  --ct-status-error: #E07676;
+
+  /* Subtle Hairline Focus Halo */
+  --ct-glow-primary: rgba(126, 179, 154, 0.14);
+
+  /* Precision-Machined Radii */
+  --ct-radius-sm: 4px;
+  --ct-radius-md: 8px;
+  --ct-radius-lg: 12px;
   --ct-radius-pill: 9999px;
 }
 ```
@@ -53,16 +62,16 @@ Clocktower ships **Clocktower Default** tokens on `:root`:
 
 | Token | Value | Usage Guidance |
 | :--- | :--- | :--- |
-| `--ct-bg-canvas` | `#09090f` | Root page canvas background |
-| `--ct-bg-surface` | `rgba(17, 17, 27, 0.72)` | Primary card & panel glass fill |
-| `--ct-bg-surface-elevated` | `rgba(24, 24, 38, 0.85)` | Hover states, modals, command palette |
-| `--ct-bg-glass` | `rgba(19, 19, 32, 0.60)` | Telemetry bar, hero strip, subtle containers |
-| `--ct-accent-primary` | `#a855f7` | Brand identity, primary highlights, focus rings, active states |
-| `--ct-accent-secondary` | `#38bdf8` | Informational metrics, links, cool telemetry states |
-| `--ct-accent-tertiary` | `#6366f1` | Gradient pairings with purple, subtle interactive accents |
-| `--ct-status-ok` | `#10b981` | Online indicators, healthy containers, `ok` backup/security states |
-| `--ct-status-warn` | `#f59e0b` | Warning, `stale` data, warm CPU temp band, pending updates |
-| `--ct-status-error` | `#f43f5e` | Error, `unhealthy` containers, hot CPU temp band, active threat/bans |
+| `--ct-bg-canvas` | `#0D0F10` | Root Courtyard basalt graphite canvas background |
+| `--ct-bg-surface` | `#131617` | Left Tower surface, featured service tiles, studio shelf, media ledger |
+| `--ct-bg-surface-elevated` | `#1A1E20` | Hover states, icon pedestals, disk tracks, elevated overlays |
+| `--ct-bg-glass` | `rgba(19, 22, 23, 0.84)` | Sticky Courtyard control bar, frosted Command Palette |
+| `--ct-accent-primary` | `#7EB39A` | Mineral Sage primary accent — active tabs, CPU sparkline, tower crown, primary CTAs |
+| `--ct-accent-secondary` | `#C9A86A` | Burnished Brass secondary accent — chronometer second hand, seconds readout, media ledger rule |
+| `--ct-accent-tertiary` | `#7FA6BF` | Barometric Slate tertiary accent — memory sparkline, cool thermal band, weather micro-icons |
+| `--ct-status-ok` | `#6EBD94` | Online indicator, healthy/running containers, live host vitals |
+| `--ct-status-warn` | `#D4A75A` | Warning, `stale` data, warm CPU temp band, high disk usage |
+| `--ct-status-error` | `#E07676` | Error, `unhealthy`/`exited` containers, hot CPU temp band, critical disk usage |
 
 ## 3. Semantic `data-ct-*` DOM Hooks
 
@@ -71,17 +80,17 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | Attribute | Element / Region |
 | :--- | :--- |
 | `data-ct-theme="default"` | Root application wrapper (`<html>` or top-level shell) |
-| `data-ct-shell` | Main page layout container |
-| `data-ct-hero` | Personalized greeting, avatar, clock, and account actions |
-| `data-ct-telemetry-bar` | Host CPU, RAM, disk, network, temperature, and uptime strip |
-| `data-ct-weather-widget` | Cached OpenMeteo weather summary inside telemetry bar |
-| `data-ct-media-strip` | Per-user Streamystats/Jellyfin highlights strip |
-| `data-ct-admin-bar` | Admin-only observability pills and shortcut bar |
-| `data-ct-admin-pill="security\|backups\|updates"` | Individual admin summary pill trigger |
-| `data-ct-admin-modal="security\|backups\|updates"` | Accessible detail dialog for each admin monitor |
+| `data-ct-shell` | Main two-zone Tower & Courtyard layout container |
+| `data-ct-hero` | Masthead, SVG chronometer dial, tabular clock, greeting, and account actions |
+| `data-ct-telemetry-bar` | Host CPU/RAM oscilloscopes, vernier disk bars, network flux, temperature, and uptime |
+| `data-ct-weather-widget` | Cached OpenMeteo atmospheric strip inside the Tower Crown |
+| `data-ct-media-strip` | Per-user Streamystats/Jellyfin Personal Screening Ledger |
+| `data-ct-admin-bar` | Admin-only observability pills and shortcut bar (Phase 5) |
+| `data-ct-admin-pill="security\|backups\|updates"` | Individual admin summary pill trigger (Phase 5) |
+| `data-ct-admin-modal="security\|backups\|updates"` | Accessible detail dialog for each admin monitor (Phase 5) |
 | `data-ct-service-groups` | Container holding all authorized service groups |
 | `data-ct-group="<group-id>"` | Individual service group section (e.g., `media`, `artcraft-creative-suite`) |
-| `data-ct-service-card="<service-id>"` | Individual service launcher card |
+| `data-ct-service-card="<service-id>"` | Individual service launcher card (featured tile or compact studio cartridge) |
 | `data-ct-status="<state>"` | Status indicator / badge reflecting normalized state (`ok`, `stale`, `missing`, `error`, `healthy`, `unhealthy`, `running`, `exited`, `unknown`, `none`) |
 | `data-ct-command-palette` | Keyboard-driven `Cmd/Ctrl+K` quick-launch overlay |
 
@@ -102,7 +111,7 @@ Operators can customize tokens or target `data-ct-*` hooks at runtime with **zer
 
 ## 5. UX & Scalability Principles
 
-- **Scannable at a Glance:** The hero, telemetry/weather bar, and admin summary pills communicate system health immediately without opening modals.
-- **Progressive Disclosure for Admin Details:** Admin monitors surface compact status pills (`data-ct-admin-pill`) in the main view and open dedicated detail modals (`data-ct-admin-modal`) on demand.
-- **Large Group Ergonomics:** Groups like the 16-app *ArtCraft Creative Suite* default to `collapsed: true` in `services.yaml` and support instant search plus a `Cmd/Ctrl+K` command palette (`data-ct-command-palette`).
-- **Graceful Fallbacks:** Missing user avatars fall back cleanly to initials/SVG badges; missing icons, unmounted `custom.css`, or degraded/stale/missing host status feeds render neat fallback states without layout shift.
+- **Scannable at a Glance:** The sticky Left Tower keeps time, weather, and live rolling telemetry always visible while browsing the Courtyard.
+- **Progressive Disclosure for Admin Details:** The Tower reserves a clean bottom Operations Plinth slot (`ct-tower-ops-slot`) for Phase 5 admin pills (`data-ct-admin-pill`) and modals (`data-ct-admin-modal`) without altering layout balance for non-admin users.
+- **Unified Card Geometry & Large Group Ergonomics:** All expanded groups share a consistent card grid with a global Standard / Compact toggle, while large/collapsed suites like the 16-app *ArtCraft Creative Suite* render as a tactile Studio Bay preview shelf until opened via click, tab selection, search, or global `Cmd/Ctrl+K`.
+- **Graceful Fallbacks:** Missing user avatars fall back cleanly to monospace initials; missing icons fall back to Swiss architectural monogram SVGs; missing personal media stats collapse quietly without leaving awkward holes or noisy error boxes.

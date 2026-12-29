@@ -11,7 +11,7 @@
 | **Phase 1** | `phase/1-contracts-fixtures-ci` | `work/tasks/TASK-003-contracts-openapi-fixtures-ci.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make ci-local` PASS (`check-repo-hygiene.sh` 5/5, `check-invariants.sh` 6/6, `oapi-codegen` 13 ops, `actionlint`); 8 contracts; 25 services / 28 SVGs / 14 JSONs | `work/reports/PHASE-1-report.md` |
 | **Phase 2** | `phase/2-backend-core-rbac` | `work/tasks/TASK-004-backend-core-rbac.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-003` pluggable auth (Native OIDC + Generic Forward Auth); `make codegen-go`, `go test -race -cover` (80.0%–100.0% across 7 pkgs), `golangci-lint` (0 issues), `GOTOOLCHAIN=go1.26.12 govulncheck` (0 vulns), `make build`, `make ci-local` all PASS | `work/reports/PHASE-2-report.md` |
 | **Phase 3** | `phase/3-backend-integrations` | `work/tasks/TASK-005-backend-integrations.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make ci-local` PASS, `smoke-phase3.sh` PASS, `go test -race -cover` 80.0%–100.0% across 11 pkgs, `golangci-lint` 0 issues, `GOTOOLCHAIN=go1.26.12 govulncheck` 0 vulns | `work/reports/PHASE-3-report.md` |
-| **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Planned | — | — | — |
+| **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make codegen-ts`, `npm ci --offline`, `npm run lint`, `npm run typecheck`, `npm run test` (11 files / 76 tests), `npm run build` (`282.35 kB` JS / `20.65 kB` CSS), `make test-go`, `make build`, `make ci-local` all PASS | `work/reports/PHASE-4-report.md` |
 | **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Planned | — | — | — |
 | **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Planned | — | — | — |
 
@@ -110,3 +110,30 @@
   - **Strict Check `[6/6]` & ephemeral secrets:** Keep zero `fixtures/` literals in non-test code (`cmd/mockserver` uses flags/env only) and generate signing keys in memory (`crypto/rand`) so Trivy and `check-invariants.sh` stay green.
   - **Go toolchain version:** Continue running `GOTOOLCHAIN=go1.26.12 govulncheck ./...` until the devcontainer / Phase 6 `Dockerfile` Go base image is bumped to `go1.26.12+`.
   - **Frontend integration readiness (`TASK-006`):** All 13 OpenAPI endpoints now return live integrated payloads and explicit `sourceState` (`ok`/`stale`/`missing`/`error`) + `degradedReasons`; Phase 4 (`frontend/`) should render `data-ct-theme="default"` tokens (`--ct-*`, `data-ct-*`), load `/custom.css`, handle `401` by routing browser navigation to `/auth/login` (in `oidc` mode) or displaying session-expired state, and surface degraded banners cleanly without breaking card grids.
+
+---
+
+## Phase 4 — Frontend Core UI, Clocktower Default Theme & OpenAPI Client (`phase/4-frontend-core-ui`)
+
+- **Status:** Done (awaiting human verification, commit, and push on `phase/4-frontend-core-ui`)
+- **Base Commit:** `255c4d8` (`HEAD -> phase/4-frontend-core-ui, origin/phase/4-frontend-core-ui, origin/main, origin/HEAD, main` — `Merge pull request #3 from trashdid/phase/3-backend-integrations`)
+- **Deliverables:**
+  - `frontend/` toolchain (`package.json`, `package-lock.json` `189,759` B, strict `tsconfig*.json`, `vite.config.ts` with dev proxies + `customCssLastPlugin()` post-transform, `vitest.config.ts`, `eslint.config.js`, `.prettierrc`, `.prettierignore`, `index.html`)
+  - **Clocktower Default** theme (`data-ct-theme="default"`, all 23 `--ct-*` tokens in `src/styles/tokens.css`, low-specificity Tailwind v4 `@layer` `[data-ct-*]` styles in `src/index.css` compatible with runtime `/custom.css` overrides)
+  - `frontend/src/api/` (`make codegen-ts` -> `schema.d.ts` `794` lines / `24,364` B, `types.ts`, `client.ts` with `ApiError` & `apiGet`) and `frontend/src/auth/authSession.ts` (`ADR-003` provider-agnostic `401` `HEAD /auth/login` probe + 10s `sessionStorage` loop guard cleared on `200 /api/v1/me`)
+  - `frontend/src/hooks/` (`usePollingQuery.ts` with `AbortController`, `activeControllerRef`-scoped `inFlightRef` cleanup & stale-while-revalidate; `useDashboardData.ts` gating `services`/`telemetry`/`weather`/`mediaHighlights` on `authStatus === 'authenticated'`) and `frontend/src/utils/` (`url.ts` `safeUrl`, `formatters.ts`)
+  - `frontend/src/components/` (`Hero`, `TelemetryBar`, `WeatherWidget`, `MediaStrip`, `ServiceLauncher`, `ServiceGroupSection`, `ServiceCard`, `ServiceIconFallback`, `StatusBadge`, `CommandPalette`, `AuthExpiredView`), `App.tsx`, and `main.tsx` (zero admin pills/modals or `/api/v1/admin/*` calls)
+  - `frontend/src/tests/` (`setup.ts` + `11` Vitest/Testing Library test suites totaling `76` tests, including Gate 2 `regressionProbes.test.tsx`), updated `TASK-006-frontend-core-ui.md` (`Done`), `work/reports/PHASE-4-report.md`, and updated `work/phase-log.md`
+- **Verification Metrics:**
+  - `make codegen-ts`: **PASS (exit 0)** — `../api/openapi.yaml -> src/api/schema.d.ts` (`24,364` B).
+  - `cd frontend && npm ci --offline`: **PASS (exit 0)** — `308` packages, `0` vulnerabilities, `package-lock.json` `189,759` B (`<= 1,048,576` B).
+  - `cd frontend && npm run lint`: **PASS (exit 0)** — `eslint . && prettier --check .` clean.
+  - `cd frontend && npm run typecheck`: **PASS (exit 0)** — `tsc --noEmit` strict mode `0` errors.
+  - `cd frontend && npm run test`: **PASS (exit 0)** — `11 / 11` test files, `76 / 76` tests passed.
+  - `cd frontend && npm run build`: **PASS (exit 0)** — `dist/index.html` `0.47 kB`, CSS `20.65 kB`, JS `282.35 kB`; `/custom.css` verified strictly after bundled CSS in `<head>`.
+  - `make test-go` & `make build`: **PASS (exit 0)** — all 11 testable Go packages passed (`80.0%`–`100.0%` coverage); transient `frontend/dist/`, `.vite/`, `coverage/` cleaned; `backend/internal/webui/dist/` retains only `.gitkeep`.
+  - `make ci-local`: **PASS (exit 0)** — `check-repo-hygiene.sh` (`5/5`), `check-invariants.sh` (`6/6`), `oapi-codegen`, `actionlint` all passed.
+- **Hygiene Notes & Lessons Fed Forward to Phase 5 (`TASK-007`):**
+  - **Embedded `webui/dist/` packaging:** Phase 4 keeps `backend/internal/webui/dist/` clean (`.gitkeep` only) so `make ci-local` stays free of stale build artifacts; Phase 5 Playwright E2E and Phase 6 `Dockerfile` must build `frontend/dist/` and copy it into `backend/internal/webui/dist/` when serving the single embedded binary.
+  - **Admin UI layout seams ready:** Add `data-ct-admin-bar`, `data-ct-admin-pill="security|backups|updates"`, `data-ct-admin-modal`, `/api/v1/admin/*` client hooks (gated on `me.isAdmin === true`), and admin shortcut links in `CommandPalette` / `Hero` without violating `fixtures/custom.css` `[data-ct-admin-*]` cascade hooks.
+  - **No-sandbox Playwright execution:** As noted in Phase 0, `/ms-playwright` lives outside the sandbox mount; run Phase 5 Playwright E2E verification with `BypassSandbox: true` (or CI).

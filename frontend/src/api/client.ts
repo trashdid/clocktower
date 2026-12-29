@@ -1,0 +1,102 @@
+import type {
+  ErrorResponse,
+  MeResponse,
+  MediaHighlightsResponse,
+  ServicesResponse,
+  TelemetryResponse,
+  WeatherResponse,
+} from './types';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: string | null;
+
+  constructor(status: number, code: string, message: string, details?: string | null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface ApiRequestOptions {
+  signal?: AbortSignal;
+  onUnauthorized?: () => void;
+  fetchImpl?: typeof fetch;
+}
+
+function isErrorResponse(value: unknown): value is ErrorResponse {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.code === 'string' && typeof candidate.message === 'string';
+}
+
+async function parseErrorBody(
+  res: Response,
+  fallbackCode: string,
+  fallbackMessage: string,
+): Promise<ErrorResponse> {
+  try {
+    const text = await res.text();
+    if (!text) {
+      return { code: fallbackCode, message: fallbackMessage };
+    }
+    const parsed: unknown = JSON.parse(text);
+    if (isErrorResponse(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Fall back to HTTP status metadata when response body is not JSON.
+  }
+  return { code: fallbackCode, message: fallbackMessage };
+}
+
+export async function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  const doFetch = options?.fetchImpl ?? fetch;
+  const res = await doFetch(path, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+    },
+    signal: options?.signal,
+  });
+
+  if (res.status === 401) {
+    const errBody = await parseErrorBody(res, 'unauthorized', 'Authentication required');
+    options?.onUnauthorized?.();
+    throw new ApiError(res.status, errBody.code, errBody.message, errBody.details);
+  }
+
+  if (!res.ok) {
+    const fallbackMessage = res.statusText || `HTTP ${res.status}`;
+    const errBody = await parseErrorBody(res, `http_${res.status}`, fallbackMessage);
+    throw new ApiError(res.status, errBody.code, errBody.message, errBody.details);
+  }
+
+  return (await res.json()) as T;
+}
+
+export function getMe(options?: ApiRequestOptions): Promise<MeResponse> {
+  return apiGet<MeResponse>('/api/v1/me', options);
+}
+
+export function getServices(options?: ApiRequestOptions): Promise<ServicesResponse> {
+  return apiGet<ServicesResponse>('/api/v1/services', options);
+}
+
+export function getTelemetry(options?: ApiRequestOptions): Promise<TelemetryResponse> {
+  return apiGet<TelemetryResponse>('/api/v1/telemetry', options);
+}
+
+export function getWeather(options?: ApiRequestOptions): Promise<WeatherResponse> {
+  return apiGet<WeatherResponse>('/api/v1/weather', options);
+}
+
+export function getMediaHighlights(options?: ApiRequestOptions): Promise<MediaHighlightsResponse> {
+  return apiGet<MediaHighlightsResponse>('/api/v1/media/highlights', options);
+}
