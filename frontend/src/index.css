@@ -102,13 +102,9 @@
       align-items: stretch;
     }
 
-    .ct-tower-vitals-col {
+    .ct-tower-widgets-col {
       border-top: 0;
       border-left: 1px solid var(--ct-border-subtle);
-    }
-
-    .ct-tower-media-col {
-      grid-column: 1 / -1;
     }
   }
 
@@ -561,7 +557,8 @@
     color: var(--ct-text-primary);
   }
 
-  .ct-filter-tab[aria-pressed='true'] {
+  .ct-filter-tab[aria-pressed='true'],
+  .ct-filter-tab[aria-selected='true'] {
     color: var(--ct-text-primary);
     border-bottom-color: var(--ct-accent-primary);
   }
@@ -672,6 +669,118 @@
   /* Chronometer dial hand smoothness */
   .ct-dial-hand-second {
     transition: transform 180ms var(--ct-ease-tactile);
+  }
+
+  /* ========================================================================
+     Phase 5 Admin Operations Plinth, Ops Workspace & Personal Widget Rail
+     ======================================================================== */
+  .ct-view-switcher-trigger {
+    border: 1px solid transparent;
+    border-radius: var(--ct-radius-sm);
+    transition:
+      background-color 140ms var(--ct-ease-tactile),
+      border-color 140ms var(--ct-ease-tactile);
+  }
+
+  .ct-view-switcher-trigger:hover,
+  .ct-view-switcher-trigger[data-state='open'] {
+    background-color: var(--ct-bg-surface-elevated);
+    border-color: var(--ct-border-accent);
+  }
+
+  .ct-view-switcher-trigger:focus-visible {
+    outline: 2px solid var(--ct-accent-primary);
+    outline-offset: 2px;
+  }
+
+  .ct-dropdown-menu {
+    background-color: var(--ct-bg-surface-elevated);
+    border: 1px solid var(--ct-border-accent);
+    border-radius: var(--ct-radius-md);
+    box-shadow: 0 20px 54px color-mix(in srgb, var(--ct-bg-canvas) 82%, transparent);
+  }
+
+  .ct-dropdown-item {
+    border-radius: var(--ct-radius-sm);
+    transition: background-color 120ms var(--ct-ease-tactile);
+  }
+
+  .ct-dropdown-item:hover,
+  .ct-dropdown-item[data-highlighted] {
+    background-color: var(--ct-bg-surface);
+  }
+
+  [data-ct-widget] + [data-ct-widget] {
+    border-top: 1px solid var(--ct-border-subtle);
+  }
+
+  [data-ct-admin-bar] {
+    border-bottom: 1px solid var(--ct-border-subtle);
+  }
+
+  [data-ct-admin-pill][aria-selected='false'][data-ct-status='warn'],
+  [data-ct-admin-pill][aria-selected='false'][data-ct-status='stale'] {
+    border-bottom-color: color-mix(in srgb, var(--ct-status-warn) 35%, transparent);
+  }
+
+  [data-ct-admin-pill][aria-selected='false'][data-ct-status='error'] {
+    border-bottom-color: color-mix(in srgb, var(--ct-status-error) 45%, transparent);
+  }
+
+  .ct-admin-modal-overlay {
+    background-color: color-mix(in srgb, var(--ct-bg-canvas) 76%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  [data-ct-admin-modal] {
+    background-color: var(--ct-bg-surface-elevated);
+    border: 1px solid var(--ct-border-accent);
+    border-radius: var(--ct-radius-lg);
+    color: var(--ct-text-primary);
+    box-shadow: 0 24px 64px color-mix(in srgb, var(--ct-bg-canvas) 84%, transparent);
+  }
+
+  [data-ct-admin-modal]:focus {
+    outline: none;
+  }
+
+  .ct-admin-modal::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--ct-accent-primary), transparent 76%);
+    pointer-events: none;
+  }
+
+  .ct-admin-panel {
+    background-color: var(--ct-bg-surface);
+    border: 1px solid var(--ct-border-subtle);
+    border-radius: var(--ct-radius-md);
+  }
+
+  .ct-admin-alert {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: var(--ct-radius-md);
+  }
+
+  .ct-admin-alert-ok {
+    background-color: var(--ct-status-ok-soft);
+    border-color: color-mix(in srgb, var(--ct-status-ok) 45%, transparent);
+    color: var(--ct-text-primary);
+  }
+
+  .ct-admin-alert-warn {
+    background-color: var(--ct-status-warn-soft);
+    border-color: color-mix(in srgb, var(--ct-status-warn) 45%, transparent);
+    color: var(--ct-text-primary);
+  }
+
+  .ct-admin-alert-error {
+    background-color: var(--ct-status-error-soft);
+    border-color: color-mix(in srgb, var(--ct-status-error) 50%, transparent);
+    color: var(--ct-text-primary);
   }
 }
 

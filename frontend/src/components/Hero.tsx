@@ -1,5 +1,5 @@
 import { Command, LogOut, RefreshCw, User } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../api/types';
 import { formatClockDate, getGreeting } from '../utils/formatters';
 import { safeUrl } from '../utils/url';
@@ -11,6 +11,7 @@ export interface HeroProps {
   onOpenCommandPalette?: () => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  viewSwitcher?: ReactNode;
 }
 
 function padTwo(value: number): string {
@@ -23,6 +24,7 @@ export function Hero({
   onOpenCommandPalette,
   onRefresh,
   isRefreshing = false,
+  viewSwitcher,
 }: HeroProps) {
   const [now, setNow] = useState<Date>(() => new Date());
   const [avatarError, setAvatarError] = useState(false);
@@ -61,15 +63,19 @@ export function Hero({
         style={{ borderColor: 'var(--ct-border-subtle)' }}
         className="flex items-center justify-between gap-2 border-b px-5 py-3"
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <ClocktowerEmblem />
-          <span
-            style={{ color: 'var(--ct-text-muted)', fontFamily: 'var(--ct-font-mono)' }}
-            className="truncate text-[10px] font-medium tracking-[0.16em] uppercase"
-          >
-            CLOCKTOWER
-          </span>
-        </div>
+        {viewSwitcher ? (
+          <div className="min-w-0">{viewSwitcher}</div>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2">
+            <ClocktowerEmblem />
+            <span
+              style={{ color: 'var(--ct-text-muted)', fontFamily: 'var(--ct-font-mono)' }}
+              className="truncate text-[10px] font-medium tracking-[0.16em] uppercase"
+            >
+              CLOCKTOWER
+            </span>
+          </div>
+        )}
 
         <div className="flex shrink-0 items-center gap-1">
           {onOpenCommandPalette && (

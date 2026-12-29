@@ -1,9 +1,22 @@
-import { ChevronsDownUp, ChevronsUpDown, LogOut, RefreshCw, User } from 'lucide-react';
+import {
+  Activity,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ExternalLink,
+  HardDrive,
+  LayoutGrid,
+  LogOut,
+  Package,
+  RefreshCw,
+  Shield,
+  User,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MeResponse, ServiceGroup, ServiceItem } from '../api/types';
+import type { AdminShortcut, MeResponse, ServiceGroup, ServiceItem } from '../api/types';
 import { safeUrl } from '../utils/url';
 import { ServiceIconFallback } from './ServiceIconFallback';
 import { StatusBadge } from './StatusBadge';
+import type { OpsTabId, WorkspaceView } from './ViewSwitcher';
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -13,6 +26,10 @@ export interface CommandPaletteProps {
   onExpandAll: () => void;
   onCollapseAll: () => void;
   onRefreshNow: () => void;
+  adminShortcuts?: AdminShortcut[];
+  activeView?: WorkspaceView;
+  onSelectDashboard?: () => void;
+  onSelectOps?: (tab: OpsTabId) => void;
 }
 
 type PaletteEntry =
@@ -28,7 +45,18 @@ type PaletteEntry =
       key: string;
       label: string;
       description: string;
-      icon: 'expand' | 'collapse' | 'refresh' | 'profile' | 'signout';
+      icon:
+        | 'expand'
+        | 'collapse'
+        | 'refresh'
+        | 'profile'
+        | 'signout'
+        | 'dashboard'
+        | 'vitals'
+        | 'security'
+        | 'backups'
+        | 'updates'
+        | 'shortcut';
       onSelect: () => void;
     };
 
@@ -63,6 +91,10 @@ export function CommandPalette({
   onExpandAll,
   onCollapseAll,
   onRefreshNow,
+  adminShortcuts,
+  activeView = 'dashboard',
+  onSelectDashboard,
+  onSelectOps,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -168,6 +200,71 @@ export function CommandPalette({
       });
     }
 
+    const canViewOps = Boolean(me?.canViewTelemetry || me?.isAdmin);
+
+    if (canViewOps && onSelectOps) {
+      if (activeView === 'ops' && onSelectDashboard) {
+        actions.push({
+          key: 'action:view-dashboard',
+          label: 'Switch to Dashboard',
+          description: 'Return to the Courtyard service launcher',
+          icon: 'dashboard',
+          onSelect: onSelectDashboard,
+        });
+      }
+
+      actions.push({
+        key: 'action:ops-vitals',
+        label: 'Host Vitals Monitor',
+        description: 'Inspect live CPU, memory, storage, and network telemetry',
+        icon: 'vitals',
+        onSelect: () => onSelectOps('vitals'),
+      });
+    }
+
+    if (me?.isAdmin) {
+      if (onSelectOps) {
+        actions.push(
+          {
+            key: 'action:admin-security',
+            label: 'Security & IPS Monitor',
+            description: 'Inspect Fail2Ban jails, CrowdSec IPS, and GeoIP2 edge drops',
+            icon: 'security',
+            onSelect: () => onSelectOps('security'),
+          },
+          {
+            key: 'action:admin-backups',
+            label: 'Backup & DR Monitor',
+            description: 'Inspect nightly Restic status, repositories, and verify drill',
+            icon: 'backups',
+            onSelect: () => onSelectOps('backups'),
+          },
+          {
+            key: 'action:admin-updates',
+            label: 'Service Updates Monitor',
+            description: 'Review pending updates or trigger an on-demand host check',
+            icon: 'updates',
+            onSelect: () => onSelectOps('updates'),
+          },
+        );
+      }
+
+      for (const shortcut of adminShortcuts ?? []) {
+        const shortcutHref = safeUrl(shortcut.url);
+        if (shortcutHref) {
+          actions.push({
+            key: `action:admin-shortcut:${shortcut.id}`,
+            label: shortcut.label,
+            description: shortcut.description || `Open ${shortcut.label} in a new tab`,
+            icon: 'shortcut',
+            onSelect: () => {
+              window.open(shortcutHref, '_blank', 'noopener,noreferrer');
+            },
+          });
+        }
+      }
+    }
+
     for (const action of actions) {
       if (
         !trimmedQuery ||
@@ -179,7 +276,18 @@ export function CommandPalette({
     }
 
     return items;
-  }, [groups, me, trimmedQuery, onExpandAll, onCollapseAll, onRefreshNow]);
+  }, [
+    groups,
+    me,
+    trimmedQuery,
+    onExpandAll,
+    onCollapseAll,
+    onRefreshNow,
+    adminShortcuts,
+    activeView,
+    onSelectDashboard,
+    onSelectOps,
+  ]);
 
   const boundedActiveIndex = entries.length === 0 ? -1 : Math.min(activeIndex, entries.length - 1);
 
@@ -423,6 +531,24 @@ export function CommandPalette({
                           )}
                           {entry.icon === 'signout' && (
                             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'dashboard' && (
+                            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'vitals' && (
+                            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'security' && (
+                            <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'backups' && (
+                            <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'updates' && (
+                            <Package className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'shortcut' && (
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
                         </span>
                         <div className="min-w-0">

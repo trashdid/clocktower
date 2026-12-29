@@ -111,6 +111,7 @@ type OIDCAuthenticator struct {
 	skipUserInfo          bool
 	adminGroup            string
 	adminUser             string
+	telemetryGroups       []string
 	profileURL            string
 	signOutURL            string
 	postLogoutRedirectURL string
@@ -243,6 +244,7 @@ func NewOIDCAuthenticator(cfg config.Config, opts ...Option) (*OIDCAuthenticator
 		skipUserInfo:          cfg.OIDCSkipUserInfo,
 		adminGroup:            cfg.AdminGroup,
 		adminUser:             strings.TrimSpace(cfg.AdminUser),
+		telemetryGroups:       append([]string(nil), cfg.TelemetryGroups...),
 		profileURL:            strings.TrimSpace(cfg.AuthProfileURL),
 		signOutURL:            signOutURL,
 		postLogoutRedirectURL: strings.TrimSpace(cfg.OIDCPostLogoutRedirectURL),
@@ -280,13 +282,16 @@ func (a *OIDCAuthenticator) Authenticate(_ context.Context, r *http.Request) (Id
 		displayName = sess.Username
 	}
 
+	isAdmin := ComputeIsAdmin(sess.Username, groups, a.adminGroup, a.adminUser)
+
 	return Identity{
-		Username:    sess.Username,
-		DisplayName: displayName,
-		Email:       sess.Email,
-		AvatarURL:   sess.AvatarURL,
-		Groups:      groups,
-		IsAdmin:     ComputeIsAdmin(sess.Username, groups, a.adminGroup, a.adminUser),
+		Username:         sess.Username,
+		DisplayName:      displayName,
+		Email:            sess.Email,
+		AvatarURL:        sess.AvatarURL,
+		Groups:           groups,
+		IsAdmin:          isAdmin,
+		CanViewTelemetry: ComputeCanViewTelemetry(isAdmin, groups, a.telemetryGroups),
 	}, nil
 }
 
@@ -1006,13 +1011,16 @@ func (a *OIDCAuthenticator) identityFromClaims(claims map[string]any) (Identity,
 	avatar := claimString(claims, a.claimAvatar)
 	groups := claimGroups(claims, a.claimGroups, a.groupDelimiters)
 
+	isAdmin := ComputeIsAdmin(username, groups, a.adminGroup, a.adminUser)
+
 	return Identity{
-		Username:    username,
-		DisplayName: displayName,
-		Email:       email,
-		AvatarURL:   avatar,
-		Groups:      groups,
-		IsAdmin:     ComputeIsAdmin(username, groups, a.adminGroup, a.adminUser),
+		Username:         username,
+		DisplayName:      displayName,
+		Email:            email,
+		AvatarURL:        avatar,
+		Groups:           groups,
+		IsAdmin:          isAdmin,
+		CanViewTelemetry: ComputeCanViewTelemetry(isAdmin, groups, a.telemetryGroups),
 	}, nil
 }
 

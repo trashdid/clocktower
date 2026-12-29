@@ -72,6 +72,7 @@ type Config struct {
 	AuthMode        string
 	AdminGroup      string
 	AdminUser       string
+	TelemetryGroups []string
 	AuthProfileURL  string
 	AuthSignOutURL  string
 
@@ -157,6 +158,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("auth_mode", c.AuthMode),
 		slog.String("admin_group", c.AdminGroup),
 		slog.String("admin_user", c.AdminUser),
+		slog.String("telemetry_groups", strings.Join(c.TelemetryGroups, ",")),
 		slog.String("auth_header_user", c.AuthHeaderUser),
 		slog.String("oidc_issuer_url", c.OIDCIssuerURL),
 		slog.String("oidc_client_id", c.OIDCClientID),
@@ -267,6 +269,7 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		AuthMode:                  authMode,
 		AdminGroup:                adminGroup,
 		AdminUser:                 stringOrDefault(lookup, "CLOCKTOWER_ADMIN_USER", ""),
+		TelemetryGroups:           parseGroupList(stringOrDefault(lookup, "CLOCKTOWER_TELEMETRY_GROUPS", "")),
 		AuthProfileURL:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_PROFILE_URL", ""),
 		AuthSignOutURL:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_SIGNOUT_URL", defaultSignOut),
 		AuthHeaderUser:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_USER", DefaultAuthHeaderUser),
@@ -399,6 +402,29 @@ func parseScopes(raw string) []string {
 		scopes = append([]string{"openid"}, scopes...)
 	}
 	return scopes
+}
+
+func parseGroupList(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{}
+	}
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '|' || r == ' ' || r == '\t'
+	})
+	groups := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, p := range parts {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		groups = append(groups, trimmed)
+	}
+	return groups
 }
 
 func validateHTTPURL(name, raw string) error {

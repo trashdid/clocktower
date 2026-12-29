@@ -1,9 +1,14 @@
 import type {
+  AdminShortcutsResponse,
+  BackupStatusResponse,
   ErrorResponse,
   MeResponse,
   MediaHighlightsResponse,
+  SecurityStatusResponse,
   ServicesResponse,
   TelemetryResponse,
+  UpdateRefreshResponse,
+  UpdatesStatusResponse,
   WeatherResponse,
 } from './types';
 
@@ -55,10 +60,14 @@ async function parseErrorBody(
   return { code: fallbackCode, message: fallbackMessage };
 }
 
-export async function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+async function apiRequest<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  options?: ApiRequestOptions,
+): Promise<T> {
   const doFetch = options?.fetchImpl ?? fetch;
   const res = await doFetch(path, {
-    method: 'GET',
+    method,
     credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
@@ -81,6 +90,14 @@ export async function apiGet<T>(path: string, options?: ApiRequestOptions): Prom
   return (await res.json()) as T;
 }
 
+export async function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return apiRequest<T>('GET', path, options);
+}
+
+export async function apiPost<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return apiRequest<T>('POST', path, options);
+}
+
 export function getMe(options?: ApiRequestOptions): Promise<MeResponse> {
   return apiGet<MeResponse>('/api/v1/me', options);
 }
@@ -99,4 +116,26 @@ export function getWeather(options?: ApiRequestOptions): Promise<WeatherResponse
 
 export function getMediaHighlights(options?: ApiRequestOptions): Promise<MediaHighlightsResponse> {
   return apiGet<MediaHighlightsResponse>('/api/v1/media/highlights', options);
+}
+
+export function getAdminSecurity(options?: ApiRequestOptions): Promise<SecurityStatusResponse> {
+  return apiGet<SecurityStatusResponse>('/api/v1/admin/security', options);
+}
+
+export function getAdminBackups(options?: ApiRequestOptions): Promise<BackupStatusResponse> {
+  return apiGet<BackupStatusResponse>('/api/v1/admin/backups', options);
+}
+
+export function getAdminUpdates(options?: ApiRequestOptions): Promise<UpdatesStatusResponse> {
+  return apiGet<UpdatesStatusResponse>('/api/v1/admin/updates', options);
+}
+
+export function triggerAdminUpdatesRefresh(
+  options?: ApiRequestOptions,
+): Promise<UpdateRefreshResponse> {
+  return apiPost<UpdateRefreshResponse>('/api/v1/admin/updates/refresh', options);
+}
+
+export function getAdminShortcuts(options?: ApiRequestOptions): Promise<AdminShortcutsResponse> {
+  return apiGet<AdminShortcutsResponse>('/api/v1/admin/shortcuts', options);
 }

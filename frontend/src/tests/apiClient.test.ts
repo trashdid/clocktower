@@ -2,14 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiGet,
+  apiPost,
+  getAdminBackups,
+  getAdminSecurity,
+  getAdminShortcuts,
+  getAdminUpdates,
   getMe,
   getMediaHighlights,
   getServices,
   getTelemetry,
   getWeather,
+  triggerAdminUpdatesRefresh,
 } from '../api/client';
 import {
   formatBytes,
+  formatDateTime,
   formatPercent,
   formatTemperature,
   formatThroughput,
@@ -38,6 +45,7 @@ describe('api/client', () => {
             displayName: 'Alex',
             initials: 'AL',
             isAdmin: false,
+            canViewTelemetry: false,
             groups: ['users'],
             signOutUrl: '/auth/logout',
           });
@@ -160,6 +168,95 @@ describe('api/client', () => {
 
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
+
+  it('fetches typed admin endpoints and posts updates refresh (202, 429, 401)', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      switch (url) {
+        case '/api/v1/admin/security':
+          return jsonResponse({
+            sourceState: 'ok',
+            threatLevel: 'low',
+            activeBans: 0,
+            totalBans24h: 2,
+            flaggedProbes24h: 0,
+            geoIpDrops24h: 118,
+            jails: [],
+            recentEvents: [],
+            crowdsecStatus: 'connected',
+            crowdsecDecisions: 0,
+          });
+        case '/api/v1/admin/backups':
+          return jsonResponse({
+            sourceState: 'ok',
+            overallStatus: 'ok',
+            verifyStatus: 'ok',
+            repositories: [],
+            errors: [],
+          });
+        case '/api/v1/admin/updates':
+          return jsonResponse({
+            sourceState: 'ok',
+            pendingCount: 2,
+            items: [],
+          });
+        case '/api/v1/admin/shortcuts':
+          return jsonResponse({
+            shortcuts: [{ id: 'metrics', label: 'Host Metrics', url: 'https://metrics.test' }],
+          });
+        case '/api/v1/admin/updates/refresh':
+          expect(init?.method).toBe('POST');
+          return jsonResponse(
+            {
+              status: 'accepted',
+              requestedAt: '2026-12-29T05:00:00Z',
+              message: 'Update check trigger written',
+            },
+            202,
+          );
+        default:
+          return jsonResponse({ code: 'not_found', message: 'not found' }, 404);
+      }
+    });
+
+    const security = await getAdminSecurity({ fetchImpl: fetchMock });
+    const backups = await getAdminBackups({ fetchImpl: fetchMock });
+    const updates = await getAdminUpdates({ fetchImpl: fetchMock });
+    const shortcuts = await getAdminShortcuts({ fetchImpl: fetchMock });
+    const refresh = await triggerAdminUpdatesRefresh({ fetchImpl: fetchMock });
+
+    expect(security.geoIpDrops24h).toBe(118);
+    expect(backups.verifyStatus).toBe('ok');
+    expect(updates.pendingCount).toBe(2);
+    expect(shortcuts.shortcuts).toHaveLength(1);
+    expect(refresh.status).toBe('accepted');
+
+    // 429 cooldown error
+    const fetch429 = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'cooldown_active',
+          message: 'Update check refresh cooldown is active; please wait before retrying',
+        },
+        429,
+      ),
+    );
+    await expect(triggerAdminUpdatesRefresh({ fetchImpl: fetch429 })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 429,
+      code: 'cooldown_active',
+    });
+
+    // 401 on POST triggers onUnauthorized
+    const onUnauthorized = vi.fn();
+    const fetch401 = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ code: 'unauthorized', message: 'Expired' }, 401));
+    await expect(
+      apiPost('/api/v1/admin/updates/refresh', { fetchImpl: fetch401, onUnauthorized }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('utils/url safeUrl', () => {
@@ -234,5 +331,9 @@ describe('utils/formatters', () => {
     expect(getGreeting(new Date(2026, 0, 1, 19, 0))).toBe('Good evening');
     expect(getGreeting(new Date(2026, 0, 1, 2, 0))).toBe('Good night');
     expect(getGreeting(new Date(2026, 0, 1, 23, 0))).toBe('Good night');
+
+    expect(formatDateTime(null)).toBe('N/A');
+    expect(formatDateTime('not-a-date')).toBe('N/A');
+    expect(formatDateTime('2026-12-29T05:00:00Z')).not.toBe('N/A');
   });
 });

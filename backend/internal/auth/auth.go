@@ -21,12 +21,13 @@ var ErrUnauthenticated = errors.New("unauthenticated: missing or invalid identit
 // Identity represents the canonical, provider-agnostic authenticated user identity
 // and server-side RBAC attributes.
 type Identity struct {
-	Username    string
-	DisplayName string
-	Email       string
-	AvatarURL   string
-	Groups      []string
-	IsAdmin     bool
+	Username         string
+	DisplayName      string
+	Email            string
+	AvatarURL        string
+	Groups           []string
+	IsAdmin          bool
+	CanViewTelemetry bool
 }
 
 // Authenticator is the provider-agnostic authentication contract implemented by
@@ -124,6 +125,24 @@ func IdentityFromContext(ctx context.Context) (Identity, bool) {
 func ComputeIsAdmin(username string, groups []string, adminGroup, adminUser string) bool {
 	return (adminGroup != "" && slices.Contains(groups, adminGroup)) ||
 		(adminUser != "" && username == adminUser)
+}
+
+// ComputeCanViewTelemetry evaluates server-side telemetry access. Admins always
+// have access; additional groups can be granted via CLOCKTOWER_TELEMETRY_GROUPS
+// (or "*" to allow all authenticated users).
+func ComputeCanViewTelemetry(isAdmin bool, groups []string, telemetryGroups []string) bool {
+	if isAdmin {
+		return true
+	}
+	if slices.Contains(telemetryGroups, "*") {
+		return true
+	}
+	for _, g := range groups {
+		if slices.Contains(telemetryGroups, g) {
+			return true
+		}
+	}
+	return false
 }
 
 // ComputeInitials derives 1-2 uppercase initials from displayName, falling back to username.

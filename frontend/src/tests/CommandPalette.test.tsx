@@ -49,6 +49,7 @@ const ME: MeResponse = {
   displayName: 'Alex',
   initials: 'AL',
   isAdmin: false,
+  canViewTelemetry: false,
   groups: ['users'],
   profileUrl: 'https://idp.example.com/profile',
   signOutUrl: '/auth/logout',
@@ -195,5 +196,106 @@ describe('components/CommandPalette', () => {
 
     expect(document.activeElement).toBe(trigger);
     trigger.remove();
+  });
+
+  it('shows ops and admin monitor entries strictly according to canViewTelemetry and isAdmin', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const onSelectOps = vi.fn();
+    const onSelectDashboard = vi.fn();
+    const onClose = vi.fn();
+    const shortcuts = [
+      {
+        id: 'metrics',
+        label: 'Host Metrics',
+        description: 'Server performance',
+        url: 'https://metrics.example.test',
+      },
+      {
+        id: 'bad',
+        label: 'Unsafe Link',
+        description: 'Blocked',
+        url: 'javascript:alert(1)',
+      },
+    ];
+
+    // Standard user sees zero ops or admin options even if callbacks/shortcuts are passed
+    const { rerender } = render(
+      <CommandPalette
+        isOpen
+        onClose={onClose}
+        groups={GROUPS}
+        me={ME}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        onRefreshNow={vi.fn()}
+        adminShortcuts={shortcuts}
+        onSelectDashboard={onSelectDashboard}
+        onSelectOps={onSelectOps}
+      />,
+    );
+
+    expect(screen.queryByRole('option', { name: /Host Vitals Monitor/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Security & IPS Monitor/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Backup & DR Monitor/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Service Updates Monitor/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Host Metrics/i })).toBeNull();
+
+    // Telemetry-only user sees Host Vitals only (zero admin items)
+    rerender(
+      <CommandPalette
+        isOpen
+        onClose={onClose}
+        groups={GROUPS}
+        me={{ ...ME, canViewTelemetry: true, groups: ['ops'] }}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        onRefreshNow={vi.fn()}
+        adminShortcuts={shortcuts}
+        onSelectDashboard={onSelectDashboard}
+        onSelectOps={onSelectOps}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('option', { name: /Host Vitals Monitor/i }));
+    expect(onSelectOps).toHaveBeenCalledWith('vitals');
+    expect(screen.queryByRole('option', { name: /Security & IPS Monitor/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Host Metrics/i })).toBeNull();
+
+    // Admin sees Host Vitals + all 3 admin monitors + safe shortcut (unsafe URL omitted)
+    rerender(
+      <CommandPalette
+        isOpen
+        onClose={onClose}
+        groups={GROUPS}
+        me={{ ...ME, isAdmin: true, canViewTelemetry: true, groups: ['admins'] }}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        onRefreshNow={vi.fn()}
+        adminShortcuts={shortcuts}
+        activeView="ops"
+        onSelectDashboard={onSelectDashboard}
+        onSelectOps={onSelectOps}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('option', { name: /Switch to Dashboard/i }));
+    expect(onSelectDashboard).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('option', { name: /Security & IPS Monitor/i }));
+    expect(onSelectOps).toHaveBeenCalledWith('security');
+
+    fireEvent.click(screen.getByRole('option', { name: /Backup & DR Monitor/i }));
+    expect(onSelectOps).toHaveBeenCalledWith('backups');
+
+    fireEvent.click(screen.getByRole('option', { name: /Service Updates Monitor/i }));
+    expect(onSelectOps).toHaveBeenCalledWith('updates');
+
+    expect(screen.queryByRole('option', { name: /Unsafe Link/i })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /Host Metrics/i }));
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://metrics.example.test',
+      '_blank',
+      'noopener,noreferrer',
+    );
   });
 });

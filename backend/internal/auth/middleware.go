@@ -59,11 +59,32 @@ func RequireAdmin() func(http.Handler) http.Handler {
 	}
 }
 
-// OpenAPISecurityMiddleware enforces fail-closed authentication and admin RBAC
+// RequireTelemetry verifies that the authenticated Identity in context has
+// CanViewTelemetry == true (or IsAdmin == true). Must be chained after RequireAuth;
+// fails closed with 401/403 JSON ErrorResponse.
+func RequireTelemetry() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id, ok := IdentityFromContext(r.Context())
+			if !ok {
+				WriteError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
+				return
+			}
+			if !id.CanViewTelemetry && !id.IsAdmin {
+				WriteError(w, http.StatusForbidden, "forbidden", "Telemetry privileges required")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// OpenAPISecurityMiddleware enforces fail-closed authentication and admin/telemetry RBAC
 // on all OpenAPI routes except the explicitly unauthenticated public patterns.
 func OpenAPISecurityMiddleware(authenticator Authenticator) func(http.Handler) http.Handler {
 	requireAuth := RequireAuth(authenticator)
 	requireAdmin := RequireAdmin()
+	requireTelemetry := RequireTelemetry()
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +102,8 @@ func OpenAPISecurityMiddleware(authenticator Authenticator) func(http.Handler) h
 			handler := next
 			if pattern == "/api/v1/admin" || strings.HasPrefix(pattern, "/api/v1/admin/") {
 				handler = requireAdmin(handler)
+			} else if pattern == "/api/v1/telemetry" {
+				handler = requireTelemetry(handler)
 			}
 			requireAuth(handler).ServeHTTP(w, r)
 		})

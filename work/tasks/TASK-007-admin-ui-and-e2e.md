@@ -1,8 +1,8 @@
 # TASK-007: Admin Observability UI & Playwright E2E + RBAC + Theme Override Suite (Phase 5)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** AI Agent (Coordinator + Parallel Workers)
-- **Related ADRs:** ADR-001, ADR-002
+- **Related ADRs:** ADR-001, ADR-002, ADR-003
 
 ## Context to Read First
 
@@ -33,11 +33,11 @@
 
 ## Definition of Done
 
-- [ ] Admin summary pills, shortcuts, and `--ct-*`-tokenized Radix Dialog modals implemented for Security/IPS, Backup/DR, and Service Updates (`TBD` adapter-backed models), with **Refresh Now** trigger working end-to-end.
-- [ ] Non-admin Vitest tests verify zero admin DOM nodes and zero admin API requests.
-- [ ] Playwright E2E suite passes all 4 scenarios (Admin, Standard/Restricted RBAC on `services.yaml`, Degraded states, and live zero-rebuild `services.yaml` + icon + `:ro` `custom.css` override).
-- [ ] `playwright-report/` and `test-results/` confirmed ignored by `.gitignore` via `check-repo-hygiene.sh`.
-- [ ] `work/reports/PHASE-5-report.md` written and `work/phase-log.md` updated.
+- [x] Admin summary pills, shortcuts, and `--ct-*`-tokenized Radix Dialog modals implemented for Security/IPS, Backup/DR, and Service Updates (`TBD` adapter-backed models), with **Refresh Now** trigger working end-to-end.
+- [x] Non-admin Vitest tests verify zero admin DOM nodes and zero admin API requests.
+- [x] Playwright E2E suite passes all 4 scenarios (Admin, Standard/Restricted RBAC on `services.yaml`, Degraded states, and live zero-rebuild `services.yaml` + icon + `:ro` `custom.css` override).
+- [x] `playwright-report/` and `test-results/` confirmed ignored by `.gitignore` via `check-repo-hygiene.sh`.
+- [x] `work/reports/PHASE-5-report.md` written and `work/phase-log.md` updated.
 
 ## Verification Check (Quality Gate)
 

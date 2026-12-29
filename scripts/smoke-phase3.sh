@@ -266,8 +266,7 @@ assert_jq "forward_auth bob RBAC stripped & container health live" "$TMP_DIR/res
 '
 
 code="$(http_request GET "${CT_BASE}/api/v1/telemetry" "$TMP_DIR/resp/bob_telemetry.json" "${BOB_HEADERS[@]}")"
-assert_eq "forward_auth bob GET /api/v1/telemetry status" "$code" "200"
-assert_jq "forward_auth bob telemetry sourceState == ok" "$TMP_DIR/resp/bob_telemetry.json" '.sourceState == "ok"'
+assert_eq "forward_auth bob GET /api/v1/telemetry status" "$code" "403"
 
 code="$(http_request GET "${CT_BASE}/api/v1/weather" "$TMP_DIR/resp/bob_weather.json" "${BOB_HEADERS[@]}")"
 assert_eq "forward_auth bob GET /api/v1/weather status" "$code" "200"
@@ -294,7 +293,11 @@ ALICE_HEADERS=(
 
 code="$(http_request GET "${CT_BASE}/api/v1/me" "$TMP_DIR/resp/alice_me.json" "${ALICE_HEADERS[@]}")"
 assert_eq "forward_auth alice GET /api/v1/me status" "$code" "200"
-assert_jq "forward_auth alice isAdmin == true" "$TMP_DIR/resp/alice_me.json" '.username == "alice" and .isAdmin == true'
+assert_jq "forward_auth alice isAdmin == true and canViewTelemetry == true" "$TMP_DIR/resp/alice_me.json" '.username == "alice" and .isAdmin == true and .canViewTelemetry == true'
+
+code="$(http_request GET "${CT_BASE}/api/v1/telemetry" "$TMP_DIR/resp/alice_telemetry.json" "${ALICE_HEADERS[@]}")"
+assert_eq "forward_auth alice GET /api/v1/telemetry status" "$code" "200"
+assert_jq "forward_auth alice telemetry sourceState == ok" "$TMP_DIR/resp/alice_telemetry.json" '.sourceState == "ok"'
 
 code="$(http_request GET "${CT_BASE}/api/v1/services" "$TMP_DIR/resp/alice_services.json" "${ALICE_HEADERS[@]}")"
 assert_eq "forward_auth alice GET /api/v1/services status" "$code" "200"

@@ -11,6 +11,7 @@ function makeMe(overrides: Partial<MeResponse> = {}): MeResponse {
     initials: 'AM',
     avatarUrl: 'https://cdn.example.com/avatar.png',
     isAdmin: false,
+    canViewTelemetry: false,
     groups: ['users'],
     profileUrl: 'https://idp.example.com/user',
     signOutUrl: '/auth/logout',

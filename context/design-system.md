@@ -7,7 +7,7 @@ Visual, token, and DOM hook contract for Clocktower. Defines the built-in defaul
 ## 1. Visual Identity & Default Theme
 
 - **Default Theme Name:** **Clocktower Default** (`data-ct-theme="default"`).
-- **Spatial Architecture:** **The Horological Tower & Courtyard** — a sticky left architectural instrument column (chronometer dial, tabular time readout, atmospheric weather strip, `⌘K` trigger, rolling CPU/RAM oscilloscopes, vernier storage bars, personal media summary block, and reserved Phase 5 ops plinth) paired with a fluid right workspace canvas dedicated purely to a unified searchable application launcher (consistent card geometry across all groups with a global Standard / Compact density toggle plus a collapsible Studio Bay icon-preview shelf for large suites).
+- **Spatial Architecture:** **The Horological Tower & Courtyard** — a sticky left architectural column (chronometer dial, tabular time readout, `⌘K` trigger, authorized masthead view switcher dropdown, and customizable Personal Widget Rail for Weather, Personal Media Insights, and future app-backed insight widgets) paired with a fluid right workspace canvas that displays the searchable Courtyard application launcher by default and switches cleanly to the unified tabular **System & Ops** hub (Host Vitals + Admin Operations) for authorized admins/telemetry groups (`ADR-004`).
 - **Surface Language:** Anodized Basalt Graphite layers (`#0D0F10` → `#131617` → `#1A1E20`), `1px` structural hairlines, whisper-subtle Tower dot registration texture, self-hosted `Instrument Sans Variable` + `IBM Plex Mono` typography with tabular numerals, and a restrained horological accent triad (**Mineral Sage** `#7EB39A`, **Burnished Brass** `#C9A86A`, **Barometric Slate** `#7FA6BF`).
 - **Token-First Architecture:** All component styles, layouts, status indicators, and modals consume `--ct-*` CSS custom properties and target semantic `data-ct-*` DOM attributes so operators can re-theme Clocktower at runtime without modifying or rebuilding the application.
 
@@ -83,11 +83,15 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-shell` | Main two-zone Tower & Courtyard layout container |
 | `data-ct-hero` | Masthead, SVG chronometer dial, tabular clock, greeting, and account actions |
 | `data-ct-telemetry-bar` | Host CPU/RAM oscilloscopes, vernier disk bars, network flux, temperature, and uptime |
-| `data-ct-weather-widget` | Cached OpenMeteo atmospheric strip inside the Tower Crown |
-| `data-ct-media-strip` | Per-user Streamystats/Jellyfin Personal Screening Ledger |
-| `data-ct-admin-bar` | Admin-only observability pills and shortcut bar (Phase 5) |
-| `data-ct-admin-pill="security\|backups\|updates"` | Individual admin summary pill trigger (Phase 5) |
-| `data-ct-admin-modal="security\|backups\|updates"` | Accessible detail dialog for each admin monitor (Phase 5) |
+| `data-ct-weather-widget` | Cached OpenMeteo atmospheric widget inside the Personal Widget Rail |
+| `data-ct-media-strip` | Per-user Streamystats/Jellyfin Personal Screening Ledger widget |
+| `data-ct-widget-rail` | Customizable Left Tower widget container (`ADR-004`) |
+| `data-ct-widget="<id>"` | Individual sidebar widget card (`weather`, `media`, and future app insight widgets) |
+| `data-ct-view-switcher` | Authorized masthead dropdown switching between Dashboard and System & Ops (`ADR-004`) |
+| `data-ct-ops-view` | Unified tabular System & Ops Courtyard workspace merging Host Vitals and Admin Operations (`ADR-004`) |
+| `data-ct-admin-bar` | Admin observability summary strip and external tool shortcuts |
+| `data-ct-admin-pill="security\|backups\|updates"` | Individual admin summary pill / tab trigger |
+| `data-ct-admin-modal="security\|backups\|updates"` | Accessible detail panel / dialog for each admin monitor |
 | `data-ct-service-groups` | Container holding all authorized service groups |
 | `data-ct-group="<group-id>"` | Individual service group section (e.g., `media`, `artcraft-creative-suite`) |
 | `data-ct-service-card="<service-id>"` | Individual service launcher card (featured tile or compact studio cartridge) |

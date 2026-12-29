@@ -121,15 +121,16 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, r, http.StatusOK, api.MeResponse{
-		Username:    id.Username,
-		DisplayName: displayName,
-		Email:       emailPtr,
-		Groups:      groups,
-		IsAdmin:     id.IsAdmin,
-		AvatarUrl:   avatarPtr,
-		Initials:    initials,
-		ProfileUrl:  profileURL,
-		SignOutUrl:  signOutURL,
+		Username:         id.Username,
+		DisplayName:      displayName,
+		Email:            emailPtr,
+		Groups:           groups,
+		IsAdmin:          id.IsAdmin,
+		CanViewTelemetry: id.CanViewTelemetry || id.IsAdmin,
+		AvatarUrl:        avatarPtr,
+		Initials:         initials,
+		ProfileUrl:       profileURL,
+		SignOutUrl:       signOutURL,
 	})
 }
 
@@ -156,7 +157,7 @@ func (h *Handler) GetServices(w http.ResponseWriter, r *http.Request) {
 
 // GetTelemetry handles GET /api/v1/telemetry.
 func (h *Handler) GetTelemetry(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireAuthenticatedIdentity(w, r); !ok {
+	if _, ok := requireTelemetryIdentity(w, r); !ok {
 		return
 	}
 
@@ -305,6 +306,18 @@ func requireAdminIdentity(w http.ResponseWriter, r *http.Request) (auth.Identity
 	}
 	if !id.IsAdmin {
 		auth.WriteError(w, http.StatusForbidden, "forbidden", "Admin privileges required")
+		return auth.Identity{}, false
+	}
+	return id, true
+}
+
+func requireTelemetryIdentity(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return auth.Identity{}, false
+	}
+	if !id.CanViewTelemetry && !id.IsAdmin {
+		auth.WriteError(w, http.StatusForbidden, "forbidden", "Telemetry privileges required")
 		return auth.Identity{}, false
 	}
 	return id, true

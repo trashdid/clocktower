@@ -21,6 +21,7 @@ type ForwardAuthAuthenticator struct {
 	groupDelimiters string
 	adminGroup      string
 	adminUser       string
+	telemetryGroups []string
 	profileURL      string
 	signOutURL      string
 }
@@ -67,6 +68,7 @@ func NewForwardAuthAuthenticator(cfg config.Config) *ForwardAuthAuthenticator {
 		groupDelimiters: delims,
 		adminGroup:      cfg.AdminGroup,
 		adminUser:       strings.TrimSpace(cfg.AdminUser),
+		telemetryGroups: append([]string(nil), cfg.TelemetryGroups...),
 		profileURL:      strings.TrimSpace(cfg.AuthProfileURL),
 		signOutURL:      signOutURL,
 	}
@@ -93,13 +95,16 @@ func (a *ForwardAuthAuthenticator) Authenticate(_ context.Context, r *http.Reque
 		displayName = username
 	}
 
+	isAdmin := ComputeIsAdmin(username, groups, a.adminGroup, a.adminUser)
+
 	return Identity{
-		Username:    username,
-		DisplayName: displayName,
-		Email:       email,
-		AvatarURL:   avatar,
-		Groups:      groups,
-		IsAdmin:     ComputeIsAdmin(username, groups, a.adminGroup, a.adminUser),
+		Username:         username,
+		DisplayName:      displayName,
+		Email:            email,
+		AvatarURL:        avatar,
+		Groups:           groups,
+		IsAdmin:          isAdmin,
+		CanViewTelemetry: ComputeCanViewTelemetry(isAdmin, groups, a.telemetryGroups),
 	}, nil
 }
 

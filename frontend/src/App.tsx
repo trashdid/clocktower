@@ -1,13 +1,22 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthExpiredView } from './components/AuthExpiredView';
 import { CommandPalette } from './components/CommandPalette';
 import { Hero } from './components/Hero';
 import { MediaStrip } from './components/MediaStrip';
+import { OpsWorkspace } from './components/OpsWorkspace';
 import { ServiceLauncher } from './components/ServiceLauncher';
-import { TelemetryBar } from './components/TelemetryBar';
+import { ViewSwitcher, type OpsTabId, type WorkspaceView } from './components/ViewSwitcher';
 import { WeatherWidget } from './components/WeatherWidget';
+import { WidgetRail } from './components/WidgetRail';
 import { useDashboardData } from './hooks/useDashboardData';
+import { useWidgetPreferences, type WidgetId } from './hooks/useWidgetPreferences';
+import {
+  deriveBackupsPillStatus,
+  deriveOverallOpsStatus,
+  deriveSecurityPillStatus,
+  deriveUpdatesPillStatus,
+} from './utils/adminStatus';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -26,14 +35,24 @@ export function App() {
     telemetry,
     weather,
     mediaHighlights,
+    adminSecurity,
+    adminBackups,
+    adminUpdates,
+    adminShortcuts,
+    triggerUpdatesRefresh,
     refreshAll,
     retryAuth,
   } = useDashboardData();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [activeView, setActiveView] = useState<WorkspaceView>('dashboard');
+  const [activeOpsTab, setActiveOpsTab] = useState<OpsTabId>('vitals');
   const [groupOverrides, setGroupOverrides] = useState<Record<string, boolean>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const { widgetOrder, enabledWidgets, toggleWidget, moveWidget, resetWidgets } =
+    useWidgetPreferences(me.data?.username);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const isPaletteOpenRef = useRef(isPaletteOpen);
@@ -106,6 +125,41 @@ export function App() {
       setIsRefreshing(false);
     });
   }, [refreshAll]);
+
+  const handleSelectDashboard = useCallback(() => {
+    setActiveView('dashboard');
+  }, []);
+
+  const handleSelectOps = useCallback((tab: OpsTabId) => {
+    setActiveOpsTab(tab);
+    setActiveView('ops');
+  }, []);
+
+  const overallOpsStatus = useMemo(() => {
+    if (!me.data?.isAdmin) {
+      return undefined;
+    }
+    return deriveOverallOpsStatus([
+      deriveSecurityPillStatus(
+        adminSecurity.data,
+        adminSecurity.isLoading,
+        adminSecurity.isStale,
+        adminSecurity.error,
+      ),
+      deriveBackupsPillStatus(
+        adminBackups.data,
+        adminBackups.isLoading,
+        adminBackups.isStale,
+        adminBackups.error,
+      ),
+      deriveUpdatesPillStatus(
+        adminUpdates.data,
+        adminUpdates.isLoading,
+        adminUpdates.isStale,
+        adminUpdates.error,
+      ),
+    ]);
+  }, [me.data?.isAdmin, adminSecurity, adminBackups, adminUpdates]);
 
   if (authStatus === 'unauthenticated') {
     return (
@@ -180,7 +234,6 @@ export function App() {
               <div className="ct-skeleton h-7 w-full" />
               <div className="ct-skeleton h-6 w-full" />
               <div className="ct-skeleton h-3 w-full" />
-              <div className="ct-skeleton h-3 w-full" />
             </div>
           </aside>
 
@@ -225,11 +278,37 @@ export function App() {
     return null;
   }
 
+  const canAccessOps = me.data.canViewTelemetry === true || me.data.isAdmin === true;
+  const effectiveView: WorkspaceView = canAccessOps ? activeView : 'dashboard';
+
+  const renderSidebarWidget = (id: WidgetId) => {
+    switch (id) {
+      case 'weather':
+        return (
+          <WeatherWidget
+            weather={weather.data}
+            isLoading={weather.isLoading}
+            isStale={weather.isStale}
+            error={weather.error}
+          />
+        );
+      case 'media':
+        return (
+          <MediaStrip
+            media={mediaHighlights.data}
+            isLoading={mediaHighlights.isLoading}
+            isStale={mediaHighlights.isStale}
+            error={mediaHighlights.error}
+          />
+        );
+    }
+  };
+
   return (
     <div data-ct-shell="">
       <div className="ct-layout-grid">
-        {/* Left Architectural Instrument Column — The Horological Tower */}
-        <aside className="ct-tower" aria-label="Clocktower Instruments">
+        {/* Left Architectural Column — Clock & Modular Personal Widget Rail */}
+        <aside className="ct-tower" aria-label="Clocktower Widgets">
           <div className="ct-tower-body">
             <div className="flex flex-col">
               <Hero
@@ -238,13 +317,18 @@ export function App() {
                 onOpenCommandPalette={() => setIsPaletteOpen(true)}
                 onRefresh={handleRefresh}
                 isRefreshing={isRefreshing}
-              />
-
-              <WeatherWidget
-                weather={weather.data}
-                isLoading={weather.isLoading}
-                isStale={weather.isStale}
-                error={weather.error}
+                viewSwitcher={
+                  canAccessOps ? (
+                    <ViewSwitcher
+                      activeView={effectiveView}
+                      activeOpsTab={activeOpsTab}
+                      isAdmin={me.data.isAdmin}
+                      opsStatus={overallOpsStatus}
+                      onSelectDashboard={handleSelectDashboard}
+                      onSelectOps={handleSelectOps}
+                    />
+                  ) : undefined
+                }
               />
 
               {/* Recessed Command Palette Trigger Bar */}
@@ -274,49 +358,63 @@ export function App() {
               </div>
             </div>
 
-            <div
-              style={{ borderColor: 'var(--ct-border-subtle)' }}
-              className="ct-tower-vitals-col border-t"
-            >
-              <TelemetryBar
-                telemetry={telemetry.data}
-                isLoading={telemetry.isLoading}
-                isStale={telemetry.isStale}
-                error={telemetry.error}
-              />
-            </div>
-
-            <div className="ct-tower-media-col">
-              <MediaStrip
-                media={mediaHighlights.data}
-                isLoading={mediaHighlights.isLoading}
-                isStale={mediaHighlights.isStale}
-                error={mediaHighlights.error}
+            <div className="ct-tower-widgets-col">
+              <WidgetRail
+                widgetOrder={widgetOrder}
+                enabledWidgets={enabledWidgets}
+                onToggleWidget={toggleWidget}
+                onMoveWidget={moveWidget}
+                onResetWidgets={resetWidgets}
+                renderWidget={renderSidebarWidget}
               />
             </div>
           </div>
-
-          {/* Reserved Phase 5 Admin Operations Plinth Slot (unrendered / 0px for non-admins) */}
-          <div className="ct-tower-ops-slot" aria-hidden="true" />
         </aside>
 
-        {/* Right Fluid Workspace Canvas — Pure Searchable Application Courtyard */}
+        {/* Right Fluid Workspace Canvas — Dashboard Services or Unified System & Ops Hub */}
         <main className="ct-courtyard">
           <div className="ct-courtyard-inner">
-            <ServiceLauncher
-              servicesData={services.data}
-              isLoading={services.isLoading}
-              isStale={services.isStale}
-              error={services.error}
-              onRetry={() => void services.refetch()}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              searchInputRef={searchInputRef}
-              expandedGroups={groupOverrides}
-              onToggleGroup={handleToggleGroup}
-              onExpandAll={handleExpandAll}
-              onCollapseAll={handleCollapseAll}
-            />
+            {effectiveView === 'ops' && canAccessOps ? (
+              <OpsWorkspace
+                isAdmin={me.data.isAdmin}
+                activeTab={activeOpsTab}
+                onSelectTab={setActiveOpsTab}
+                onBackToDashboard={handleSelectDashboard}
+                telemetry={telemetry.data}
+                telemetryLoading={telemetry.isLoading}
+                telemetryStale={telemetry.isStale}
+                telemetryError={telemetry.error}
+                security={adminSecurity.data}
+                securityLoading={adminSecurity.isLoading}
+                securityStale={adminSecurity.isStale}
+                securityError={adminSecurity.error}
+                backups={adminBackups.data}
+                backupsLoading={adminBackups.isLoading}
+                backupsStale={adminBackups.isStale}
+                backupsError={adminBackups.error}
+                updates={adminUpdates.data}
+                updatesLoading={adminUpdates.isLoading}
+                updatesStale={adminUpdates.isStale}
+                updatesError={adminUpdates.error}
+                shortcuts={adminShortcuts.data?.shortcuts ?? []}
+                onTriggerUpdatesRefresh={triggerUpdatesRefresh}
+              />
+            ) : (
+              <ServiceLauncher
+                servicesData={services.data}
+                isLoading={services.isLoading}
+                isStale={services.isStale}
+                error={services.error}
+                onRetry={() => void services.refetch()}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchInputRef={searchInputRef}
+                expandedGroups={groupOverrides}
+                onToggleGroup={handleToggleGroup}
+                onExpandAll={handleExpandAll}
+                onCollapseAll={handleCollapseAll}
+              />
+            )}
           </div>
         </main>
       </div>
@@ -329,6 +427,10 @@ export function App() {
         onExpandAll={handleExpandAll}
         onCollapseAll={handleCollapseAll}
         onRefreshNow={handleRefresh}
+        adminShortcuts={me.data.isAdmin ? (adminShortcuts.data?.shortcuts ?? []) : undefined}
+        activeView={effectiveView}
+        onSelectDashboard={canAccessOps ? handleSelectDashboard : undefined}
+        onSelectOps={canAccessOps ? handleSelectOps : undefined}
       />
     </div>
   );

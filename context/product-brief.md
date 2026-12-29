@@ -27,12 +27,11 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
   - Initial catalog scale: 25 services across 3 groups (*Media*, *Cloud & Storage*, and a collapsible 16-app *ArtCraft Creative Suite*).
   - **Live Container Health:** Backend queries a read-only `docker-socket-proxy` (`http://docker-proxy:2375`) to display live container health (`running`, `healthy`, `unhealthy`, `exited`, `unknown`, `none`) on each linked service card.
   - **Scalable UX:** Handles large groups gracefully with collapsible/filterable sections, instant search, and a `Cmd/Ctrl+K` command palette.
-- **Per-User Media Highlights Strip:**
-  - Reads per-user streaming highlight JSON files (exported by a host cron job from Streamystats/Jellyfin) matched strictly to the authenticated username via a pluggable Go adapter (raw host JSON schema marked **`TBD`** until real server samples are provided).
-  - Displays hours watched / plays, movies & episodes completed, top/last watched title, and quick links to full stats & Wrapped, with graceful empty/missing/stale degradation.
-- **System Telemetry & Weather Bar:**
-  - Live host telemetry per `ADR-002`: direct container reads of `/proc/stat`, `/proc/meminfo`, `/proc/uptime`, `statvfs` on `/` and `/mnt/storage` (via empty `.stats` probe mount), `:ro` sysfs CPU temperature (`/sys/class/thermal` / `/sys/class/hwmon` with cool/warm/hot bands), and `:ro` scoped host NIC stats (`rx_bytes`/`tx_bytes` with optional JSON fallback).
-  - Local weather widget (OpenMeteo), cached server-side.
+- **Customizable Personal Widget Sidebar (`ADR-004`):**
+  - Modular Left Tower widget rail housing user-focused insight widgets pulled from applications (starting with local OpenMeteo weather and per-user Streamystats/Jellyfin Media Highlights, extensible for future app widgets) with per-user show/hide and reorder customization.
+- **Unified System & Ops View (`ADR-004`):**
+  - Server-side RBAC restricts Host Vitals (`GET /api/v1/telemetry`) to admins by default plus optional `CLOCKTOWER_TELEMETRY_GROUPS`, while keeping Security/IPS, Backup/DR, Updates, and admin shortcuts strictly admin-only.
+  - Authorized users access a masthead **View Switcher dropdown** to toggle the right workspace between **Dashboard** and the tabular **System & Ops** hub merging Host Vitals (direct `/proc/*`, `statvfs`, `:ro` sysfs CPU temperature, NIC throughput) and Admin Operations in one cohesive view.
 
 ## 3. Admin-Only Operations & Observability
 

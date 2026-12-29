@@ -12,7 +12,7 @@
 | **Phase 2** | `phase/2-backend-core-rbac` | `work/tasks/TASK-004-backend-core-rbac.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-003` pluggable auth (Native OIDC + Generic Forward Auth); `make codegen-go`, `go test -race -cover` (80.0%–100.0% across 7 pkgs), `golangci-lint` (0 issues), `GOTOOLCHAIN=go1.26.12 govulncheck` (0 vulns), `make build`, `make ci-local` all PASS | `work/reports/PHASE-2-report.md` |
 | **Phase 3** | `phase/3-backend-integrations` | `work/tasks/TASK-005-backend-integrations.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make ci-local` PASS, `smoke-phase3.sh` PASS, `go test -race -cover` 80.0%–100.0% across 11 pkgs, `golangci-lint` 0 issues, `GOTOOLCHAIN=go1.26.12 govulncheck` 0 vulns | `work/reports/PHASE-3-report.md` |
 | **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make codegen-ts`, `npm ci --offline`, `npm run lint`, `npm run typecheck`, `npm run test` (11 files / 76 tests), `npm run build` (`282.35 kB` JS / `20.65 kB` CSS), `make test-go`, `make build`, `make ci-local` all PASS | `work/reports/PHASE-4-report.md` |
-| **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Planned | — | — | — |
+| **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-004` widget sidebar + unified System/Ops view + telemetry RBAC; `go test -race ./...` (11 pkgs), `npm run lint` (0 errors/0 warnings), `npm run typecheck`, `npm run test` (13 files / 92 tests), `npm run test:e2e` (4/4 Chromium scenarios), `make build`, `make ci-local` all PASS | `work/reports/PHASE-5-report.md` |
 | **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Planned | — | — | — |
 
 ---
@@ -137,3 +137,26 @@
   - **Embedded `webui/dist/` packaging:** Phase 4 keeps `backend/internal/webui/dist/` clean (`.gitkeep` only) so `make ci-local` stays free of stale build artifacts; Phase 5 Playwright E2E and Phase 6 `Dockerfile` must build `frontend/dist/` and copy it into `backend/internal/webui/dist/` when serving the single embedded binary.
   - **Admin UI layout seams ready:** Add `data-ct-admin-bar`, `data-ct-admin-pill="security|backups|updates"`, `data-ct-admin-modal`, `/api/v1/admin/*` client hooks (gated on `me.isAdmin === true`), and admin shortcut links in `CommandPalette` / `Hero` without violating `fixtures/custom.css` `[data-ct-admin-*]` cascade hooks.
   - **No-sandbox Playwright execution:** As noted in Phase 0, `/ms-playwright` lives outside the sandbox mount; run Phase 5 Playwright E2E verification with `BypassSandbox: true` (or CI).
+
+---
+
+## Phase 5 — Admin Observability UI & Playwright E2E + RBAC + Theme Override Suite (`phase/5-admin-ui-and-e2e`)
+
+- **Status:** Done (awaiting human verification, commit, and push on `phase/5-admin-ui-and-e2e`)
+- **Base Commit:** `cb2eff9` (`HEAD -> phase/5-admin-ui-and-e2e, origin/phase/5-admin-ui-and-e2e, origin/main, origin/HEAD, main` — `Merge pull request #4 from trashdid/phase/4-frontend-core-ui`)
+- **Deliverables:**
+  - `ADR-004` telemetry RBAC (`CLOCKTOWER_TELEMETRY_GROUPS` optional group grant alongside admins-by-default, `canViewTelemetry` on `/api/v1/me`, `403` on `/api/v1/telemetry`), regenerated Go/TS OpenAPI types, and updated `context/{deployment-contract,design-system,product-brief}.md` + `scripts/smoke-phase3.sh`
+  - Masthead View Switcher dropdown (`ViewSwitcher.tsx` using `@radix-ui/react-dropdown-menu`), unified tabular `System & Ops` workspace (`OpsWorkspace.tsx` merging `TelemetryBar` Host Vitals + inline `AdminSecurityPanel`, `AdminBackupsPanel`, `AdminUpdatesPanel` with `data-ct-ops-view`, `data-ct-admin-bar`, `data-ct-admin-pill`, `data-ct-admin-shortcut`, and **Refresh Now** `202`/`429`/error feedback), customizable Personal Widget Rail (`WidgetRail.tsx`, `useWidgetPreferences.ts` for Weather, Personal Media, and future app-backed widgets), and role-scoped `CommandPalette` entries
+  - Vitest suites (`13` files / `92` tests) and Playwright E2E suite (`4/4` Chromium scenarios verifying Admin + widgets/Ops, Standard `bob` + Telemetry-Group `carol` RBAC isolation, Degraded states, and Zero-Rebuild `services.yaml` + SVG icon + runtime `custom.css` + 512 KiB cap)
+  - Updated `work/tasks/TASK-007-admin-ui-and-e2e.md` (`Done`), `work/reports/PHASE-5-report.md`, and `work/phase-log.md`
+- **Verification Metrics:**
+  - `cd backend && go test -race ./...`: **PASS (exit 0)** — all 11 testable Go packages passed with zero races.
+  - `cd frontend && npm run lint`: **PASS (exit 0)** — `eslint .` (`0` errors, `0` warnings) + `prettier --check .` clean.
+  - `cd frontend && npm run typecheck`: **PASS (exit 0)** — `tsc --noEmit` strict mode `0` errors across `src/`, `playwright.config.ts`, and `e2e/`.
+  - `cd frontend && npm run test`: **PASS (exit 0)** — `13 / 13` test files, `92 / 92` tests passed.
+  - `cd frontend && npm run test:e2e` *(outside sandbox)*: **PASS (exit 0)** — `4 / 4` Chromium E2E scenarios passed (`4.8s`, `4.1s`, `3.0s`, `3.2s`).
+  - `make build`: **PASS (exit 0)** — Vite build + `go build ./...`; transient outputs cleaned (`backend/internal/webui/dist/` contains only `.gitkeep`).
+  - `make ci-local`: **PASS (exit 0)** — `check-repo-hygiene.sh` (`5/5`), `check-invariants.sh` (`6/6`), `oapi-codegen`, `actionlint` all passed; `frontend/package-lock.json` `220,235` B (`<= 1,048,576` B).
+- **Hygiene Notes & Lessons Fed Forward to Phase 6 (`TASK-008`):**
+  - **Embedded SPA build sequence:** Phase 6 multi-stage `Dockerfile` should build `frontend/dist/` in a Node 22 stage, copy it into `backend/internal/webui/dist/` in the Go `1.26.12+` builder stage, and emit a single non-root `distroless` container exposing one HTTP port (`3000`) with zero dev/test artifacts.
+  - **Playwright in CI:** `.github/workflows/ci.yml` can optionally run `npm run test:e2e` when Chromium is available, keeping `playwright-report/` and `test-results/` ignored via `.gitignore` and excluded in `.dockerignore`.

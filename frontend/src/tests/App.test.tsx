@@ -12,6 +12,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 describe('App end-to-end dashboard', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
   afterEach(() => {
@@ -19,7 +20,7 @@ describe('App end-to-end dashboard', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders full dashboard for admin user with zero admin DOM hooks, zero /api/v1/admin/* calls, and Cmd/Ctrl+K listener cleanup', async () => {
+  it('renders personal widget sidebar by default for admin and switches to unified System & Ops view via CommandPalette / ViewSwitcher', async () => {
     const requestedPaths: string[] = [];
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
@@ -35,6 +36,7 @@ describe('App end-to-end dashboard', () => {
             initials: 'RA',
             avatarUrl: null,
             isAdmin: true,
+            canViewTelemetry: true,
             groups: ['admins'],
             profileUrl: 'https://idp.example.com/user',
             signOutUrl: '/auth/logout',
@@ -42,6 +44,7 @@ describe('App end-to-end dashboard', () => {
         case '/api/v1/services':
           return jsonResponse({
             title: 'Tower Ops',
+            updatedAt: '2026-12-29T05:00:00Z',
             groups: [
               {
                 id: 'core',
@@ -67,15 +70,17 @@ describe('App end-to-end dashboard', () => {
         case '/api/v1/telemetry':
           return jsonResponse({
             sourceState: 'ok',
+            collectedAt: '2026-12-29T05:00:00Z',
             cpuPercent: 18.2,
             memoryPercent: 50,
             memoryUsedBytes: 8 * 1024 ** 3,
             memoryTotalBytes: 16 * 1024 ** 3,
             rootDisk: {
-              mount: '/',
+              mountPath: '/',
               usedPercent: 30,
               usedBytes: 30 * 1024 ** 3,
               totalBytes: 100 * 1024 ** 3,
+              freeBytes: 70 * 1024 ** 3,
             },
             storageDisk: null,
             networkRxBytesPerSec: 1024,
@@ -107,6 +112,58 @@ describe('App end-to-end dashboard', () => {
             topTitle: 'Dune',
             lastWatchedTitle: 'Silo',
           });
+        case '/api/v1/admin/security':
+          return jsonResponse({
+            sourceState: 'ok',
+            lastUpdated: '2026-12-29T05:00:00Z',
+            threatLevel: 'low',
+            activeBans: 0,
+            totalBans24h: 4,
+            flaggedProbes24h: 0,
+            geoIpDrops24h: 118,
+            jails: [{ name: 'sshd', activeBans: 0, totalBans: 14, status: 'ok' }],
+            recentEvents: [],
+            crowdsecStatus: 'connected',
+            crowdsecDecisions: 0,
+          });
+        case '/api/v1/admin/backups':
+          return jsonResponse({
+            sourceState: 'ok',
+            overallStatus: 'ok',
+            lastUpdated: '2026-12-29T05:00:00Z',
+            lastRunAt: '2026-12-29T03:42:18Z',
+            lastVerifyAt: '2026-12-28T05:10:00Z',
+            verifyStatus: 'ok',
+            repositories: [
+              {
+                name: 'hdd-archive',
+                tier: 'HDD',
+                sizeBytes: 4294967296000,
+                snapshotCount: 42,
+                lastSnapshotAt: '2026-12-28T05:10:00Z',
+                status: 'ok',
+              },
+            ],
+            errors: [],
+          });
+        case '/api/v1/admin/updates':
+          return jsonResponse({
+            sourceState: 'ok',
+            lastUpdated: '2026-12-29T05:00:00Z',
+            pendingCount: 0,
+            items: [],
+          });
+        case '/api/v1/admin/shortcuts':
+          return jsonResponse({
+            shortcuts: [
+              {
+                id: 'metrics',
+                label: 'Host Metrics',
+                description: 'Server metrics',
+                url: 'https://metrics.example.test',
+              },
+            ],
+          });
         default:
           return jsonResponse({ code: 'not_found', message: 'Not found' }, 404);
       }
@@ -126,21 +183,119 @@ describe('App end-to-end dashboard', () => {
       expect(document.title).toBe('Tower Ops — Dashboard');
     });
 
-    // Zero Phase 5 admin DOM hooks or /api/v1/admin/* API calls
-    expect(document.querySelector('[data-ct-admin-bar]')).toBeNull();
-    expect(document.querySelector('[data-ct-admin-pill]')).toBeNull();
-    expect(document.querySelector('[data-ct-admin-modal]')).toBeNull();
-    expect(requestedPaths.some((path) => path.startsWith('/api/v1/admin'))).toBe(false);
+    // Personal widget sidebar & masthead View Switcher render cleanly
+    expect(document.querySelector('[data-ct-widget-rail]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-view-switcher]')).not.toBeNull();
+    // Host vitals & admin ops are moved out of the sidebar into the System & Ops view
+    expect(document.querySelector('[data-ct-ops-view]')).toBeNull();
 
-    // Global Cmd/Ctrl+K opens and closes palette
+    // Switch to System & Ops -> Host Vitals via Command Palette
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(document.querySelector('[data-ct-command-palette]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /Host Vitals Monitor/i }));
 
-    fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    expect(document.querySelector('[data-ct-command-palette]')).toBeNull();
+    expect(document.querySelector('[data-ct-ops-view]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-telemetry-bar]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-admin-bar]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: /Host Metrics/i })).toHaveAttribute(
+      'href',
+      'https://metrics.example.test',
+    );
+
+    // Switch to Security & IPS tab inside Ops Workspace
+    fireEvent.click(document.querySelector('[data-ct-admin-pill="security"]') as HTMLElement);
+    expect(document.querySelector('[data-ct-admin-panel="security"]')).not.toBeNull();
+    expect(screen.getByText('sshd')).toBeInTheDocument();
+
+    // Return to Dashboard
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    expect(document.querySelector('[data-ct-ops-view]')).toBeNull();
+    expect(document.querySelector('[data-ct-service-card="grafana"]')).not.toBeNull();
+
+    expect(requestedPaths).toContain('/api/v1/telemetry');
+    expect(requestedPaths).toContain('/api/v1/admin/security');
+    expect(requestedPaths).toContain('/api/v1/admin/backups');
+    expect(requestedPaths).toContain('/api/v1/admin/updates');
+    expect(requestedPaths).toContain('/api/v1/admin/shortcuts');
 
     unmount();
     expect(removeListenerSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
+  });
+
+  it('strictly isolates standard non-admin users with zero switcher/ops/admin DOM elements and zero /api/v1/telemetry or /api/v1/admin/* requests', async () => {
+    const requestedPaths: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      requestedPaths.push(url);
+
+      switch (url) {
+        case '/api/v1/me':
+          return jsonResponse({
+            username: 'bob',
+            displayName: 'Bob Member',
+            email: 'bob@example.test',
+            initials: 'BM',
+            avatarUrl: null,
+            isAdmin: false,
+            canViewTelemetry: false,
+            groups: ['media-users'],
+            profileUrl: null,
+            signOutUrl: '/logout',
+          });
+        case '/api/v1/services':
+          return jsonResponse({
+            title: 'Clocktower',
+            updatedAt: '2026-12-29T05:00:00Z',
+            groups: [],
+          });
+        case '/api/v1/weather':
+          return jsonResponse({
+            sourceState: 'ok',
+            locationName: 'Home',
+          });
+        case '/api/v1/media/highlights':
+          return jsonResponse({
+            sourceState: 'missing',
+            username: 'bob',
+          });
+        default:
+          return jsonResponse({ code: 'forbidden', message: 'Forbidden' }, 403);
+      }
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    await screen.findByText(/Bob Member/);
+    await waitFor(() => {
+      expect(requestedPaths).toContain('/api/v1/services');
+      expect(requestedPaths).toContain('/api/v1/media/highlights');
+    });
+
+    // Trigger manual refresh and open Command Palette to verify zero leaks
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh dashboard' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(document.querySelector('[data-ct-command-palette]')).not.toBeNull();
+    expect(screen.queryByRole('option', { name: /Host Vitals Monitor/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Security & IPS Monitor/i })).toBeNull();
+
+    // Assert ZERO view-switcher, ops-view, telemetry-bar, or data-ct-admin-* attributes exist
+    expect(document.querySelector('[data-ct-view-switcher]')).toBeNull();
+    expect(document.querySelector('[data-ct-ops-view]')).toBeNull();
+    expect(document.querySelector('[data-ct-telemetry-bar]')).toBeNull();
+
+    const allElements = Array.from(document.querySelectorAll('*'));
+    const adminAttrMatches = allElements.flatMap((el) =>
+      Array.from(el.attributes)
+        .map((attr) => attr.name)
+        .filter((name) => name.startsWith('data-ct-admin-')),
+    );
+    expect(adminAttrMatches).toEqual([]);
+
+    // Assert ZERO /api/v1/telemetry and ZERO /api/v1/admin/* fetch calls
+    expect(requestedPaths.filter((path) => path.includes('/api/v1/telemetry'))).toEqual([]);
+    expect(requestedPaths.filter((path) => path.includes('/api/v1/admin'))).toEqual([]);
   });
 
   it('renders forward_auth session-expired screen on 401 when /auth/login returns 404', async () => {
@@ -185,7 +340,6 @@ describe('App end-to-end dashboard', () => {
     );
     unmount();
 
-    // OIDC loop guard blocked
     window.sessionStorage.setItem('clocktower:oidc_redirect_ts', String(Date.now()));
     const fetchOpaque = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();

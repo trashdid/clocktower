@@ -364,10 +364,14 @@ func TestBuildRouterLiveIntegrations(t *testing.T) {
 		t.Errorf("comfyui status = %q, want exited", comfyStatus)
 	}
 
-	// Telemetry.
+	// Telemetry: restricted to admins (or CLOCKTOWER_TELEMETRY_GROUPS) by default.
 	rec = doReq(http.MethodGet, "/api/v1/telemetry", "bob", "media-users")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("bob /api/v1/telemetry status = %d, want 403", rec.Code)
+	}
+	rec = doReq(http.MethodGet, "/api/v1/telemetry", "alice", "admins,artcraft")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("/api/v1/telemetry status = %d, want 200", rec.Code)
+		t.Fatalf("alice /api/v1/telemetry status = %d, want 200", rec.Code)
 	}
 	var tel api.TelemetryResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &tel); err != nil {
