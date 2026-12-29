@@ -354,7 +354,12 @@ export interface components {
             name: string;
             activeBans: number;
             totalBans: number;
+            currentlyFailed?: number | null;
             status: string;
+        };
+        GeoIpCountryDrop: {
+            country: string;
+            count?: number | null;
         };
         SecurityEvent: {
             /** Format: date-time */
@@ -380,6 +385,8 @@ export interface components {
             crowdsecBlocklistCount?: number | null;
             crowdsecEdgeDrops?: number | null;
             geoIpAllowedCountries?: string[];
+            geoIpAllowLan?: boolean | null;
+            geoIpDroppedCountries?: components["schemas"]["GeoIpCountryDrop"][];
             degradedReason?: string | null;
         };
         BackupRepository: {
@@ -387,9 +394,11 @@ export interface components {
             tier: string;
             /** Format: int64 */
             sizeBytes: number;
-            snapshotCount: number;
+            snapshotCount?: number | null;
             /** Format: date-time */
             lastSnapshotAt?: string | null;
+            /** Format: date-time */
+            lastVerifyAt?: string | null;
             /** @enum {string} */
             status: "ok" | "stale" | "error" | "unknown";
         };
@@ -417,7 +426,7 @@ export interface components {
             pinned: boolean;
             releaseUrl?: string | null;
             notes?: string | null;
-            severity?: ("patch" | "minor" | "major" | "unknown") | null;
+            severity?: ("patch" | "minor" | "major" | "unpinned" | "unknown") | null;
         };
         UpdatesStatusResponse: {
             sourceState: components["schemas"]["SourceState"];

@@ -26,7 +26,7 @@
   - `CLOCKTOWER_AUTH_HEADER_GROUPS` — Delimited groups header (default: `Remote-Groups`). Multiple header lines per RFC 9110 §5.3 are combined and deduplicated.
   - `CLOCKTOWER_AUTH_HEADER_NAME` — Display name header (default: `Remote-Name`).
   - `CLOCKTOWER_AUTH_HEADER_EMAIL` — Email header (default: `Remote-Email`).
-  - `CLOCKTOWER_AUTH_HEADER_AVATAR` — Optional avatar URL header (default: `Remote-Avatar`).
+  - `CLOCKTOWER_AUTH_HEADER_AVATAR` — Optional avatar URL header (default: `Remote-Avatar`). Many reverse-proxy auth gateways (such as Authentik Forward Auth) do not emit an avatar header by default; map it explicitly to a full `https://` URL (or proxy-accessible path permitted by the reverse proxy's `img-src` CSP) or leave unset for initials fallback.
   - `CLOCKTOWER_AUTH_GROUP_DELIMITERS` — Characters used to split group header values (default: `|,`).
 - **Refresh / Caching Strategy:** Stateless per-request parsing (zero caching across callers).
 - **Write Side-Effects:** None.

@@ -214,14 +214,48 @@ export function AdminSecurityPanel({
               >
                 {security.geoIpDrops24h}
               </span>
-              {security.geoIpAllowedCountries && security.geoIpAllowedCountries.length > 0 && (
-                <span
-                  data-ct-mono=""
-                  style={{ color: 'var(--ct-text-muted)' }}
-                  className="text-[10px]"
-                >
-                  Allowed: {security.geoIpAllowedCountries.join(', ')}
-                </span>
+              {(() => {
+                const countries = security.geoIpAllowedCountries ?? [];
+                const hasLanEntry = countries.some((c) => c.trim().toUpperCase() === 'LAN');
+                const allowLan = security.geoIpAllowLan === true && !hasLanEntry;
+                if (countries.length === 0 && !allowLan) {
+                  return null;
+                }
+                const label =
+                  countries.length > 0
+                    ? `${countries.join(', ')}${allowLan ? ' + LAN' : ''}`
+                    : 'LAN';
+                return (
+                  <span
+                    data-ct-mono=""
+                    style={{ color: 'var(--ct-text-muted)' }}
+                    className="text-[10px]"
+                  >
+                    Allowed: {label}
+                  </span>
+                );
+              })()}
+              {security.geoIpDroppedCountries && security.geoIpDroppedCountries.length > 0 && (
+                <div className="mt-0.5 flex flex-wrap gap-1">
+                  {security.geoIpDroppedCountries.map((entry) => (
+                    <span
+                      key={entry.country}
+                      data-ct-mono=""
+                      style={{
+                        backgroundColor: 'var(--ct-bg-surface-elevated)',
+                        borderColor: 'var(--ct-border-subtle)',
+                        color: 'var(--ct-text-secondary)',
+                        borderRadius: 'var(--ct-radius-sm)',
+                      }}
+                      className="inline-flex items-center gap-1 border px-1.5 py-0.5 text-[9.5px] leading-none uppercase"
+                    >
+                      <span>{entry.country}</span>
+                      {entry.count != null && (
+                        <strong style={{ color: 'var(--ct-status-warn)' }}>{entry.count}</strong>
+                      )}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -316,6 +350,21 @@ export function AdminSecurityPanel({
                         style={{ color: 'var(--ct-text-secondary)' }}
                         className="flex shrink-0 items-center gap-3 text-[11px]"
                       >
+                        {jail.currentlyFailed != null && (
+                          <span>
+                            Failed:{' '}
+                            <strong
+                              style={{
+                                color:
+                                  jail.currentlyFailed > 0
+                                    ? 'var(--ct-status-warn)'
+                                    : 'var(--ct-text-primary)',
+                              }}
+                            >
+                              {jail.currentlyFailed}
+                            </strong>
+                          </span>
+                        )}
                         <span>
                           Active:{' '}
                           <strong

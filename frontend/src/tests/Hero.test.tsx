@@ -35,7 +35,9 @@ describe('components/Hero', () => {
     expect(hero).not.toBeNull();
     expect(screen.getByText('CLOCKTOWER')).toBeInTheDocument();
     expect(hero?.querySelector('svg[viewBox="0 0 100 100"]')).not.toBeNull();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Good morning, Alex');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute(
+      'title',
       'Good morning, Alex Mercer',
     );
     expect(screen.getByText('@alex')).toBeInTheDocument();

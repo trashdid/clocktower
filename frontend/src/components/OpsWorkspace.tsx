@@ -60,12 +60,13 @@ function formatSecurityLabel(
   status: AdminPillStatus,
 ): string {
   if (status === 'unknown') return 'Loading';
-  if (!security || status === 'error') return 'Error';
+  if (!security || security.sourceState === 'error' || status === 'error') return 'Error';
   if (status === 'missing') return 'Missing';
   if (status === 'stale') return 'Stale';
   if (security.activeBans > 0) {
     return `${security.activeBans} ${security.activeBans === 1 ? 'ban' : 'bans'}`;
   }
+  if (security.threatLevel === 'high') return 'High';
   return security.threatLevel === 'elevated' ? 'Elevated' : '0 bans';
 }
 

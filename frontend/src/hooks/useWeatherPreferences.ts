@@ -15,7 +15,8 @@ interface StoredWeatherPrefs {
   coords: WeatherCoords | null;
 }
 
-const STORAGE_KEY = 'clocktower:weather-prefs:v1';
+const STORAGE_KEY = 'clocktower:weather-prefs:v2';
+const LEGACY_STORAGE_KEY = 'clocktower:weather-prefs:v1';
 const COORDS_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
 
 function defaultWeatherUnit(): WeatherUnit {
@@ -52,7 +53,7 @@ function isValidCoords(value: unknown): value is WeatherCoords {
 function loadPrefs(): StoredWeatherPrefs {
   const fallback: StoredWeatherPrefs = {
     unit: defaultWeatherUnit(),
-    locationMode: 'server',
+    locationMode: 'browser',
     coords: null,
   };
   try {
@@ -60,21 +61,39 @@ function loadPrefs(): StoredWeatherPrefs {
       return fallback;
     }
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== 'object' || parsed === null) {
+        return fallback;
+      }
+      const obj = parsed as Record<string, unknown>;
+      const unit: WeatherUnit = obj.unit === 'F' || obj.unit === 'C' ? obj.unit : fallback.unit;
+      const locationMode: WeatherLocationMode =
+        obj.locationMode === 'browser' || obj.locationMode === 'server'
+          ? obj.locationMode
+          : 'browser';
+      const coords = isValidCoords(obj.coords) ? obj.coords : null;
+      return {
+        unit,
+        locationMode,
+        coords: locationMode === 'browser' ? coords : null,
+      };
+    }
+
+    const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!legacyRaw) {
       return fallback;
     }
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) {
+    const legacyParsed: unknown = JSON.parse(legacyRaw);
+    if (typeof legacyParsed !== 'object' || legacyParsed === null) {
       return fallback;
     }
-    const obj = parsed as Record<string, unknown>;
+    const obj = legacyParsed as Record<string, unknown>;
     const unit: WeatherUnit = obj.unit === 'F' || obj.unit === 'C' ? obj.unit : fallback.unit;
-    const locationMode: WeatherLocationMode =
-      obj.locationMode === 'browser' || obj.locationMode === 'server' ? obj.locationMode : 'server';
     const coords = isValidCoords(obj.coords) ? obj.coords : null;
     return {
       unit,
-      locationMode: locationMode === 'browser' && coords ? 'browser' : 'server',
+      locationMode: 'browser',
       coords,
     };
   } catch {
@@ -97,10 +116,10 @@ export interface UseWeatherPreferencesResult {
   toggleUnit: () => void;
   locationMode: WeatherLocationMode;
   coords: WeatherCoords | null;
+  hasBrowserCoords: boolean;
   isLocating: boolean;
   locationError: string | null;
   requestBrowserLocation: () => void;
-  useServerLocation: () => void;
 }
 
 export function useWeatherPreferences(): UseWeatherPreferencesResult {
@@ -123,26 +142,18 @@ export function useWeatherPreferences(): UseWeatherPreferencesResult {
     }));
   }, [persist]);
 
-  const useServerLocation = useCallback(() => {
-    setLocationError(null);
-    setIsLocating(false);
-    persist((prev) => ({
-      ...prev,
-      locationMode: 'server',
-      coords: null,
-    }));
-  }, [persist]);
-
   const fetchGeolocation = useCallback(
-    (silent: boolean) => {
+    (mode: 'explicit' | 'auto' | 'silent') => {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        if (!silent) {
+        if (mode === 'explicit') {
           setLocationError('Browser geolocation is unavailable.');
+        } else if (mode === 'auto') {
+          setIsLocating(false);
         }
         return;
       }
 
-      if (!silent) {
+      if (mode !== 'silent') {
         setIsLocating(true);
         setLocationError(null);
       }
@@ -163,18 +174,23 @@ export function useWeatherPreferences(): UseWeatherPreferencesResult {
           }));
         },
         (err) => {
-          if (!silent) {
-            setIsLocating(false);
-            setLocationError(
-              err.code === 1
-                ? 'Location permission denied; using server location.'
-                : 'Unable to determine browser location.',
-            );
+          if (mode === 'silent') {
+            return;
+          }
+          setIsLocating(false);
+          if (err.code === 1) {
+            if (mode === 'explicit') {
+              setLocationError('Location permission denied.');
+            }
             persist((prev) => ({
               ...prev,
               locationMode: 'server',
               coords: null,
             }));
+            return;
+          }
+          if (mode === 'explicit') {
+            setLocationError('Unable to determine browser location.');
           }
         },
         {
@@ -188,29 +204,33 @@ export function useWeatherPreferences(): UseWeatherPreferencesResult {
   );
 
   const requestBrowserLocation = useCallback(() => {
-    fetchGeolocation(false);
+    fetchGeolocation('explicit');
   }, [fetchGeolocation]);
 
   useEffect(() => {
-    if (
+    if (prefs.locationMode === 'browser' && !prefs.coords) {
+      fetchGeolocation('auto');
+    } else if (
       prefs.locationMode === 'browser' &&
       prefs.coords &&
       Date.now() - prefs.coords.updatedAt > COORDS_REFRESH_INTERVAL_MS
     ) {
-      fetchGeolocation(true);
+      fetchGeolocation('silent');
     }
-    // Run only once on mount to silently refresh stale cached browser coordinates.
+    // Run only once on mount to auto-locate or silently refresh stale cached browser coordinates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const hasBrowserCoords = prefs.locationMode === 'browser' && prefs.coords !== null;
 
   return {
     unit: prefs.unit,
     toggleUnit,
     locationMode: prefs.locationMode,
-    coords: prefs.locationMode === 'browser' ? prefs.coords : null,
+    coords: hasBrowserCoords ? prefs.coords : null,
+    hasBrowserCoords,
     isLocating,
     locationError,
     requestBrowserLocation,
-    useServerLocation,
   };
 }

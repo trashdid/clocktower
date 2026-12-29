@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TempBand, TelemetryResponse, WeatherResponse } from '../api/types';
 import { TelemetryBar } from '../components/TelemetryBar';
 import { WeatherWidget } from '../components/WeatherWidget';
+import { useWeatherPreferences } from '../hooks/useWeatherPreferences';
 
 function makeTelemetry(overrides: Partial<TelemetryResponse> = {}): TelemetryResponse {
   return {
@@ -59,11 +60,11 @@ describe('components/TelemetryBar & WeatherWidget', () => {
     expect(bar).not.toBeNull();
     expect(screen.getByText('23.4%')).toBeInTheDocument();
     expect(screen.getByText('61.2%')).toBeInTheDocument();
-    expect(screen.getByText('16.0 GB / 32.0 GB')).toBeInTheDocument();
-    expect(screen.getByText('45% · 90.0 GB / 200.0 GB')).toBeInTheDocument();
-    expect(screen.getByText('70% · 7.0 TB / 10.0 TB')).toBeInTheDocument();
-    expect(screen.getByText('2.0 MB/s')).toBeInTheDocument();
-    expect(screen.getByText('512.0 KB/s')).toBeInTheDocument();
+    expect(screen.getByText('16.0 GiB / 32.0 GiB')).toBeInTheDocument();
+    expect(screen.getByText('45% · 90.0 GiB / 200.0 GiB')).toBeInTheDocument();
+    expect(screen.getByText('70% · 7.0 TiB / 10.0 TiB')).toBeInTheDocument();
+    expect(screen.getByText('2.0 MiB/s')).toBeInTheDocument();
+    expect(screen.getByText('512.0 KiB/s')).toBeInTheDocument();
     expect(screen.getByText('48.2°C')).toBeInTheDocument();
     expect(screen.getByText('UP 2d 3h 4m')).toBeInTheDocument();
     expect(bar.querySelector('[data-ct-status="ok"]')).not.toBeNull();
@@ -200,9 +201,6 @@ describe('components/TelemetryBar & WeatherWidget', () => {
     const onRequestBrowserLocation = () => {
       /* noop */
     };
-    const onUseServerLocation = () => {
-      /* noop */
-    };
 
     const { rerender } = render(
       <WeatherWidget
@@ -210,9 +208,9 @@ describe('components/TelemetryBar & WeatherWidget', () => {
         isLoading={false}
         unit={unit}
         onToggleUnit={onToggleUnit}
-        locationMode="server"
+        locationMode="browser"
+        hasBrowserCoords={false}
         onRequestBrowserLocation={onRequestBrowserLocation}
-        onUseServerLocation={onUseServerLocation}
       />,
     );
 
@@ -233,12 +231,137 @@ describe('components/TelemetryBar & WeatherWidget', () => {
         unit="C"
         onToggleUnit={onToggleUnit}
         locationMode="browser"
+        hasBrowserCoords={true}
         onRequestBrowserLocation={onRequestBrowserLocation}
-        onUseServerLocation={onUseServerLocation}
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Switch to server location' })).toBeInTheDocument();
-    expect(screen.getByText('weather coordinates not configured')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh browser location' })).toBeInTheDocument();
+    expect(screen.getByText('Enable location for local weather')).toBeInTheDocument();
+
+    rerender(
+      <WeatherWidget
+        weather={makeWeather({
+          sourceState: 'missing',
+          temperatureCelsius: null,
+          conditionLabel: null,
+          degradedReason: 'weather coordinates not configured',
+        })}
+        isLoading={false}
+        unit="C"
+        onToggleUnit={onToggleUnit}
+        locationMode="browser"
+        isLocating={true}
+        onRequestBrowserLocation={onRequestBrowserLocation}
+      />,
+    );
+
+    expect(screen.getByText('Locating…')).toBeInTheDocument();
+  });
+});
+
+describe('hooks/useWeatherPreferences', () => {
+  const originalGeolocation = navigator.geolocation;
+
+  afterEach(() => {
+    window.localStorage.clear();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: originalGeolocation,
+      configurable: true,
+    });
+    vi.restoreAllMocks();
+  });
+
+  function mockGeolocation(getCurrentPosition: Geolocation['getCurrentPosition']) {
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition },
+      configurable: true,
+    });
+  }
+
+  it('defaults to browser location and auto-requests geolocation on mount, caching rounded coords', () => {
+    const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>((success) => {
+      success({
+        coords: { latitude: 37.7749, longitude: -122.4194 } as GeolocationCoordinates,
+        timestamp: Date.now(),
+        toJSON: () => ({}),
+      });
+    });
+    mockGeolocation(getCurrentPosition);
+
+    const { result } = renderHook(() => useWeatherPreferences());
+
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(result.current.locationMode).toBe('browser');
+    expect(result.current.hasBrowserCoords).toBe(true);
+    expect(result.current.coords).toMatchObject({ lat: 37.77, lon: -122.42 });
+    expect(result.current.locationError).toBeNull();
+    expect(window.localStorage.getItem('clocktower:weather-prefs:v2')).toContain('"lat":37.77');
+  });
+
+  it('migrates unit from legacy v1 prefs while defaulting locationMode to browser', () => {
+    window.localStorage.setItem(
+      'clocktower:weather-prefs:v1',
+      JSON.stringify({ unit: 'C', locationMode: 'server', coords: null }),
+    );
+    const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>();
+    mockGeolocation(getCurrentPosition);
+
+    const { result } = renderHook(() => useWeatherPreferences());
+
+    expect(result.current.unit).toBe('C');
+    expect(result.current.locationMode).toBe('browser');
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back silently on auto permission denial and persists fallback so remount does not re-prompt', () => {
+    const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>((_, error) => {
+      error?.({ code: 1, message: 'Permission denied' } as GeolocationPositionError);
+    });
+    mockGeolocation(getCurrentPosition);
+
+    const first = renderHook(() => useWeatherPreferences());
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(first.result.current.locationMode).toBe('server');
+    expect(first.result.current.hasBrowserCoords).toBe(false);
+    expect(first.result.current.locationError).toBeNull();
+    first.unmount();
+
+    const second = renderHook(() => useWeatherPreferences());
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(second.result.current.locationMode).toBe('server');
+  });
+
+  it('surfaces locationError on explicit denial and updates coords on explicit success', () => {
+    let deny = true;
+    const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>((success, error) => {
+      if (deny) {
+        error?.({ code: 1, message: 'Permission denied' } as GeolocationPositionError);
+      } else {
+        success({
+          coords: { latitude: 47.6062, longitude: -122.3321 } as GeolocationCoordinates,
+          timestamp: Date.now(),
+          toJSON: () => ({}),
+        });
+      }
+    });
+    mockGeolocation(getCurrentPosition);
+
+    const { result } = renderHook(() => useWeatherPreferences());
+    expect(result.current.locationError).toBeNull();
+
+    act(() => {
+      result.current.requestBrowserLocation();
+    });
+    expect(result.current.locationError).toBe('Location permission denied.');
+    expect(result.current.hasBrowserCoords).toBe(false);
+
+    deny = false;
+    act(() => {
+      result.current.requestBrowserLocation();
+    });
+    expect(result.current.locationError).toBeNull();
+    expect(result.current.hasBrowserCoords).toBe(true);
+    expect(result.current.coords).toMatchObject({ lat: 47.61, lon: -122.33 });
   });
 });

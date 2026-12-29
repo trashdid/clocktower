@@ -21,6 +21,26 @@ type RefreshFeedback =
   | { kind: 'error'; message: string }
   | null;
 
+const FLOATING_TAG_NAMES = new Set([
+  'latest',
+  'edge',
+  'nightly',
+  'main',
+  'master',
+  'dev',
+  'canary',
+  'rolling',
+  'unstable',
+]);
+
+function extractFloatingTagLabel(currentVersion: string): string | null {
+  const token = currentVersion.trim().replace(/^:/, '').split(/[\s(]/)[0]?.toLowerCase();
+  if (token && FLOATING_TAG_NAMES.has(token)) {
+    return token;
+  }
+  return null;
+}
+
 export function AdminUpdatesPanel({
   updates,
   isLoading,
@@ -259,6 +279,15 @@ export function AdminUpdatesPanel({
               <div className="flex flex-col gap-2">
                 {updates.items.map((item) => {
                   const releaseHref = safeUrl(item.releaseUrl);
+                  const isUnpinned = !item.pinned || item.severity === 'unpinned';
+                  const floatingTag = isUnpinned
+                    ? extractFloatingTagLabel(item.currentVersion)
+                    : null;
+                  const pinBadgeLabel = isUnpinned
+                    ? floatingTag
+                      ? `Unpinned (${floatingTag})`
+                      : 'Unpinned'
+                    : 'Pinned';
                   return (
                     <div
                       key={`${item.name}-${item.currentVersion}-${item.latestVersion}`}
@@ -276,40 +305,43 @@ export function AdminUpdatesPanel({
                           <span
                             data-ct-mono=""
                             style={{
-                              backgroundColor: item.pinned
-                                ? 'var(--ct-accent-primary-soft)'
-                                : 'var(--ct-status-warn-soft)',
-                              color: item.pinned
-                                ? 'var(--ct-accent-primary)'
-                                : 'var(--ct-status-warn)',
+                              backgroundColor: isUnpinned
+                                ? 'var(--ct-status-warn-soft)'
+                                : 'var(--ct-accent-primary-soft)',
+                              color: isUnpinned
+                                ? 'var(--ct-status-warn)'
+                                : 'var(--ct-accent-primary)',
                               borderRadius: 'var(--ct-radius-sm)',
                             }}
                             className="shrink-0 px-1.5 py-0.5 text-[10px] font-medium uppercase"
                           >
-                            {item.pinned ? 'Pinned' : 'Unpinned'}
+                            {pinBadgeLabel}
                           </span>
-                          {item.severity && item.severity !== 'unknown' && (
-                            <span
-                              data-ct-mono=""
-                              style={{
-                                backgroundColor:
-                                  item.severity === 'major'
-                                    ? 'var(--ct-status-error-soft, var(--ct-status-warn-soft))'
-                                    : 'var(--ct-bg-surface-elevated)',
-                                borderColor: 'var(--ct-border-subtle)',
-                                color:
-                                  item.severity === 'major'
-                                    ? 'var(--ct-status-error)'
-                                    : item.severity === 'minor'
-                                      ? 'var(--ct-status-warn)'
-                                      : 'var(--ct-text-secondary)',
-                                borderRadius: 'var(--ct-radius-sm)',
-                              }}
-                              className="shrink-0 border px-1.5 py-0.5 text-[10px] font-medium uppercase"
-                            >
-                              {item.severity}
-                            </span>
-                          )}
+                          {!isUnpinned &&
+                            item.severity &&
+                            item.severity !== 'unknown' &&
+                            item.severity !== 'unpinned' && (
+                              <span
+                                data-ct-mono=""
+                                style={{
+                                  backgroundColor:
+                                    item.severity === 'major'
+                                      ? 'var(--ct-status-error-soft, var(--ct-status-warn-soft))'
+                                      : 'var(--ct-bg-surface-elevated)',
+                                  borderColor: 'var(--ct-border-subtle)',
+                                  color:
+                                    item.severity === 'major'
+                                      ? 'var(--ct-status-error)'
+                                      : item.severity === 'minor'
+                                        ? 'var(--ct-status-warn)'
+                                        : 'var(--ct-text-secondary)',
+                                  borderRadius: 'var(--ct-radius-sm)',
+                                }}
+                                className="shrink-0 border px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                              >
+                                {item.severity}
+                              </span>
+                            )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-3">

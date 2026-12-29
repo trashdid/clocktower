@@ -714,8 +714,21 @@ components:
           type: integer
         totalBans:
           type: integer
+        currentlyFailed:
+          type: ["integer", "null"]
         status:
           type: string
+
+    GeoIpCountryDrop:
+      type: object
+      additionalProperties: false
+      required:
+        - country
+      properties:
+        country:
+          type: string
+        count:
+          type: ["integer", "null"]
 
     SecurityEvent:
       type: object
@@ -790,6 +803,12 @@ components:
           type: array
           items:
             type: string
+        geoIpAllowLan:
+          type: ["boolean", "null"]
+        geoIpDroppedCountries:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeoIpCountryDrop"
         degradedReason:
           type: ["string", "null"]
 
@@ -800,7 +819,6 @@ components:
         - name
         - tier
         - sizeBytes
-        - snapshotCount
         - status
       properties:
         name:
@@ -811,8 +829,11 @@ components:
           type: integer
           format: int64
         snapshotCount:
-          type: integer
+          type: ["integer", "null"]
         lastSnapshotAt:
+          type: ["string", "null"]
+          format: date-time
+        lastVerifyAt:
           type: ["string", "null"]
           format: date-time
         status:
@@ -899,6 +920,7 @@ components:
                 - patch
                 - minor
                 - major
+                - unpinned
                 - unknown
             - type: "null"
 

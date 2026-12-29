@@ -209,6 +209,80 @@ describe('components/OpsWorkspace', () => {
     expect(onBackToDashboard).toHaveBeenCalledTimes(1);
   });
 
+  it('renders high-threat security as warn with ban count instead of Error, reserving Error for sourceState=error', () => {
+    const highThreat: SecurityStatusResponse = {
+      ...SECURITY_ELEVATED,
+      sourceState: 'ok',
+      threatLevel: 'high',
+      activeBans: 336,
+    };
+    const { rerender } = render(
+      <OpsWorkspace
+        isAdmin
+        activeTab="security"
+        onSelectTab={vi.fn()}
+        onBackToDashboard={vi.fn()}
+        telemetry={TELEMETRY_OK}
+        telemetryLoading={false}
+        security={highThreat}
+        securityLoading={false}
+        backups={BACKUPS_OK}
+        backupsLoading={false}
+        updates={UPDATES_PENDING}
+        updatesLoading={false}
+        shortcuts={SHORTCUTS}
+        onTriggerUpdatesRefresh={vi.fn()}
+      />,
+    );
+
+    const secPill = document.querySelector('[data-ct-admin-pill="security"]') as HTMLButtonElement;
+    expect(secPill).toHaveAttribute('data-ct-status', 'warn');
+    expect(secPill).toHaveTextContent('336 bans');
+    expect(secPill).not.toHaveTextContent('Error');
+
+    rerender(
+      <OpsWorkspace
+        isAdmin
+        activeTab="security"
+        onSelectTab={vi.fn()}
+        onBackToDashboard={vi.fn()}
+        telemetry={TELEMETRY_OK}
+        telemetryLoading={false}
+        security={{ ...highThreat, activeBans: 0 }}
+        securityLoading={false}
+        backups={BACKUPS_OK}
+        backupsLoading={false}
+        updates={UPDATES_PENDING}
+        updatesLoading={false}
+        shortcuts={SHORTCUTS}
+        onTriggerUpdatesRefresh={vi.fn()}
+      />,
+    );
+    expect(secPill).toHaveAttribute('data-ct-status', 'warn');
+    expect(secPill).toHaveTextContent('High');
+
+    rerender(
+      <OpsWorkspace
+        isAdmin
+        activeTab="security"
+        onSelectTab={vi.fn()}
+        onBackToDashboard={vi.fn()}
+        telemetry={TELEMETRY_OK}
+        telemetryLoading={false}
+        security={{ ...highThreat, sourceState: 'error', threatLevel: 'unknown', activeBans: 0 }}
+        securityLoading={false}
+        backups={BACKUPS_OK}
+        backupsLoading={false}
+        updates={UPDATES_PENDING}
+        updatesLoading={false}
+        shortcuts={SHORTCUTS}
+        onTriggerUpdatesRefresh={vi.fn()}
+      />,
+    );
+    expect(secPill).toHaveAttribute('data-ct-status', 'error');
+    expect(secPill).toHaveTextContent('Error');
+  });
+
   it('renders Host Vitals tab only with zero admin DOM hooks for telemetry-group non-admins', () => {
     render(
       <OpsWorkspace
@@ -294,6 +368,16 @@ describe('components/AdminSecurityPanel', () => {
           crowdsecBlocklistCount: 15248,
           crowdsecEdgeDrops: 39,
           geoIpAllowedCountries: ['US', 'CA'],
+          geoIpAllowLan: true,
+          geoIpDroppedCountries: [
+            { country: 'RU', count: 42 },
+            { country: 'CN', count: 17 },
+            { country: 'NL' },
+          ],
+          jails: [
+            { name: 'sshd', activeBans: 2, totalBans: 29, status: 'alert' },
+            { name: 'npm-auth', activeBans: 1, totalBans: 11, currentlyFailed: 4, status: 'alert' },
+          ],
         }}
         isLoading={false}
       />,
@@ -301,7 +385,12 @@ describe('components/AdminSecurityPanel', () => {
 
     expect(screen.getByText('15,248')).toBeInTheDocument();
     expect(screen.getByText('39')).toBeInTheDocument();
-    expect(screen.getByText('Allowed: US, CA')).toBeInTheDocument();
+    expect(screen.getByText('Allowed: US, CA + LAN')).toBeInTheDocument();
+    expect(screen.getByText('RU')).toBeInTheDocument();
+    expect(screen.getByText('42')).toBeInTheDocument();
+    expect(screen.getByText('CN')).toBeInTheDocument();
+    expect(screen.getByText('NL')).toBeInTheDocument();
+    expect(screen.getByText(/Failed:/)).toHaveTextContent('Failed: 4');
   });
 });
 
@@ -343,6 +432,54 @@ describe('components/AdminBackupsPanel', () => {
     );
     expect(screen.getByText('(44s)')).toBeInTheDocument();
   });
+
+  it('distinguishes lastSnapshotAt from lastVerifyAt, hides omitted snapshotCount, and shows dynamic IEC totals', () => {
+    render(
+      <AdminBackupsPanel
+        backups={{
+          ...BACKUPS_OK,
+          repositories: [
+            {
+              name: 'tier1-hdd',
+              tier: 'HDD',
+              sizeBytes: 50 * 1024 ** 3,
+              snapshotCount: null,
+              lastSnapshotAt: null,
+              lastVerifyAt: '2026-12-27T05:10:00Z',
+              status: 'ok',
+            },
+            {
+              name: 'tier2-hdd',
+              tier: 'HDD',
+              sizeBytes: 7.2 * 1024 ** 3,
+              snapshotCount: null,
+              lastSnapshotAt: null,
+              lastVerifyAt: null,
+              status: 'ok',
+            },
+            {
+              name: 'tier1-nvme',
+              tier: 'NVMe',
+              sizeBytes: 1.3 * 1024 ** 3,
+              snapshotCount: 12,
+              lastSnapshotAt: '2026-12-28T22:00:00Z',
+              lastVerifyAt: '2026-12-27T05:10:00Z',
+              status: 'ok',
+            },
+          ],
+        }}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText(/Total:/)).toBeInTheDocument();
+    expect(screen.getByText('58.5 GiB')).toBeInTheDocument();
+    expect(screen.getByText(/HDD: 57\.2 GiB · NVMe: 1\.3 GiB/)).toBeInTheDocument();
+    expect(screen.getByText(/Last verified:/)).toBeInTheDocument();
+    expect(screen.getByText(/Last snapshot:/)).toBeInTheDocument();
+    expect(screen.getAllByText('Snapshots')).toHaveLength(1);
+    expect(screen.getByText('12')).toBeInTheDocument();
+  });
 });
 
 describe('components/AdminUpdatesPanel', () => {
@@ -377,7 +514,7 @@ describe('components/AdminUpdatesPanel', () => {
     expect(screen.getByText('jellyfin')).toBeInTheDocument();
     expect(screen.getByText('Pinned')).toBeInTheDocument();
     expect(screen.getByText('streamystats')).toBeInTheDocument();
-    expect(screen.getByText('Unpinned')).toBeInTheDocument();
+    expect(screen.getByText('Unpinned (latest)')).toBeInTheDocument();
 
     const releaseLinks = screen.getAllByRole('link', { name: /Release/i });
     expect(releaseLinks).toHaveLength(1);
@@ -431,6 +568,43 @@ describe('components/AdminUpdatesPanel', () => {
     expect(screen.getByText('All pinned services are up to date.')).toBeInTheDocument();
     expect(screen.getByText('50')).toBeInTheDocument();
     expect(screen.getByText('55')).toBeInTheDocument();
+  });
+
+  it('renders Unpinned (latest) badge cleanly without duplicate severity pill while preserving pinned severity pills', () => {
+    render(
+      <AdminUpdatesPanel
+        updates={{
+          sourceState: 'ok',
+          lastUpdated: '2026-12-29T05:00:00Z',
+          pendingCount: 2,
+          items: [
+            {
+              name: 'firefly',
+              currentVersion: '6.7.24',
+              latestVersion: '6.7.25',
+              pinned: true,
+              severity: 'patch',
+            },
+            {
+              name: 'app-floating',
+              currentVersion: 'latest',
+              latestVersion: 'latest (current)',
+              pinned: false,
+              severity: 'unpinned',
+              notes: 'Other',
+            },
+          ],
+        }}
+        isLoading={false}
+        onTriggerRefresh={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+    expect(screen.getByText('patch')).toBeInTheDocument();
+    expect(screen.getByText('Unpinned (latest)')).toBeInTheDocument();
+    expect(screen.queryByText(/^unpinned$/i)).toBeNull();
+    expect(screen.getByText('Other')).toBeInTheDocument();
   });
 
   it('suppresses up-to-date message when sourceState is error or missing', () => {

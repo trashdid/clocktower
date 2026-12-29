@@ -858,4 +858,100 @@ func TestStatusAdapters_RejectMissingTimestampAndMismatchedSchemas(t *testing.T)
 			t.Fatalf("expected minor severity, got %v", updResp.Items[1].Severity)
 		}
 	})
+
+	t.Run("v0.2.1 security, backup, and updates enhancements", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		now := time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC)
+
+		secFile := filepath.Join(dir, "sec-v021.json")
+		if err := os.WriteFile(secFile, []byte(`{
+			"generatedAt":"2026-12-29T17:55:00Z",
+			"status":"ok",
+			"fail2ban":{"enabled":true,"jails":[{"name":"auth","currentlyBanned":0,"totalBanned":2,"currentlyFailed":4}],"activeBans":[],"recentHistory":[]},
+			"crowdsec":{"enabled":true,"bouncerConnected":true,"activeDecisions":0},
+			"geoip2":{"enabled":true,"blockedRequests24h":91,"flaggedProbes":0,"allowedCountries":["US"],"allowLan":true,"droppedCountries":["RU",{"country":"CN","count":17},{"country":"   "}]}
+		}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		secResp := NewSecurityAdapter(SecurityOptions{Path: secFile, Now: fixedClock(now)}).GetStatus(context.Background())
+		if secResp.SourceState != api.SourceStateOk {
+			t.Fatalf("expected security ok, got %+v", secResp)
+		}
+		if len(secResp.Jails) != 1 || secResp.Jails[0].CurrentlyFailed == nil || *secResp.Jails[0].CurrentlyFailed != 4 {
+			t.Fatalf("expected currentlyFailed=4, got %+v", secResp.Jails)
+		}
+		if secResp.GeoIpAllowLan == nil || !*secResp.GeoIpAllowLan {
+			t.Fatalf("expected geoIpAllowLan=true, got %v", secResp.GeoIpAllowLan)
+		}
+		if secResp.GeoIpDroppedCountries == nil || len(*secResp.GeoIpDroppedCountries) != 2 {
+			t.Fatalf("expected 2 geoIpDroppedCountries, got %+v", secResp.GeoIpDroppedCountries)
+		}
+		drops := *secResp.GeoIpDroppedCountries
+		if drops[0].Country != "RU" || drops[0].Count != nil {
+			t.Fatalf("unexpected first drop: %+v", drops[0])
+		}
+		if drops[1].Country != "CN" || drops[1].Count == nil || *drops[1].Count != 17 {
+			t.Fatalf("unexpected second drop: %+v", drops[1])
+		}
+
+		bkpFile := filepath.Join(dir, "bkp-v021.json")
+		if err := os.WriteFile(bkpFile, []byte(`{
+			"generatedAt":"2026-12-29T17:00:00Z",
+			"status":"ok",
+			"lastNightlyRun":{"finishedAt":"2026-12-29T17:00:00Z","result":"ok","errors":[]},
+			"repositories":[
+				{"name":"repo-omitted","tier":"HDD","totalSizeBytes":1024,"lastVerifyAt":"2026-12-27T12:00:00Z","verifyStatus":"ok"},
+				{"name":"repo-zero","tier":"NVMe","totalSizeBytes":2048,"snapshotCount":0,"lastSnapshotAt":"2026-12-28T22:00:00Z","lastVerifyAt":"2026-12-27T12:00:00Z","verifyStatus":"ok"}
+			],
+			"weeklyVerifyDrill":{"lastRunAt":"2026-12-27T12:00:00Z","result":"ok"}
+		}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		bkpResp := NewBackupAdapter(BackupOptions{Path: bkpFile, Now: fixedClock(now)}).GetStatus(context.Background())
+		if bkpResp.SourceState != api.SourceStateOk || len(bkpResp.Repositories) != 2 {
+			t.Fatalf("unexpected backup response: %+v", bkpResp)
+		}
+		r0 := bkpResp.Repositories[0]
+		if r0.SnapshotCount != nil {
+			t.Fatalf("expected nil snapshotCount when omitted, got %v", *r0.SnapshotCount)
+		}
+		if r0.LastSnapshotAt != nil || r0.LastVerifyAt == nil {
+			t.Fatalf("expected lastVerifyAt separate from lastSnapshotAt on r0: %+v", r0)
+		}
+		r1 := bkpResp.Repositories[1]
+		if r1.SnapshotCount == nil || *r1.SnapshotCount != 0 {
+			t.Fatalf("expected explicit snapshotCount=0 on r1, got %v", r1.SnapshotCount)
+		}
+		if r1.LastSnapshotAt == nil || r1.LastVerifyAt == nil || r1.LastSnapshotAt.Equal(*r1.LastVerifyAt) {
+			t.Fatalf("expected distinct lastSnapshotAt and lastVerifyAt on r1: %+v", r1)
+		}
+
+		updFile := filepath.Join(dir, "upd-v021.json")
+		if err := os.WriteFile(updFile, []byte(`{
+			"generatedAt":"2026-12-29T17:00:00Z",
+			"status":"ok",
+			"pendingCount":3,
+			"outdatedServices":[
+				{"service":"semver-omitted","currentVersion":"6.7.24","latestVersion":"6.7.25","severity":"patch"},
+				{"service":"floating-omitted","currentVersion":"latest","latestVersion":"latest (current)","severity":"UNPINNED_LATEST"},
+				{"service":"explicit-unpinned","currentVersion":"1.2.3","latestVersion":"1.2.4","pinned":false,"severity":"patch"}
+			]
+		}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		updResp := NewUpdatesAdapter(UpdatesOptions{StatusPath: updFile, Now: fixedClock(now)}).GetStatus(context.Background())
+		if updResp.SourceState != api.SourceStateOk || len(updResp.Items) != 3 {
+			t.Fatalf("unexpected updates response: %+v", updResp)
+		}
+		if !updResp.Items[0].Pinned {
+			t.Fatalf("expected semver item with omitted pinned to default true: %+v", updResp.Items[0])
+		}
+		if updResp.Items[1].Pinned || updResp.Items[1].Severity == nil || *updResp.Items[1].Severity != api.UpdateItemSeverityUnpinned {
+			t.Fatalf("expected floating item unpinned with severity=unpinned: %+v", updResp.Items[1])
+		}
+		if updResp.Items[2].Pinned {
+			t.Fatalf("expected explicit pinned=false to be preserved: %+v", updResp.Items[2])
+		}
+	})
 }

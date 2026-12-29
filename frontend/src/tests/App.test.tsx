@@ -174,7 +174,7 @@ describe('App end-to-end dashboard', () => {
 
     const { unmount } = render(<App />);
 
-    await screen.findByText(/Root Admin/);
+    await screen.findByText(/Good .*, Root/);
     await screen.findByText('Grafana');
     await screen.findByText('Austin');
     await screen.findByText('14.5h');
@@ -267,7 +267,7 @@ describe('App end-to-end dashboard', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<App />);
 
-    await screen.findByText(/Bob Member/);
+    await screen.findByText(/Good .*, Bob/);
     await waitFor(() => {
       expect(requestedPaths).toContain('/api/v1/services');
       expect(requestedPaths).toContain('/api/v1/media/highlights');
