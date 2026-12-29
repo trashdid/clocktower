@@ -738,3 +738,40 @@ func TestConcurrentCatalogAndCustomCSS(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestIconHandlerETagAndNotModified(t *testing.T) {
+	dir := t.TempDir()
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>`
+	if err := os.WriteFile(filepath.Join(dir, "test.svg"), []byte(svg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewIconHandler(dir, discardLogger())
+
+	w1 := httptest.NewRecorder()
+	h.ServeIcon(w1, httptest.NewRequest(http.MethodGet, "/icons/test.svg", nil), "test.svg")
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w1.Code)
+	}
+	etag := w1.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("expected non-empty ETag header")
+	}
+	if got := w1.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Fatalf("expected Cache-Control no-cache, got %q", got)
+	}
+	if got := w1.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("expected nosniff, got %q", got)
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/icons/test.svg", nil)
+	req2.Header.Set("If-None-Match", etag)
+	w2 := httptest.NewRecorder()
+	h.ServeIcon(w2, req2, "test.svg")
+	if w2.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 Not Modified, got %d", w2.Code)
+	}
+	if w2.Body.Len() != 0 {
+		t.Fatalf("expected empty body on 304, got %d bytes", w2.Body.Len())
+	}
+}

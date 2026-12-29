@@ -282,7 +282,7 @@ func TestChallengerWeatherStaleVsColdErrorAndRace(t *testing.T) {
 	// Cold error -> SourceStateError with nil metrics
 	mode.Store(1)
 	pCold := NewWeatherProvider(WeatherOptions{URL: srv.URL, Lat: "40.7", Lon: "-74.0", Now: nowFn})
-	coldResp := pCold.GetWeather(context.Background())
+	coldResp := pCold.GetWeather(context.Background(), nil, nil)
 	if coldResp.SourceState != api.SourceStateError || coldResp.TemperatureCelsius != nil {
 		t.Fatalf("expected cold error with nil temp, got %+v", coldResp)
 	}
@@ -290,7 +290,7 @@ func TestChallengerWeatherStaleVsColdErrorAndRace(t *testing.T) {
 	// Warm fetch -> SourceStateOk with clamped humidity=100, wind=0
 	mode.Store(0)
 	pWarm := NewWeatherProvider(WeatherOptions{URL: srv.URL, Lat: "40.7", Lon: "-74.0", CacheTTL: 10 * time.Minute, Now: nowFn})
-	okResp := pWarm.GetWeather(context.Background())
+	okResp := pWarm.GetWeather(context.Background(), nil, nil)
 	if okResp.SourceState != api.SourceStateOk || *okResp.HumidityPercent != 100 || *okResp.WindSpeedKmh != 0 {
 		t.Fatalf("unexpected warm response: %+v", okResp)
 	}
@@ -300,14 +300,14 @@ func TestChallengerWeatherStaleVsColdErrorAndRace(t *testing.T) {
 	curNow = curNow.Add(11 * time.Minute)
 	mu.Unlock()
 	mode.Store(2)
-	staleResp := pWarm.GetWeather(context.Background())
+	staleResp := pWarm.GetWeather(context.Background(), nil, nil)
 	if staleResp.SourceState != api.SourceStateStale || staleResp.TemperatureCelsius == nil || *staleResp.TemperatureCelsius != 15.5 {
 		t.Fatalf("expected stale cache preservation, got %+v", staleResp)
 	}
 
 	// Recovery -> back to SourceStateOk and DegradedReason nil
 	mode.Store(0)
-	recResp := pWarm.GetWeather(context.Background())
+	recResp := pWarm.GetWeather(context.Background(), nil, nil)
 	if recResp.SourceState != api.SourceStateOk || recResp.DegradedReason != nil {
 		t.Fatalf("expected recovery to SourceStateOk, got %+v", recResp)
 	}

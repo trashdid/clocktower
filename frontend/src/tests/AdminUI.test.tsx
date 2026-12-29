@@ -252,7 +252,7 @@ describe('components/AdminSecurityPanel', () => {
     expect(screen.getByText('sshd unban 198.51.100.42')).toBeInTheDocument();
   });
 
-  it('renders degraded/error states gracefully', () => {
+  it('renders degraded/error states cleanly without misleading zeroed metrics', () => {
     const { rerender } = render(
       <AdminSecurityPanel
         security={{
@@ -272,8 +272,9 @@ describe('components/AdminSecurityPanel', () => {
     );
 
     expect(screen.getByText(/security status data could not be parsed/i)).toBeInTheDocument();
-    expect(screen.getByText('No Fail2Ban jails reported.')).toBeInTheDocument();
-    expect(screen.getByText('No recent security events recorded.')).toBeInTheDocument();
+    expect(screen.queryByText('No Fail2Ban jails reported.')).toBeNull();
+    expect(screen.queryByText('No recent security events recorded.')).toBeNull();
+    expect(screen.queryByText('Active Bans')).toBeNull();
 
     rerender(
       <AdminSecurityPanel
@@ -283,6 +284,24 @@ describe('components/AdminSecurityPanel', () => {
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Endpoint unreachable');
+  });
+
+  it('renders optional CrowdSec blocklist/edge drops and GeoIP2 allowed countries', () => {
+    render(
+      <AdminSecurityPanel
+        security={{
+          ...SECURITY_ELEVATED,
+          crowdsecBlocklistCount: 15248,
+          crowdsecEdgeDrops: 39,
+          geoIpAllowedCountries: ['US', 'CA'],
+        }}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText('15,248')).toBeInTheDocument();
+    expect(screen.getByText('39')).toBeInTheDocument();
+    expect(screen.getByText('Allowed: US, CA')).toBeInTheDocument();
   });
 });
 
@@ -315,6 +334,14 @@ describe('components/AdminBackupsPanel', () => {
 
     expect(screen.getByText(/backup or verification error reported/i)).toBeInTheDocument();
     expect(screen.getByText(/Backup Errors \(2\)/i)).toBeInTheDocument();
+    expect(screen.queryByText('Repositories (2)')).toBeNull();
+  });
+
+  it('renders optional backup durationSeconds when present', () => {
+    render(
+      <AdminBackupsPanel backups={{ ...BACKUPS_OK, durationSeconds: 44 }} isLoading={false} />,
+    );
+    expect(screen.getByText('(44s)')).toBeInTheDocument();
   });
 });
 
@@ -385,13 +412,15 @@ describe('components/AdminUpdatesPanel', () => {
     expect(onTriggerRefresh).toHaveBeenCalledTimes(3);
   });
 
-  it('renders calm up-to-date state when pendingCount is 0', () => {
+  it('renders calm up-to-date state when pendingCount is 0 and ok', () => {
     render(
       <AdminUpdatesPanel
         updates={{
           sourceState: 'ok',
           lastUpdated: '2026-12-29T05:00:00Z',
           pendingCount: 0,
+          totalChecked: 55,
+          upToDateCount: 50,
           items: [],
         }}
         isLoading={false}
@@ -400,6 +429,28 @@ describe('components/AdminUpdatesPanel', () => {
     );
 
     expect(screen.getByText('All pinned services are up to date.')).toBeInTheDocument();
+    expect(screen.getByText('50')).toBeInTheDocument();
+    expect(screen.getByText('55')).toBeInTheDocument();
+  });
+
+  it('suppresses up-to-date message when sourceState is error or missing', () => {
+    render(
+      <AdminUpdatesPanel
+        updates={{
+          sourceState: 'error',
+          pendingCount: 0,
+          items: [],
+          degradedReason: 'updates status missing required generatedAt timestamp',
+        }}
+        isLoading={false}
+        onTriggerRefresh={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/updates status missing required generatedAt timestamp/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('All pinned services are up to date.')).toBeNull();
   });
 });
 

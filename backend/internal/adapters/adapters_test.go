@@ -54,7 +54,7 @@ func TestStubTelemetryProvider(t *testing.T) {
 func TestStubWeatherProvider(t *testing.T) {
 	ctx := context.Background()
 
-	respDefault := (StubWeatherProvider{}).GetWeather(ctx)
+	respDefault := (StubWeatherProvider{}).GetWeather(ctx, nil, nil)
 	if respDefault.LocationName != "Home Server" {
 		t.Errorf("default LocationName = %q, want Home Server", respDefault.LocationName)
 	}
@@ -65,9 +65,15 @@ func TestStubWeatherProvider(t *testing.T) {
 		t.Error("expected non-empty DegradedReason")
 	}
 
-	respCustom := (StubWeatherProvider{LocationName: "  Portland  "}).GetWeather(ctx)
+	respCustom := (StubWeatherProvider{LocationName: "  Portland  "}).GetWeather(ctx, nil, nil)
 	if respCustom.LocationName != "Portland" {
 		t.Errorf("LocationName = %q, want Portland", respCustom.LocationName)
+	}
+
+	lat, lon := 42.33, -83.05
+	respBrowser := (StubWeatherProvider{LocationName: "  Portland  "}).GetWeather(ctx, &lat, &lon)
+	if respBrowser.LocationName != "Current Location" {
+		t.Errorf("LocationName = %q, want Current Location", respBrowser.LocationName)
 	}
 }
 

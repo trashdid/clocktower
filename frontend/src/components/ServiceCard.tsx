@@ -25,9 +25,11 @@ function extractHostname(rawUrl: string | null): string {
 
 export function ServiceCard({ service, variant = 'standard' }: ServiceCardProps) {
   const [iconError, setIconError] = useState(false);
+  const [iconLoaded, setIconLoaded] = useState(false);
 
   useEffect(() => {
     setIconError(false);
+    setIconLoaded(false);
   }, [service.icon]);
 
   const href = safeUrl(service.url);
@@ -46,8 +48,11 @@ export function ServiceCard({ service, variant = 'standard' }: ServiceCardProps)
             <img
               src={iconSrc}
               alt=""
+              onLoad={() => setIconLoaded(true)}
               onError={() => setIconError(true)}
-              className="h-full w-full object-contain"
+              className={`h-full w-full object-contain transition-opacity duration-150 ${
+                iconLoaded ? 'opacity-100' : 'opacity-0'
+              }`.trim()}
             />
           )}
         </div>
@@ -92,8 +97,11 @@ export function ServiceCard({ service, variant = 'standard' }: ServiceCardProps)
                 <img
                   src={iconSrc}
                   alt=""
+                  onLoad={() => setIconLoaded(true)}
                   onError={() => setIconError(true)}
-                  className="h-full w-full object-contain"
+                  className={`h-full w-full object-contain transition-opacity duration-150 ${
+                    iconLoaded ? 'opacity-100' : 'opacity-0'
+                  }`.trim()}
                 />
               )}
             </div>

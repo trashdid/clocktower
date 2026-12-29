@@ -177,6 +177,25 @@ paths:
       security:
         - ForwardAuthUser: []
         - SessionCookie: []
+      parameters:
+        - name: lat
+          in: query
+          required: false
+          description: Optional browser latitude (-90 to 90). Must be paired with lon.
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+        - name: lon
+          in: query
+          required: false
+          description: Optional browser longitude (-180 to 180). Must be paired with lat.
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
       responses:
         "200":
           description: Local weather snapshot (gracefully degraded if upstream unreachable)
@@ -184,6 +203,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WeatherResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
         "401":
           $ref: "#/components/responses/UnauthorizedError"
 
@@ -761,6 +782,14 @@ components:
           type: ["string", "null"]
         crowdsecDecisions:
           type: integer
+        crowdsecBlocklistCount:
+          type: ["integer", "null"]
+        crowdsecEdgeDrops:
+          type: ["integer", "null"]
+        geoIpAllowedCountries:
+          type: array
+          items:
+            type: string
         degradedReason:
           type: ["string", "null"]
 
@@ -822,6 +851,8 @@ components:
         lastVerifyAt:
           type: ["string", "null"]
           format: date-time
+        durationSeconds:
+          type: ["integer", "null"]
         verifyStatus:
           type: string
           enum:
@@ -861,6 +892,15 @@ components:
           type: ["string", "null"]
         notes:
           type: ["string", "null"]
+        severity:
+          anyOf:
+            - type: string
+              enum:
+                - patch
+                - minor
+                - major
+                - unknown
+            - type: "null"
 
     UpdatesStatusResponse:
       type: object
@@ -877,6 +917,10 @@ components:
           format: date-time
         pendingCount:
           type: integer
+        totalChecked:
+          type: ["integer", "null"]
+        upToDateCount:
+          type: ["integer", "null"]
         items:
           type: array
           items:

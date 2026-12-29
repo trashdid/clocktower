@@ -5,11 +5,14 @@ import {
   CloudRain,
   CloudSnow,
   Droplets,
+  LocateFixed,
+  MapPin,
   Moon,
   Sun,
   Wind,
 } from 'lucide-react';
 import type { WeatherResponse } from '../api/types';
+import type { WeatherLocationMode, WeatherUnit } from '../hooks/useWeatherPreferences';
 import { StatusBadge } from './StatusBadge';
 
 export interface WeatherWidgetProps {
@@ -17,6 +20,99 @@ export interface WeatherWidgetProps {
   isLoading: boolean;
   isStale?: boolean;
   error?: Error | null;
+  unit?: WeatherUnit;
+  onToggleUnit?: () => void;
+  locationMode?: WeatherLocationMode;
+  isLocating?: boolean;
+  locationError?: string | null;
+  onRequestBrowserLocation?: () => void;
+  onUseServerLocation?: () => void;
+}
+
+function formatTempValue(celsius: number, unit: WeatherUnit): string {
+  if (unit === 'F') {
+    return `${Math.round((celsius * 9) / 5 + 32)}°F`;
+  }
+  return `${celsius.toFixed(1)}°C`;
+}
+
+function formatWindValue(kmh: number, unit: WeatherUnit): string {
+  if (unit === 'F') {
+    return `${Math.round(kmh * 0.621371)} mph`;
+  }
+  return `${Math.round(kmh)} km/h`;
+}
+
+function WeatherControls({
+  unit,
+  onToggleUnit,
+  locationMode,
+  isLocating,
+  onRequestBrowserLocation,
+  onUseServerLocation,
+}: {
+  unit: WeatherUnit;
+  onToggleUnit?: () => void;
+  locationMode: WeatherLocationMode;
+  isLocating: boolean;
+  onRequestBrowserLocation?: () => void;
+  onUseServerLocation?: () => void;
+}) {
+  if (!onToggleUnit && !onRequestBrowserLocation && !onUseServerLocation) {
+    return null;
+  }
+
+  const isBrowser = locationMode === 'browser';
+  const showLocationToggle = isBrowser
+    ? Boolean(onUseServerLocation)
+    : Boolean(onRequestBrowserLocation);
+
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {showLocationToggle && (
+        <button
+          type="button"
+          onClick={isBrowser ? onUseServerLocation : onRequestBrowserLocation}
+          disabled={isLocating}
+          aria-label={isBrowser ? 'Switch to server location' : 'Use browser location'}
+          title={
+            isBrowser ? 'Using browser location (click for server default)' : 'Use browser location'
+          }
+          className="ct-btn-icon h-5 w-5 cursor-pointer"
+        >
+          {isBrowser ? (
+            <MapPin
+              className="h-3 w-3"
+              style={{ color: 'var(--ct-accent-primary)' }}
+              aria-hidden="true"
+            />
+          ) : (
+            <LocateFixed
+              className={`h-3 w-3 ${isLocating ? 'animate-pulse' : ''}`.trim()}
+              aria-hidden="true"
+            />
+          )}
+        </button>
+      )}
+      {onToggleUnit && (
+        <button
+          type="button"
+          onClick={onToggleUnit}
+          aria-label="Toggle temperature unit"
+          title={`Switch to °${unit === 'F' ? 'C' : 'F'}`}
+          data-ct-mono=""
+          style={{
+            color: 'var(--ct-text-muted)',
+            borderColor: 'var(--ct-border-subtle)',
+            borderRadius: 'var(--ct-radius-sm)',
+          }}
+          className="cursor-pointer border px-1 py-0.5 text-[9.5px] leading-none font-medium hover:opacity-90"
+        >
+          °{unit}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function WeatherConditionIcon({
@@ -56,6 +152,13 @@ export function WeatherWidget({
   isLoading,
   isStale = false,
   error = null,
+  unit = 'C',
+  onToggleUnit,
+  locationMode = 'server',
+  isLocating = false,
+  locationError = null,
+  onRequestBrowserLocation,
+  onUseServerLocation,
 }: WeatherWidgetProps) {
   if (isLoading && !weather) {
     return (
@@ -74,15 +177,36 @@ export function WeatherWidget({
     );
   }
 
+  const controls = (
+    <WeatherControls
+      unit={unit}
+      onToggleUnit={onToggleUnit}
+      locationMode={locationMode}
+      isLocating={isLocating}
+      onRequestBrowserLocation={onRequestBrowserLocation}
+      onUseServerLocation={onUseServerLocation}
+    />
+  );
+
   if (!weather) {
     return (
       <section
         data-ct-weather-widget=""
         aria-label="Weather"
-        className="flex min-h-[48px] items-center justify-between gap-2 px-5 py-2.5 text-xs"
+        className="flex min-h-[48px] flex-col justify-center gap-1 px-5 py-2.5 text-xs"
       >
-        <span style={{ color: 'var(--ct-text-muted)' }}>Weather unavailable</span>
-        <StatusBadge status={error ? 'error' : 'missing'} compact />
+        <div className="flex items-center justify-between gap-2">
+          <span style={{ color: 'var(--ct-text-muted)' }}>Weather unavailable</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {controls}
+            <StatusBadge status={error ? 'error' : 'missing'} compact />
+          </div>
+        </div>
+        {locationError && (
+          <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[11px]">
+            {locationError}
+          </p>
+        )}
       </section>
     );
   }
@@ -95,12 +219,22 @@ export function WeatherWidget({
       <section
         data-ct-weather-widget=""
         aria-label="Weather"
-        className="flex min-h-[48px] items-center justify-between gap-2 px-5 py-2.5 text-xs"
+        className="flex min-h-[48px] flex-col justify-center gap-1 px-5 py-2.5 text-xs"
       >
-        <span style={{ color: 'var(--ct-text-muted)' }} className="truncate">
-          {weather.degradedReason ?? 'Weather unavailable'}
-        </span>
-        <StatusBadge status={effectiveState} compact />
+        <div className="flex items-center justify-between gap-2">
+          <span style={{ color: 'var(--ct-text-muted)' }} className="truncate">
+            {weather.degradedReason ?? 'Weather unavailable'}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {controls}
+            <StatusBadge status={effectiveState} compact />
+          </div>
+        </div>
+        {locationError && (
+          <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[11px]">
+            {locationError}
+          </p>
+        )}
       </section>
     );
   }
@@ -122,7 +256,7 @@ export function WeatherWidget({
                 className="text-[18px] leading-none font-medium"
               >
                 {hasMetrics && weather.temperatureCelsius != null
-                  ? `${weather.temperatureCelsius.toFixed(1)}°C`
+                  ? formatTempValue(weather.temperatureCelsius, unit)
                   : 'N/A'}
               </span>
               <span
@@ -152,36 +286,44 @@ export function WeatherWidget({
           </div>
         </div>
 
-        {hasMetrics && (
-          <div
-            data-ct-mono=""
-            style={{ color: 'var(--ct-text-muted)' }}
-            className="flex shrink-0 flex-col items-end gap-0.5 text-[11px]"
-          >
-            {weather.windSpeedKmh != null && (
-              <span className="inline-flex items-center gap-1">
-                <Wind
-                  className="h-3 w-3"
-                  style={{ color: 'var(--ct-accent-tertiary)' }}
-                  aria-hidden="true"
-                />
-                <span>{Math.round(weather.windSpeedKmh)} km/h</span>
-              </span>
-            )}
-            {weather.humidityPercent != null && (
-              <span className="inline-flex items-center gap-1">
-                <Droplets
-                  className="h-3 w-3"
-                  style={{ color: 'var(--ct-accent-tertiary)' }}
-                  aria-hidden="true"
-                />
-                <span>{Math.round(weather.humidityPercent)}%</span>
-              </span>
-            )}
-          </div>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {controls}
+          {hasMetrics && (
+            <div
+              data-ct-mono=""
+              style={{ color: 'var(--ct-text-muted)' }}
+              className="flex shrink-0 flex-col items-end gap-0.5 text-[11px]"
+            >
+              {weather.windSpeedKmh != null && (
+                <span className="inline-flex items-center gap-1">
+                  <Wind
+                    className="h-3 w-3"
+                    style={{ color: 'var(--ct-accent-tertiary)' }}
+                    aria-hidden="true"
+                  />
+                  <span>{formatWindValue(weather.windSpeedKmh, unit)}</span>
+                </span>
+              )}
+              {weather.humidityPercent != null && (
+                <span className="inline-flex items-center gap-1">
+                  <Droplets
+                    className="h-3 w-3"
+                    style={{ color: 'var(--ct-accent-tertiary)' }}
+                    aria-hidden="true"
+                  />
+                  <span>{Math.round(weather.humidityPercent)}%</span>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
+      {locationError && (
+        <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[11px]">
+          {locationError}
+        </p>
+      )}
       {weather.degradedReason && (
         <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[11px]">
           {weather.degradedReason}

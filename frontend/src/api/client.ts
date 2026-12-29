@@ -32,6 +32,11 @@ export interface ApiRequestOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface WeatherRequestOptions extends ApiRequestOptions {
+  lat?: number;
+  lon?: number;
+}
+
 function isErrorResponse(value: unknown): value is ErrorResponse {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -110,7 +115,16 @@ export function getTelemetry(options?: ApiRequestOptions): Promise<TelemetryResp
   return apiGet<TelemetryResponse>('/api/v1/telemetry', options);
 }
 
-export function getWeather(options?: ApiRequestOptions): Promise<WeatherResponse> {
+export function getWeather(options?: WeatherRequestOptions): Promise<WeatherResponse> {
+  const hasLat = typeof options?.lat === 'number' && Number.isFinite(options.lat);
+  const hasLon = typeof options?.lon === 'number' && Number.isFinite(options.lon);
+  if (hasLat && hasLon) {
+    const params = new URLSearchParams({
+      lat: String(options.lat),
+      lon: String(options.lon),
+    });
+    return apiGet<WeatherResponse>(`/api/v1/weather?${params.toString()}`, options);
+  }
   return apiGet<WeatherResponse>('/api/v1/weather', options);
 }
 

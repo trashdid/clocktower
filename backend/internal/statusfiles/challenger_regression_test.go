@@ -78,14 +78,17 @@ func TestChallengerMediaSecurityAndFIFOBoundaries(t *testing.T) {
 	t.Run("media allows empty username in file but strictly rejects mismatched username", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "alice.json"), []byte(`{"hoursWatched": 10}`), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "alice.json"), []byte(`{"lastUpdated":"2026-12-28T22:00:00Z","hoursWatched": 10}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "bob.json"), []byte(`{"username":"alice","hoursWatched": 99}`), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "bob.json"), []byte(`{"username":"alice","lastUpdated":"2026-12-28T22:00:00Z","hoursWatched": 99}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
-		m := NewMediaHighlightsAdapter(MediaHighlightsOptions{Dir: dir})
+		m := NewMediaHighlightsAdapter(MediaHighlightsOptions{
+			Dir: dir,
+			Now: fixedClock(time.Date(2026, 12, 28, 22, 30, 0, 0, time.UTC)),
+		})
 		if r := m.GetForUser(context.Background(), "alice"); r.SourceState != api.SourceStateOk || r.HoursWatched == nil || *r.HoursWatched != 10 {
 			t.Fatalf("alice empty-username payload failed: %+v", r)
 		}

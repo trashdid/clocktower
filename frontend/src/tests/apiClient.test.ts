@@ -98,6 +98,24 @@ describe('api/client', () => {
     expect(weather.locationName).toBe('Home');
     expect(media.totalPlays).toBe(8);
 
+    const browserWeatherFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        sourceState: 'ok',
+        locationName: 'Current Location',
+        temperatureCelsius: 19,
+      }),
+    );
+    const browserWeather = await getWeather({
+      fetchImpl: browserWeatherFetch,
+      lat: 42.33,
+      lon: -83.05,
+    });
+    expect(browserWeather.locationName).toBe('Current Location');
+    expect(browserWeatherFetch).toHaveBeenCalledWith(
+      '/api/v1/weather?lat=42.33&lon=-83.05',
+      expect.objectContaining({ method: 'GET' }),
+    );
+
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/me',
       expect.objectContaining({

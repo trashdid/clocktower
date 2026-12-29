@@ -182,20 +182,54 @@ export function AdminUpdatesPanel({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error?.message ?? 'Service updates report is currently unavailable.'}</span>
         </div>
+      ) : updates.sourceState === 'error' || updates.sourceState === 'missing' ? (
+        <div
+          role="status"
+          className={`ct-admin-alert flex items-start gap-2.5 p-3 text-xs ${
+            updates.sourceState === 'error' ? 'ct-admin-alert-error' : 'ct-admin-alert-warn'
+          }`.trim()}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <span className="font-medium capitalize">{updates.sourceState} state: </span>
+            <span>{degradedMessage ?? 'Service updates data is unavailable.'}</span>
+          </div>
+        </div>
       ) : (
         <>
           {(updates.sourceState !== 'ok' || isStale || degradedMessage) && (
             <div
               role="status"
-              className={`ct-admin-alert flex items-start gap-2.5 p-3 text-xs ${
-                updates.sourceState === 'error' ? 'ct-admin-alert-error' : 'ct-admin-alert-warn'
-              }`.trim()}
+              className="ct-admin-alert ct-admin-alert-warn flex items-start gap-2.5 p-3 text-xs"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
                 <span className="font-medium capitalize">{updates.sourceState} state: </span>
                 <span>{degradedMessage ?? 'Service updates data is degraded.'}</span>
               </div>
+            </div>
+          )}
+
+          {(updates.totalChecked != null || updates.upToDateCount != null) && (
+            <div
+              data-ct-mono=""
+              style={{ color: 'var(--ct-text-secondary)' }}
+              className="ct-admin-panel flex flex-wrap items-center gap-4 px-4 py-2.5 text-xs"
+            >
+              {updates.upToDateCount != null && (
+                <span>
+                  Up to date:{' '}
+                  <strong style={{ color: 'var(--ct-status-ok)' }}>{updates.upToDateCount}</strong>
+                </span>
+              )}
+              {updates.totalChecked != null && (
+                <span>
+                  Total checked:{' '}
+                  <strong style={{ color: 'var(--ct-text-primary)' }}>
+                    {updates.totalChecked}
+                  </strong>
+                </span>
+              )}
             </div>
           )}
 
@@ -254,6 +288,28 @@ export function AdminUpdatesPanel({
                           >
                             {item.pinned ? 'Pinned' : 'Unpinned'}
                           </span>
+                          {item.severity && item.severity !== 'unknown' && (
+                            <span
+                              data-ct-mono=""
+                              style={{
+                                backgroundColor:
+                                  item.severity === 'major'
+                                    ? 'var(--ct-status-error-soft, var(--ct-status-warn-soft))'
+                                    : 'var(--ct-bg-surface-elevated)',
+                                borderColor: 'var(--ct-border-subtle)',
+                                color:
+                                  item.severity === 'major'
+                                    ? 'var(--ct-status-error)'
+                                    : item.severity === 'minor'
+                                      ? 'var(--ct-status-warn)'
+                                      : 'var(--ct-text-secondary)',
+                                borderRadius: 'var(--ct-radius-sm)',
+                              }}
+                              className="shrink-0 border px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                            >
+                              {item.severity}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-3">

@@ -98,16 +98,48 @@ export function AdminBackupsPanel({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error?.message ?? 'Backup & DR status is currently unavailable.'}</span>
         </div>
+      ) : backups.sourceState === 'error' || backups.sourceState === 'missing' ? (
+        <div className="flex flex-col gap-3">
+          <div
+            role="status"
+            className={`ct-admin-alert flex items-start gap-2.5 p-3 text-xs ${
+              backups.sourceState === 'error' || backups.overallStatus === 'error'
+                ? 'ct-admin-alert-error'
+                : 'ct-admin-alert-warn'
+            }`.trim()}
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <span className="font-medium capitalize">{backups.sourceState} state: </span>
+              <span>{degradedMessage ?? 'Backup status data is unavailable.'}</span>
+            </div>
+          </div>
+
+          {backups.errors.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3
+                data-ct-mono=""
+                style={{ color: 'var(--ct-status-error)' }}
+                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+              >
+                Backup Errors ({backups.errors.length})
+              </h3>
+              <ul className="ct-admin-alert ct-admin-alert-error flex flex-col gap-1.5 p-3.5 text-xs">
+                {backups.errors.map((errText, idx) => (
+                  <li key={idx} className="leading-relaxed">
+                    {errText}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       ) : (
         <>
           {(backups.sourceState !== 'ok' || isStale || degradedMessage) && (
             <div
               role="status"
-              className={`ct-admin-alert flex items-start gap-2.5 p-3 text-xs ${
-                backups.sourceState === 'error' || backups.overallStatus === 'error'
-                  ? 'ct-admin-alert-error'
-                  : 'ct-admin-alert-warn'
-              }`.trim()}
+              className="ct-admin-alert ct-admin-alert-warn flex items-start gap-2.5 p-3 text-xs"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
@@ -138,13 +170,24 @@ export function AdminBackupsPanel({
               >
                 Last Run
               </span>
-              <span
-                data-ct-mono=""
-                style={{ color: 'var(--ct-text-primary)' }}
-                className="text-xs font-medium"
-              >
-                {formatDateTime(backups.lastRunAt)}
-              </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span
+                  data-ct-mono=""
+                  style={{ color: 'var(--ct-text-primary)' }}
+                  className="text-xs font-medium"
+                >
+                  {formatDateTime(backups.lastRunAt)}
+                </span>
+                {backups.durationSeconds != null && (
+                  <span
+                    data-ct-mono=""
+                    style={{ color: 'var(--ct-text-muted)' }}
+                    className="text-[11px]"
+                  >
+                    ({backups.durationSeconds}s)
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="ct-admin-panel flex flex-col gap-1.5 p-3.5">

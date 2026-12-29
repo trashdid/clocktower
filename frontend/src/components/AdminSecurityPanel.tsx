@@ -110,14 +110,25 @@ export function AdminSecurityPanel({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error?.message ?? 'Security & IPS status is currently unavailable.'}</span>
         </div>
+      ) : security.sourceState === 'error' || security.sourceState === 'missing' ? (
+        <div
+          role="status"
+          className={`ct-admin-alert flex items-start gap-2.5 p-3 text-xs ${
+            security.sourceState === 'error' ? 'ct-admin-alert-error' : 'ct-admin-alert-warn'
+          }`.trim()}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <span className="font-medium capitalize">{security.sourceState} state: </span>
+            <span>{degradedMessage ?? 'Security status data is unavailable.'}</span>
+          </div>
+        </div>
       ) : (
         <>
           {(security.sourceState !== 'ok' || isStale || degradedMessage) && (
             <div
               role="status"
-              className={`ct-admin-alert flex items-start gap-2.5 p-3 text-xs ${
-                security.sourceState === 'error' ? 'ct-admin-alert-error' : 'ct-admin-alert-warn'
-              }`.trim()}
+              className="ct-admin-alert ct-admin-alert-warn flex items-start gap-2.5 p-3 text-xs"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
@@ -203,6 +214,15 @@ export function AdminSecurityPanel({
               >
                 {security.geoIpDrops24h}
               </span>
+              {security.geoIpAllowedCountries && security.geoIpAllowedCountries.length > 0 && (
+                <span
+                  data-ct-mono=""
+                  style={{ color: 'var(--ct-text-muted)' }}
+                  className="text-[10px]"
+                >
+                  Allowed: {security.geoIpAllowedCountries.join(', ')}
+                </span>
+              )}
             </div>
           </div>
 
@@ -227,12 +247,34 @@ export function AdminSecurityPanel({
                 label={security.crowdsecStatus ?? 'unknown'}
               />
             </div>
-            <span data-ct-mono="" style={{ color: 'var(--ct-text-secondary)' }} className="text-xs">
-              Active decisions:{' '}
-              <strong style={{ color: 'var(--ct-text-primary)' }}>
-                {security.crowdsecDecisions}
-              </strong>
-            </span>
+            <div
+              data-ct-mono=""
+              style={{ color: 'var(--ct-text-secondary)' }}
+              className="flex flex-wrap items-center gap-3 text-xs"
+            >
+              <span>
+                Active decisions:{' '}
+                <strong style={{ color: 'var(--ct-text-primary)' }}>
+                  {security.crowdsecDecisions}
+                </strong>
+              </span>
+              {security.crowdsecBlocklistCount != null && (
+                <span>
+                  Blocklist:{' '}
+                  <strong style={{ color: 'var(--ct-text-primary)' }}>
+                    {security.crowdsecBlocklistCount.toLocaleString()}
+                  </strong>
+                </span>
+              )}
+              {security.crowdsecEdgeDrops != null && (
+                <span>
+                  Edge drops:{' '}
+                  <strong style={{ color: 'var(--ct-text-primary)' }}>
+                    {security.crowdsecEdgeDrops.toLocaleString()}
+                  </strong>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

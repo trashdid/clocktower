@@ -10,6 +10,7 @@ import { ViewSwitcher, type OpsTabId, type WorkspaceView } from './components/Vi
 import { WeatherWidget } from './components/WeatherWidget';
 import { WidgetRail } from './components/WidgetRail';
 import { useDashboardData } from './hooks/useDashboardData';
+import { useWeatherPreferences } from './hooks/useWeatherPreferences';
 import { useWidgetPreferences, type WidgetId } from './hooks/useWidgetPreferences';
 import {
   deriveBackupsPillStatus,
@@ -27,6 +28,8 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 export function App() {
+  const weatherPrefs = useWeatherPreferences();
+
   const {
     authStatus,
     authResolution,
@@ -42,7 +45,9 @@ export function App() {
     triggerUpdatesRefresh,
     refreshAll,
     retryAuth,
-  } = useDashboardData();
+  } = useDashboardData({
+    weatherCoords: weatherPrefs.coords,
+  });
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -290,6 +295,13 @@ export function App() {
             isLoading={weather.isLoading}
             isStale={weather.isStale}
             error={weather.error}
+            unit={weatherPrefs.unit}
+            onToggleUnit={weatherPrefs.toggleUnit}
+            locationMode={weatherPrefs.locationMode}
+            isLocating={weatherPrefs.isLocating}
+            locationError={weatherPrefs.locationError}
+            onRequestBrowserLocation={weatherPrefs.requestBrowserLocation}
+            onUseServerLocation={weatherPrefs.useServerLocation}
           />
         );
       case 'media':

@@ -158,51 +158,60 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
         )}
       </div>
 
-      {/* Title Readout */}
-      {(primaryTitle || secondaryTopTitle) && (
-        <div className="flex min-w-0 flex-col gap-0.5">
-          {primaryTitle && (
-            <div
-              style={{ color: 'var(--ct-text-primary)' }}
-              className="truncate text-[13px] leading-snug font-medium"
-            >
-              {primaryTitle}
+      {/* Title Readout & Empty Fallback */}
+      {!primaryTitle && !secondaryTopTitle && stats.length === 0 ? (
+        <p style={{ color: 'var(--ct-text-muted)' }} className="text-[11.5px]">
+          No recent media activity recorded.
+        </p>
+      ) : (
+        <>
+          {(primaryTitle || secondaryTopTitle) && (
+            <div className="flex min-w-0 flex-col gap-0.5">
+              {primaryTitle && (
+                <div
+                  style={{ color: 'var(--ct-text-primary)' }}
+                  className="truncate text-[13px] leading-snug font-medium"
+                >
+                  {primaryTitle}
+                </div>
+              )}
+              {secondaryTopTitle && (
+                <div style={{ color: 'var(--ct-text-muted)' }} className="truncate text-[11px]">
+                  Top:{' '}
+                  <span style={{ color: 'var(--ct-text-secondary)' }}>{secondaryTopTitle}</span>
+                </div>
+              )}
             </div>
           )}
-          {secondaryTopTitle && (
-            <div style={{ color: 'var(--ct-text-muted)' }} className="truncate text-[11px]">
-              Top: <span style={{ color: 'var(--ct-text-secondary)' }}>{secondaryTopTitle}</span>
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* Compact 4-up Tabular Micro-Grid */}
-      {stats.length > 0 && (
-        <div className="grid grid-cols-4 gap-2 pt-0.5">
-          {stats.map((item, idx) => (
-            <div
-              key={item.label}
-              style={{ borderColor: 'var(--ct-border-subtle)' }}
-              className={`flex min-w-0 flex-col ${idx > 0 ? 'border-l pl-2' : ''}`.trim()}
-            >
-              <span
-                data-ct-mono=""
-                style={{ color: 'var(--ct-text-primary)' }}
-                className="truncate text-xs leading-tight font-medium"
-              >
-                {item.value}
-              </span>
-              <span
-                data-ct-mono=""
-                style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[9.5px] tracking-[0.08em] uppercase"
-              >
-                {item.label}
-              </span>
+          {/* Compact 4-up Tabular Micro-Grid */}
+          {stats.length > 0 && (
+            <div className="grid grid-cols-4 gap-2 pt-0.5">
+              {stats.map((item, idx) => (
+                <div
+                  key={item.label}
+                  style={{ borderColor: 'var(--ct-border-subtle)' }}
+                  className={`flex min-w-0 flex-col ${idx > 0 ? 'border-l pl-2' : ''}`.trim()}
+                >
+                  <span
+                    data-ct-mono=""
+                    style={{ color: 'var(--ct-text-primary)' }}
+                    className="truncate text-xs leading-tight font-medium"
+                  >
+                    {item.value}
+                  </span>
+                  <span
+                    data-ct-mono=""
+                    style={{ color: 'var(--ct-text-muted)' }}
+                    className="text-[9.5px] tracking-[0.08em] uppercase"
+                  >
+                    {item.label}
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
 
       {media.degradedReason && (

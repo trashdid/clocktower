@@ -855,7 +855,7 @@ func TestUserStubEndpointsAndHandlerDefenseInDepth(t *testing.T) {
 		h.GetMe,
 		h.GetServices,
 		h.GetTelemetry,
-		h.GetWeather,
+		func(w http.ResponseWriter, r *http.Request) { h.GetWeather(w, r, api.GetWeatherParams{}) },
 		h.GetMediaHighlights,
 		h.GetAdminSecurity,
 		h.GetAdminBackups,
@@ -882,5 +882,44 @@ func TestUserStubEndpointsAndHandlerDefenseInDepth(t *testing.T) {
 		rec := httptest.NewRecorder()
 		fn(rec, httptest.NewRequest(http.MethodGet, "/", nil).WithContext(nonAdminCtx))
 		assertJSONError(t, rec, http.StatusForbidden, "forbidden")
+	}
+}
+
+func TestWeatherQueryParamValidation(t *testing.T) {
+	router := newTestRouter(t, func(d *Dependencies) {
+		d.Weather = adapters.StubWeatherProvider{
+			LocationName: "Home Server",
+		}
+	})
+
+	for _, target := range []string{
+		"/api/v1/weather?lat=42.3",
+		"/api/v1/weather?lon=-83.0",
+		"/api/v1/weather?lat=95&lon=0",
+		"/api/v1/weather?lat=0&lon=190",
+		"/api/v1/weather?lat=notanumber&lon=0",
+	} {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Header.Set(config.DefaultAuthHeaderUser, "bob")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d (%s)", target, rec.Code, rec.Body.String())
+		}
+	}
+
+	reqOK := httptest.NewRequest(http.MethodGet, "/api/v1/weather?lat=42.33&lon=-83.05", nil)
+	reqOK.Header.Set(config.DefaultAuthHeaderUser, "bob")
+	recOK := httptest.NewRecorder()
+	router.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("valid weather coords: expected 200, got %d (%s)", recOK.Code, recOK.Body.String())
+	}
+	var wr api.WeatherResponse
+	if err := json.Unmarshal(recOK.Body.Bytes(), &wr); err != nil {
+		t.Fatalf("unmarshal weather response: %v", err)
+	}
+	if wr.LocationName != "Current Location" {
+		t.Errorf("expected LocationName 'Current Location', got %q", wr.LocationName)
 	}
 }

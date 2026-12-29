@@ -89,6 +89,10 @@ func (a *SecurityAdapter) GetStatus(ctx context.Context) api.SecurityStatusRespo
 		return securityFallback(api.SourceStateError, "security status data could not be parsed")
 	}
 
+	if data.LastUpdated == nil {
+		return securityFallback(api.SourceStateError, "status payload missing required timestamp")
+	}
+
 	jails := data.Jails
 	if jails == nil {
 		jails = []api.SecurityJail{}
@@ -111,19 +115,29 @@ func (a *SecurityAdapter) GetStatus(ctx context.Context) api.SecurityStatusRespo
 		degradedReason = strPtr("security status data is stale")
 	}
 
+	var allowedCountries *[]string
+	if len(data.GeoIPAllowedCountries) > 0 {
+		copied := make([]string, len(data.GeoIPAllowedCountries))
+		copy(copied, data.GeoIPAllowedCountries)
+		allowedCountries = &copied
+	}
+
 	return api.SecurityStatusResponse{
-		SourceState:       sourceState,
-		LastUpdated:       data.LastUpdated,
-		ThreatLevel:       threatLevel,
-		ActiveBans:        data.ActiveBans,
-		TotalBans24h:      data.TotalBans24h,
-		FlaggedProbes24h:  data.FlaggedProbes24h,
-		GeoIpDrops24h:     data.GeoIPDrops24h,
-		Jails:             jails,
-		RecentEvents:      events,
-		CrowdsecStatus:    nonEmptyPtr(data.CrowdsecStatus),
-		CrowdsecDecisions: data.CrowdsecDecisions,
-		DegradedReason:    degradedReason,
+		SourceState:            sourceState,
+		LastUpdated:            data.LastUpdated,
+		ThreatLevel:            threatLevel,
+		ActiveBans:             data.ActiveBans,
+		TotalBans24h:           data.TotalBans24h,
+		FlaggedProbes24h:       data.FlaggedProbes24h,
+		GeoIpDrops24h:          data.GeoIPDrops24h,
+		GeoIpAllowedCountries:  allowedCountries,
+		Jails:                  jails,
+		RecentEvents:           events,
+		CrowdsecStatus:         nonEmptyPtr(data.CrowdsecStatus),
+		CrowdsecDecisions:      data.CrowdsecDecisions,
+		CrowdsecBlocklistCount: data.CrowdsecBlocklistCount,
+		CrowdsecEdgeDrops:      data.CrowdsecEdgeDrops,
+		DegradedReason:         degradedReason,
 	}
 }
 
@@ -174,11 +188,14 @@ type provisionalSecurityPayload struct {
 		Enabled          bool `json:"enabled"`
 		BouncerConnected bool `json:"bouncerConnected"`
 		ActiveDecisions  int  `json:"activeDecisions"`
+		BlocklistCount   *int `json:"blocklistCount"`
+		EdgeDrops        *int `json:"edgeDrops"`
 	} `json:"crowdsec"`
 	GeoIP2 struct {
-		Enabled            bool `json:"enabled"`
-		BlockedRequests24h int  `json:"blockedRequests24h"`
-		FlaggedProbes      int  `json:"flaggedProbes"`
+		Enabled            bool     `json:"enabled"`
+		BlockedRequests24h int      `json:"blockedRequests24h"`
+		FlaggedProbes      int      `json:"flaggedProbes"`
+		AllowedCountries   []string `json:"allowedCountries"`
 	} `json:"geoip2"`
 }
 
@@ -189,7 +206,10 @@ func (ProvisionalSecurityDecoder) Decode(raw []byte) (SecurityData, error) {
 		return SecurityData{}, fmt.Errorf("unmarshal security status: %w", err)
 	}
 
-	lastUpdated, err := parseOptionalTime(p.GeneratedAt)
+	if strings.TrimSpace(p.GeneratedAt) == "" {
+		return SecurityData{}, errors.New("security status missing required generatedAt timestamp")
+	}
+	lastUpdated, err := parseRequiredTime(p.GeneratedAt)
 	if err != nil {
 		return SecurityData{}, err
 	}
@@ -238,16 +258,26 @@ func (ProvisionalSecurityDecoder) Decode(raw []byte) (SecurityData, error) {
 		}
 	}
 
+	var allowedCountries []string
+	for _, c := range p.GeoIP2.AllowedCountries {
+		if trimmed := strings.TrimSpace(c); trimmed != "" {
+			allowedCountries = append(allowedCountries, trimmed)
+		}
+	}
+
 	return SecurityData{
-		LastUpdated:       lastUpdated,
-		Status:            p.Status,
-		ActiveBans:        activeBans,
-		TotalBans24h:      totalBans,
-		FlaggedProbes24h:  p.GeoIP2.FlaggedProbes,
-		GeoIPDrops24h:     p.GeoIP2.BlockedRequests24h,
-		CrowdsecDecisions: p.CrowdSec.ActiveDecisions,
-		CrowdsecStatus:    strPtr(crowdsecStatus),
-		Jails:             jails,
-		RecentEvents:      events,
+		LastUpdated:            &lastUpdated,
+		Status:                 p.Status,
+		ActiveBans:             activeBans,
+		TotalBans24h:           totalBans,
+		FlaggedProbes24h:       p.GeoIP2.FlaggedProbes,
+		GeoIPDrops24h:          p.GeoIP2.BlockedRequests24h,
+		GeoIPAllowedCountries:  allowedCountries,
+		CrowdsecDecisions:      p.CrowdSec.ActiveDecisions,
+		CrowdsecBlocklistCount: p.CrowdSec.BlocklistCount,
+		CrowdsecEdgeDrops:      p.CrowdSec.EdgeDrops,
+		CrowdsecStatus:         strPtr(crowdsecStatus),
+		Jails:                  jails,
+		RecentEvents:           events,
 	}, nil
 }

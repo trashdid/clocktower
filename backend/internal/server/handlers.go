@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"log/slog"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -169,12 +170,25 @@ func (h *Handler) GetTelemetry(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetWeather handles GET /api/v1/weather.
-func (h *Handler) GetWeather(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetWeather(w http.ResponseWriter, r *http.Request, params api.GetWeatherParams) {
 	if _, ok := requireAuthenticatedIdentity(w, r); !ok {
 		return
 	}
 
-	resp := h.weather.GetWeather(r.Context())
+	if (params.Lat != nil) != (params.Lon != nil) {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_coordinates", "Both lat and lon query parameters are required")
+		return
+	}
+	if params.Lat != nil && params.Lon != nil {
+		lat, lon := *params.Lat, *params.Lon
+		if math.IsNaN(lat) || math.IsInf(lat, 0) || math.IsNaN(lon) || math.IsInf(lon, 0) ||
+			lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+			auth.WriteError(w, http.StatusBadRequest, "invalid_coordinates", "Coordinates must be valid finite latitude (-90..90) and longitude (-180..180)")
+			return
+		}
+	}
+
+	resp := h.weather.GetWeather(r.Context(), params.Lat, params.Lon)
 	writeJSON(w, r, http.StatusOK, resp)
 }
 
