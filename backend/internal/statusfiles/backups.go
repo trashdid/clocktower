@@ -89,6 +89,10 @@ func (a *BackupAdapter) GetStatus(ctx context.Context) api.BackupStatusResponse 
 		return backupFallback(api.SourceStateError, api.BackupStatusResponseOverallStatusError, "backup status data could not be parsed")
 	}
 
+	if data.LastUpdated == nil {
+		return backupFallback(api.SourceStateError, api.BackupStatusResponseOverallStatusError, "status payload missing required timestamp")
+	}
+
 	repos := data.Repositories
 	if repos == nil {
 		repos = []api.BackupRepository{}
@@ -128,15 +132,16 @@ func (a *BackupAdapter) GetStatus(ctx context.Context) api.BackupStatusResponse 
 	}
 
 	return api.BackupStatusResponse{
-		SourceState:    sourceState,
-		OverallStatus:  overallStatus,
-		LastUpdated:    data.LastUpdated,
-		LastRunAt:      data.LastRunAt,
-		LastVerifyAt:   data.LastVerifyAt,
-		VerifyStatus:   verifyStatus,
-		Repositories:   repos,
-		Errors:         errsList,
-		DegradedReason: degradedReason,
+		SourceState:     sourceState,
+		OverallStatus:   overallStatus,
+		LastUpdated:     data.LastUpdated,
+		LastRunAt:       data.LastRunAt,
+		LastVerifyAt:    data.LastVerifyAt,
+		DurationSeconds: data.DurationSeconds,
+		VerifyStatus:    verifyStatus,
+		Repositories:    repos,
+		Errors:          errsList,
+		DegradedReason:  degradedReason,
 	}
 }
 
@@ -163,9 +168,10 @@ type provisionalBackupPayload struct {
 	GeneratedAt    string `json:"generatedAt"`
 	Status         string `json:"status"`
 	LastNightlyRun struct {
-		FinishedAt string   `json:"finishedAt"`
-		Result     string   `json:"result"`
-		Errors     []string `json:"errors"`
+		FinishedAt      string   `json:"finishedAt"`
+		Result          string   `json:"result"`
+		DurationSeconds *int     `json:"durationSeconds"`
+		Errors          []string `json:"errors"`
 	} `json:"lastNightlyRun"`
 	Repositories []struct {
 		Name           string `json:"name"`
@@ -188,7 +194,10 @@ func (ProvisionalBackupDecoder) Decode(raw []byte) (BackupData, error) {
 		return BackupData{}, fmt.Errorf("unmarshal backup status: %w", err)
 	}
 
-	lastUpdated, err := parseOptionalTime(p.GeneratedAt)
+	if strings.TrimSpace(p.GeneratedAt) == "" {
+		return BackupData{}, errors.New("backup status missing required generatedAt timestamp")
+	}
+	lastUpdated, err := parseRequiredTime(p.GeneratedAt)
 	if err != nil {
 		return BackupData{}, err
 	}
@@ -225,11 +234,12 @@ func (ProvisionalBackupDecoder) Decode(raw []byte) (BackupData, error) {
 	}
 
 	return BackupData{
-		LastUpdated:       lastUpdated,
+		LastUpdated:       &lastUpdated,
 		Status:            p.Status,
 		LastNightlyResult: p.LastNightlyRun.Result,
 		LastRunAt:         lastRunAt,
 		LastVerifyAt:      lastVerifyAt,
+		DurationSeconds:   p.LastNightlyRun.DurationSeconds,
 		VerifyStatus:      mapVerifyStatus(p.WeeklyVerifyDrill.Result),
 		Repositories:      repos,
 		Errors:            errsList,

@@ -230,12 +230,15 @@ func TestMediaHighlightsAdapter_FixturesAndValidation(t *testing.T) {
 			Decoder: MediaHighlightsDecoderFunc(func(_ []byte, expected string) (MediaHighlightsData, error) {
 				plays := 19
 				top := "Andor"
+				ts := withinWindow
 				return MediaHighlightsData{
-					Username:   expected,
-					TotalPlays: &plays,
-					TopTitle:   &top,
+					Username:    expected,
+					LastUpdated: &ts,
+					TotalPlays:  &plays,
+					TopTitle:    &top,
 				}, nil
 			}),
+			Now: fixedClock(withinWindow),
 		})
 		resp := custom.GetForUser(context.Background(), "charlie")
 		if resp.SourceState != api.SourceStateOk || resp.TotalPlays == nil || *resp.TotalPlays != 19 {
@@ -353,12 +356,15 @@ func TestSecurityAdapter_FixturesAndCustomDecoder(t *testing.T) {
 		custom := NewSecurityAdapter(SecurityOptions{
 			Path: tmpFile,
 			Decoder: SecurityDecoderFunc(func(_ []byte) (SecurityData, error) {
+				ts := withinWindow
 				return SecurityData{
+					LastUpdated:       &ts,
 					Status:            "error",
 					ActiveBans:        6,
 					CrowdsecDecisions: 2,
 				}, nil
 			}),
+			Now: fixedClock(withinWindow),
 		})
 		cResp := custom.GetStatus(context.Background())
 		if cResp.SourceState != api.SourceStateOk || cResp.ThreatLevel != api.SecurityStatusResponseThreatLevelHigh {
@@ -466,11 +472,14 @@ func TestBackupAdapter_FixturesAndCustomDecoder(t *testing.T) {
 		custom := NewBackupAdapter(BackupOptions{
 			Path: customFile,
 			Decoder: BackupDecoderFunc(func(_ []byte) (BackupData, error) {
+				ts := withinWindow
 				return BackupData{
+					LastUpdated:  &ts,
 					Status:       "ok",
 					VerifyStatus: api.BackupStatusResponseVerifyStatusStale,
 				}, nil
 			}),
+			Now: fixedClock(withinWindow),
 		})
 		cResp := custom.GetStatus(context.Background())
 		if cResp.SourceState != api.SourceStateOk || cResp.VerifyStatus != api.BackupStatusResponseVerifyStatusStale {
@@ -539,11 +548,14 @@ func TestUpdatesAdapter_StatusAndTriggerRefresh(t *testing.T) {
 		custom := NewUpdatesAdapter(UpdatesOptions{
 			StatusPath: customFile,
 			Decoder: UpdatesDecoderFunc(func(_ []byte) (UpdatesData, error) {
+				ts := withinWindow
 				return UpdatesData{
+					LastUpdated:  &ts,
 					PendingCount: 1,
 					Items:        []api.UpdateItem{{Name: "caddy", CurrentVersion: "2.8", LatestVersion: "2.9", Pinned: true}},
 				}, nil
 			}),
+			Now: fixedClock(withinWindow),
 		})
 		if resp := custom.GetStatus(context.Background()); resp.SourceState != api.SourceStateOk || resp.PendingCount != 1 {
 			t.Fatalf("unexpected custom updates response: %+v", resp)
@@ -686,6 +698,164 @@ func TestUpdatesAdapter_StatusAndTriggerRefresh(t *testing.T) {
 
 		if accepted != 1 || cooldowns != 7 {
 			t.Fatalf("expected 1 accepted and 7 cooldowns under concurrency, got accepted=%d cooldowns=%d", accepted, cooldowns)
+		}
+	})
+}
+
+func TestStatusAdapters_RejectMissingTimestampAndMismatchedSchemas(t *testing.T) {
+	t.Parallel()
+
+	payloads := []struct {
+		name string
+		body string
+	}{
+		{name: "empty object", body: `{}`},
+		{name: "mismatched snake_case keys", body: `{"updated_at":"2026-12-29T18:00:00Z","active_bans":42,"hours_watched":12.5}`},
+	}
+
+	for _, tc := range payloads {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			mediaFile := filepath.Join(dir, "alice.json")
+			statusFile := filepath.Join(dir, "status.json")
+			if err := os.WriteFile(mediaFile, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(statusFile, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			m := NewMediaHighlightsAdapter(MediaHighlightsOptions{Dir: dir})
+			if r := m.GetForUser(context.Background(), "alice"); r.SourceState != api.SourceStateError || r.DegradedReason == nil || *r.DegradedReason == "" {
+				t.Fatalf("media %s: expected error with degradedReason, got %+v", tc.name, r)
+			}
+
+			s := NewSecurityAdapter(SecurityOptions{Path: statusFile})
+			if r := s.GetStatus(context.Background()); r.SourceState != api.SourceStateError || r.DegradedReason == nil || *r.DegradedReason == "" {
+				t.Fatalf("security %s: expected error with degradedReason, got %+v", tc.name, r)
+			}
+
+			b := NewBackupAdapter(BackupOptions{Path: statusFile})
+			if r := b.GetStatus(context.Background()); r.SourceState != api.SourceStateError || r.OverallStatus != api.BackupStatusResponseOverallStatusError || r.DegradedReason == nil {
+				t.Fatalf("backup %s: expected error with degradedReason, got %+v", tc.name, r)
+			}
+
+			u := NewUpdatesAdapter(UpdatesOptions{StatusPath: statusFile})
+			if r := u.GetStatus(context.Background()); r.SourceState != api.SourceStateError || r.DegradedReason == nil || *r.DegradedReason == "" {
+				t.Fatalf("updates %s: expected error with degradedReason, got %+v", tc.name, r)
+			}
+		})
+	}
+
+	t.Run("custom decoders returning nil LastUpdated are rejected as error", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		f := filepath.Join(dir, "alice.json")
+		if err := os.WriteFile(f, []byte(`{"ok":true}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		m := NewMediaHighlightsAdapter(MediaHighlightsOptions{
+			Dir:     dir,
+			Decoder: MediaHighlightsDecoderFunc(func(_ []byte, u string) (MediaHighlightsData, error) { return MediaHighlightsData{Username: u}, nil }),
+		})
+		if r := m.GetForUser(context.Background(), "alice"); r.SourceState != api.SourceStateError {
+			t.Fatalf("expected media error on nil LastUpdated, got %+v", r)
+		}
+
+		s := NewSecurityAdapter(SecurityOptions{
+			Path:    f,
+			Decoder: SecurityDecoderFunc(func(_ []byte) (SecurityData, error) { return SecurityData{Status: "ok"}, nil }),
+		})
+		if r := s.GetStatus(context.Background()); r.SourceState != api.SourceStateError {
+			t.Fatalf("expected security error on nil LastUpdated, got %+v", r)
+		}
+
+		b := NewBackupAdapter(BackupOptions{
+			Path:    f,
+			Decoder: BackupDecoderFunc(func(_ []byte) (BackupData, error) { return BackupData{Status: "ok"}, nil }),
+		})
+		if r := b.GetStatus(context.Background()); r.SourceState != api.SourceStateError {
+			t.Fatalf("expected backup error on nil LastUpdated, got %+v", r)
+		}
+
+		u := NewUpdatesAdapter(UpdatesOptions{
+			StatusPath: f,
+			Decoder:    UpdatesDecoderFunc(func(_ []byte) (UpdatesData, error) { return UpdatesData{PendingCount: 0}, nil }),
+		})
+		if r := u.GetStatus(context.Background()); r.SourceState != api.SourceStateError {
+			t.Fatalf("expected updates error on nil LastUpdated, got %+v", r)
+		}
+	})
+
+	t.Run("optional generic fields decoded across security, backups, and updates", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		now := time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC)
+
+		secFile := filepath.Join(dir, "sec.json")
+		if err := os.WriteFile(secFile, []byte(`{
+			"generatedAt":"2026-12-29T17:55:00Z",
+			"status":"ok",
+			"fail2ban":{"enabled":true,"jails":[],"activeBans":[],"recentHistory":[]},
+			"crowdsec":{"enabled":true,"bouncerConnected":true,"activeDecisions":2,"blocklistCount":15248,"edgeDrops":39},
+			"geoip2":{"enabled":true,"blockedRequests24h":91,"flaggedProbes":3,"allowedCountries":["US","CA"]}
+		}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		secResp := NewSecurityAdapter(SecurityOptions{Path: secFile, Now: fixedClock(now)}).GetStatus(context.Background())
+		if secResp.SourceState != api.SourceStateOk {
+			t.Fatalf("expected security ok, got %+v", secResp)
+		}
+		if secResp.CrowdsecBlocklistCount == nil || *secResp.CrowdsecBlocklistCount != 15248 {
+			t.Fatalf("unexpected CrowdsecBlocklistCount: %v", secResp.CrowdsecBlocklistCount)
+		}
+		if secResp.CrowdsecEdgeDrops == nil || *secResp.CrowdsecEdgeDrops != 39 {
+			t.Fatalf("unexpected CrowdsecEdgeDrops: %v", secResp.CrowdsecEdgeDrops)
+		}
+		if secResp.GeoIpAllowedCountries == nil || len(*secResp.GeoIpAllowedCountries) != 2 {
+			t.Fatalf("unexpected GeoIpAllowedCountries: %v", secResp.GeoIpAllowedCountries)
+		}
+
+		bkpFile := filepath.Join(dir, "bkp.json")
+		if err := os.WriteFile(bkpFile, []byte(`{
+			"generatedAt":"2026-12-29T17:00:00Z",
+			"status":"ok",
+			"lastNightlyRun":{"finishedAt":"2026-12-29T17:00:00Z","result":"ok","durationSeconds":44,"errors":[]},
+			"repositories":[],
+			"weeklyVerifyDrill":{"lastRunAt":"2026-12-27T12:00:00Z","result":"ok"}
+		}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		bkpResp := NewBackupAdapter(BackupOptions{Path: bkpFile, Now: fixedClock(now)}).GetStatus(context.Background())
+		if bkpResp.SourceState != api.SourceStateOk || bkpResp.DurationSeconds == nil || *bkpResp.DurationSeconds != 44 {
+			t.Fatalf("unexpected backup DurationSeconds: %+v", bkpResp)
+		}
+
+		updFile := filepath.Join(dir, "upd.json")
+		if err := os.WriteFile(updFile, []byte(`{
+			"generatedAt":"2026-12-29T17:00:00Z",
+			"status":"ok",
+			"pendingCount":2,
+			"totalChecked":55,
+			"upToDateCount":50,
+			"outdatedServices":[
+				{"service":"firefly","currentVersion":"6.7.24","latestVersion":"6.7.25","pinned":true,"severity":"PATCH"},
+				{"service":"photocraft","currentVersion":"0.24.6","latestVersion":"0.25.0","pinned":true,"severity":"minor"}
+			]
+		}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		updResp := NewUpdatesAdapter(UpdatesOptions{StatusPath: updFile, Now: fixedClock(now)}).GetStatus(context.Background())
+		if updResp.SourceState != api.SourceStateOk || updResp.TotalChecked == nil || *updResp.TotalChecked != 55 || updResp.UpToDateCount == nil || *updResp.UpToDateCount != 50 {
+			t.Fatalf("unexpected updates summary counts: %+v", updResp)
+		}
+		if updResp.Items[0].Severity == nil || *updResp.Items[0].Severity != api.UpdateItemSeverityPatch {
+			t.Fatalf("expected patch severity, got %v", updResp.Items[0].Severity)
+		}
+		if updResp.Items[1].Severity == nil || *updResp.Items[1].Severity != api.UpdateItemSeverityMinor {
+			t.Fatalf("expected minor severity, got %v", updResp.Items[1].Severity)
 		}
 	})
 }

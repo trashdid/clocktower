@@ -185,6 +185,10 @@ func (a *MediaHighlightsAdapter) GetForUser(ctx context.Context, username string
 		return a.errorResponse(username, "media highlights username mismatch")
 	}
 
+	if data.LastUpdated == nil {
+		return a.errorResponse(username, "status payload missing required timestamp")
+	}
+
 	statsURL := nonEmptyPtr(data.StatsURL)
 	if a.statsURL != "" {
 		statsURL = strPtr(a.statsURL)
@@ -306,7 +310,10 @@ func (ProvisionalMediaHighlightsDecoder) Decode(raw []byte, expectedUsername str
 		return MediaHighlightsData{}, errors.New("payload username does not match authenticated user")
 	}
 
-	lastUpdated, err := parseOptionalTime(p.LastUpdated)
+	if strings.TrimSpace(p.LastUpdated) == "" {
+		return MediaHighlightsData{}, errors.New("media highlights missing required lastUpdated timestamp")
+	}
+	lastUpdated, err := parseRequiredTime(p.LastUpdated)
 	if err != nil {
 		return MediaHighlightsData{}, err
 	}
@@ -319,7 +326,7 @@ func (ProvisionalMediaHighlightsDecoder) Decode(raw []byte, expectedUsername str
 
 	return MediaHighlightsData{
 		Username:          p.Username,
-		LastUpdated:       lastUpdated,
+		LastUpdated:       &lastUpdated,
 		HoursWatched:      hoursWatched,
 		TotalPlays:        p.TotalPlays,
 		MoviesCompleted:   p.MoviesCompleted,

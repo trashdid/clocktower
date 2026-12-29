@@ -191,4 +191,54 @@ describe('components/TelemetryBar & WeatherWidget', () => {
     ).not.toBeNull();
     expect(screen.getByText('Weather upstream timeout')).toBeInTheDocument();
   });
+
+  it('supports °F/°C conversion and browser location controls including when server coords are missing', () => {
+    let unit: 'F' | 'C' = 'F';
+    const onToggleUnit = () => {
+      unit = unit === 'F' ? 'C' : 'F';
+    };
+    const onRequestBrowserLocation = () => {
+      /* noop */
+    };
+    const onUseServerLocation = () => {
+      /* noop */
+    };
+
+    const { rerender } = render(
+      <WeatherWidget
+        weather={makeWeather({ temperatureCelsius: 5.5, windSpeedKmh: 17 })}
+        isLoading={false}
+        unit={unit}
+        onToggleUnit={onToggleUnit}
+        locationMode="server"
+        onRequestBrowserLocation={onRequestBrowserLocation}
+        onUseServerLocation={onUseServerLocation}
+      />,
+    );
+
+    expect(screen.getByText('42°F')).toBeInTheDocument();
+    expect(screen.getByText('11 mph')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Toggle temperature unit' })).toHaveTextContent('°F');
+    expect(screen.getByRole('button', { name: 'Use browser location' })).toBeInTheDocument();
+
+    rerender(
+      <WeatherWidget
+        weather={makeWeather({
+          sourceState: 'missing',
+          temperatureCelsius: null,
+          conditionLabel: null,
+          degradedReason: 'weather coordinates not configured',
+        })}
+        isLoading={false}
+        unit="C"
+        onToggleUnit={onToggleUnit}
+        locationMode="browser"
+        onRequestBrowserLocation={onRequestBrowserLocation}
+        onUseServerLocation={onUseServerLocation}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Switch to server location' })).toBeInTheDocument();
+    expect(screen.getByText('weather coordinates not configured')).toBeInTheDocument();
+  });
 });

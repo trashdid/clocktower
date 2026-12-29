@@ -54,17 +54,20 @@ func (fn MediaHighlightsDecoderFunc) Decode(raw []byte, expectedUsername string)
 // SecurityData is the normalized intermediate representation produced by a
 // pluggable SecurityDecoder before staleness evaluation.
 type SecurityData struct {
-	LastUpdated       *time.Time
-	Status            string
-	ActiveBans        int
-	TotalBans24h      int
-	FlaggedProbes24h  int
-	GeoIPDrops24h     int
-	CrowdsecDecisions int
-	CrowdsecStatus    *string
-	Jails             []api.SecurityJail
-	RecentEvents      []api.SecurityEvent
-	ThreatLevel       api.SecurityStatusResponseThreatLevel
+	LastUpdated            *time.Time
+	Status                 string
+	ActiveBans             int
+	TotalBans24h           int
+	FlaggedProbes24h       int
+	GeoIPDrops24h          int
+	GeoIPAllowedCountries  []string
+	CrowdsecDecisions      int
+	CrowdsecBlocklistCount *int
+	CrowdsecEdgeDrops      *int
+	CrowdsecStatus         *string
+	Jails                  []api.SecurityJail
+	RecentEvents           []api.SecurityEvent
+	ThreatLevel            api.SecurityStatusResponseThreatLevel
 }
 
 // SecurityDecoder parses raw host-exported security/IPS JSON.
@@ -89,6 +92,7 @@ type BackupData struct {
 	LastNightlyResult string
 	LastRunAt         *time.Time
 	LastVerifyAt      *time.Time
+	DurationSeconds   *int
 	VerifyStatus      api.BackupStatusResponseVerifyStatus
 	Repositories      []api.BackupRepository
 	Errors            []string
@@ -111,10 +115,12 @@ func (fn BackupDecoderFunc) Decode(raw []byte) (BackupData, error) {
 // UpdatesData is the normalized intermediate representation produced by a
 // pluggable UpdatesDecoder before staleness evaluation.
 type UpdatesData struct {
-	LastUpdated  *time.Time
-	Status       string
-	PendingCount int
-	Items        []api.UpdateItem
+	LastUpdated   *time.Time
+	Status        string
+	PendingCount  int
+	TotalChecked  *int
+	UpToDateCount *int
+	Items         []api.UpdateItem
 }
 
 // UpdatesDecoder parses raw host-exported service updates JSON.

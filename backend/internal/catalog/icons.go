@@ -126,9 +126,17 @@ func (h *IconHandler) ServeIcon(w http.ResponseWriter, r *http.Request, filename
 		return
 	}
 
-	w.Header().Set("Content-Type", mimeType)
+	etag := formatSHA256ETag(data)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", etag)
+
+	if r != nil && ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	w.Header().Set("Content-Type", mimeType)
 	w.WriteHeader(http.StatusOK)
 	if r != nil && r.Method == http.MethodHead {
 		return

@@ -20,8 +20,9 @@ type TelemetryProvider interface {
 }
 
 // WeatherProvider returns cached local weather forecast metadata.
+// When lat and lon are both non-nil, providers fetch weather for those browser coordinates.
 type WeatherProvider interface {
-	GetWeather(ctx context.Context) api.WeatherResponse
+	GetWeather(ctx context.Context, lat, lon *float64) api.WeatherResponse
 }
 
 // MediaHighlightsAdapter returns per-user media playback highlights.
@@ -80,9 +81,11 @@ type StubWeatherProvider struct {
 }
 
 // GetWeather returns a gracefully degraded Phase 2 weather payload.
-func (s StubWeatherProvider) GetWeather(_ context.Context) api.WeatherResponse {
+func (s StubWeatherProvider) GetWeather(_ context.Context, lat, lon *float64) api.WeatherResponse {
 	loc := strings.TrimSpace(s.LocationName)
-	if loc == "" {
+	if lat != nil && lon != nil {
+		loc = "Current Location"
+	} else if loc == "" {
 		loc = "Home Server"
 	}
 	return api.WeatherResponse{

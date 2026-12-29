@@ -109,6 +109,10 @@ func (a *UpdatesAdapter) GetStatus(ctx context.Context) api.UpdatesStatusRespons
 		return updatesFallback(api.SourceStateError, "updates status data could not be parsed")
 	}
 
+	if data.LastUpdated == nil {
+		return updatesFallback(api.SourceStateError, "status payload missing required timestamp")
+	}
+
 	items := data.Items
 	if items == nil {
 		items = []api.UpdateItem{}
@@ -126,6 +130,8 @@ func (a *UpdatesAdapter) GetStatus(ctx context.Context) api.UpdatesStatusRespons
 		SourceState:    sourceState,
 		LastUpdated:    data.LastUpdated,
 		PendingCount:   data.PendingCount,
+		TotalChecked:   data.TotalChecked,
+		UpToDateCount:  data.UpToDateCount,
 		Items:          items,
 		DegradedReason: degradedReason,
 	}
@@ -271,6 +277,8 @@ type provisionalUpdatesPayload struct {
 	GeneratedAt      string `json:"generatedAt"`
 	Status           string `json:"status"`
 	PendingCount     int    `json:"pendingCount"`
+	TotalChecked     *int   `json:"totalChecked"`
+	UpToDateCount    *int   `json:"upToDateCount"`
 	OutdatedServices []struct {
 		Service        string  `json:"service"`
 		CurrentVersion string  `json:"currentVersion"`
@@ -278,6 +286,7 @@ type provisionalUpdatesPayload struct {
 		Pinned         bool    `json:"pinned"`
 		ReleaseURL     *string `json:"releaseUrl"`
 		Notes          *string `json:"notes"`
+		Severity       *string `json:"severity"`
 	} `json:"outdatedServices"`
 }
 
@@ -288,7 +297,10 @@ func (ProvisionalUpdatesDecoder) Decode(raw []byte) (UpdatesData, error) {
 		return UpdatesData{}, fmt.Errorf("unmarshal updates status: %w", err)
 	}
 
-	lastUpdated, err := parseOptionalTime(p.GeneratedAt)
+	if strings.TrimSpace(p.GeneratedAt) == "" {
+		return UpdatesData{}, errors.New("updates status missing required generatedAt timestamp")
+	}
+	lastUpdated, err := parseRequiredTime(p.GeneratedAt)
 	if err != nil {
 		return UpdatesData{}, err
 	}
@@ -302,13 +314,38 @@ func (ProvisionalUpdatesDecoder) Decode(raw []byte) (UpdatesData, error) {
 			Pinned:         item.Pinned,
 			ReleaseUrl:     nonEmptyPtr(item.ReleaseURL),
 			Notes:          nonEmptyPtr(item.Notes),
+			Severity:       mapUpdateSeverity(item.Severity),
 		})
 	}
 
 	return UpdatesData{
-		LastUpdated:  lastUpdated,
-		Status:       p.Status,
-		PendingCount: p.PendingCount,
-		Items:        items,
+		LastUpdated:   &lastUpdated,
+		Status:        p.Status,
+		PendingCount:  p.PendingCount,
+		TotalChecked:  p.TotalChecked,
+		UpToDateCount: p.UpToDateCount,
+		Items:         items,
 	}, nil
+}
+
+func mapUpdateSeverity(raw *string) *api.UpdateItemSeverity {
+	if raw == nil {
+		return nil
+	}
+	trimmed := strings.ToLower(strings.TrimSpace(*raw))
+	if trimmed == "" {
+		return nil
+	}
+	var sev api.UpdateItemSeverity
+	switch trimmed {
+	case "patch":
+		sev = api.UpdateItemSeverityPatch
+	case "minor":
+		sev = api.UpdateItemSeverityMinor
+	case "major":
+		sev = api.UpdateItemSeverityMajor
+	default:
+		sev = api.UpdateItemSeverityUnknown
+	}
+	return &sev
 }

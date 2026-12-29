@@ -102,4 +102,22 @@ describe('components/MediaStrip', () => {
     expect(screen.getByText('Media highlights currently unavailable')).toBeInTheDocument();
     expect(document.querySelector('[data-ct-media-strip] [data-ct-status="error"]')).not.toBeNull();
   });
+
+  it('renders clear empty-activity message when ok response has all null metrics', () => {
+    render(
+      <MediaStrip
+        media={makeMedia({
+          hoursWatched: null,
+          totalPlays: null,
+          moviesCompleted: null,
+          episodesCompleted: null,
+          topTitle: null,
+          lastWatchedTitle: null,
+        })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText('No recent media activity recorded.')).toBeInTheDocument();
+  });
 });

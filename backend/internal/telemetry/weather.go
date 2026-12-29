@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,10 +21,18 @@ import (
 
 const (
 	defaultWeatherLocationName = "Home Server"
+	browserWeatherLocationName = "Current Location"
 	defaultWeatherCacheTTL     = 15 * time.Minute
 	defaultWeatherHTTPTimeout  = 5 * time.Second
 	maxWeatherResponseBytes    = 1 << 20 // 1 MiB
+	maxWeatherCacheEntries     = 32
 )
+
+type weatherCacheEntry struct {
+	cachedAt time.Time
+	lastUsed time.Time
+	resp     api.WeatherResponse
+}
 
 // WeatherOptions configures OpenMeteoWeatherProvider.
 type WeatherOptions struct {
@@ -37,7 +47,7 @@ type WeatherOptions struct {
 }
 
 // OpenMeteoWeatherProvider implements adapters.WeatherProvider using the
-// OpenMeteo forecast API with in-memory TTL caching and stale-on-error fallback.
+// OpenMeteo forecast API with bounded in-memory TTL caching and stale-on-error fallback.
 type OpenMeteoWeatherProvider struct {
 	baseURL      string
 	lat          string
@@ -50,9 +60,7 @@ type OpenMeteoWeatherProvider struct {
 
 	refreshMu sync.Mutex
 	mu        sync.RWMutex
-	hasCached bool
-	cachedAt  time.Time
-	cached    api.WeatherResponse
+	cache     map[string]weatherCacheEntry
 }
 
 var _ adapters.WeatherProvider = (*OpenMeteoWeatherProvider)(nil)
@@ -89,72 +97,135 @@ func NewWeatherProvider(opts WeatherOptions) *OpenMeteoWeatherProvider {
 		client:       client,
 		logger:       logger,
 		now:          nowFn,
+		cache:        make(map[string]weatherCacheEntry),
 	}
 }
 
 // GetWeather returns cached or freshly fetched local weather conditions.
-func (p *OpenMeteoWeatherProvider) GetWeather(ctx context.Context) api.WeatherResponse {
-	if p.baseURL == "" || p.lat == "" || p.lon == "" {
+// When both lat and lon are provided, coordinates are rounded to 2 decimal places
+// for privacy and cache reuse.
+func (p *OpenMeteoWeatherProvider) GetWeather(ctx context.Context, lat, lon *float64) api.WeatherResponse {
+	useBrowser := lat != nil && lon != nil
+	cacheKey := "default"
+	queryLat := p.lat
+	queryLon := p.lon
+	locationName := p.locationName
+
+	if useBrowser {
+		if !isFinite(*lat) || !isFinite(*lon) || *lat < -90 || *lat > 90 || *lon < -180 || *lon > 180 {
+			return api.WeatherResponse{
+				SourceState:    api.SourceStateError,
+				LocationName:   browserWeatherLocationName,
+				DegradedReason: strPtr("invalid weather coordinates"),
+			}
+		}
+		rLat := math.Round(*lat*100) / 100
+		rLon := math.Round(*lon*100) / 100
+		if rLat == 0 {
+			rLat = 0
+		}
+		if rLon == 0 {
+			rLon = 0
+		}
+		cacheKey = fmt.Sprintf("%.2f,%.2f", rLat, rLon)
+		queryLat = strconv.FormatFloat(rLat, 'f', 2, 64)
+		queryLon = strconv.FormatFloat(rLon, 'f', 2, 64)
+		locationName = browserWeatherLocationName
+	}
+
+	if p.baseURL == "" || queryLat == "" || queryLon == "" {
 		return api.WeatherResponse{
 			SourceState:    api.SourceStateMissing,
-			LocationName:   p.locationName,
+			LocationName:   locationName,
 			DegradedReason: strPtr("weather coordinates not configured"),
 		}
 	}
 
 	now := p.now().UTC()
-	p.mu.RLock()
-	if p.hasCached && now.Sub(p.cachedAt) < p.cacheTTL {
-		resp := cloneWeatherResponse(p.cached)
-		p.mu.RUnlock()
+	if resp, ok := p.getFreshCached(cacheKey, now); ok {
 		return resp
 	}
-	p.mu.RUnlock()
 
 	p.refreshMu.Lock()
 	defer p.refreshMu.Unlock()
 
 	now = p.now().UTC()
-	p.mu.RLock()
-	if p.hasCached && now.Sub(p.cachedAt) < p.cacheTTL {
-		resp := cloneWeatherResponse(p.cached)
-		p.mu.RUnlock()
+	if resp, ok := p.getFreshCached(cacheKey, now); ok {
 		return resp
 	}
-	p.mu.RUnlock()
 
 	if ctx != nil && ctx.Err() != nil {
-		return p.fallbackOnFailure("weather request cancelled")
+		return p.fallbackOnFailure(cacheKey, locationName, "weather request cancelled")
 	}
 
-	fresh, err := p.fetch(ctx, now)
+	fresh, err := p.fetch(ctx, now, queryLat, queryLon, locationName)
 	if err != nil {
 		p.logger.Warn("weather fetch failed", slog.String("error", err.Error()))
-		return p.fallbackOnFailure("weather upstream unavailable")
+		return p.fallbackOnFailure(cacheKey, locationName, "weather upstream unavailable")
 	}
 
-	p.mu.Lock()
-	p.cached = fresh
-	p.cachedAt = now
-	p.hasCached = true
-	p.mu.Unlock()
-
+	p.storeCache(cacheKey, fresh, now)
 	return cloneWeatherResponse(fresh)
 }
 
-func (p *OpenMeteoWeatherProvider) fallbackOnFailure(reason string) api.WeatherResponse {
+func (p *OpenMeteoWeatherProvider) getFreshCached(key string, now time.Time) (api.WeatherResponse, bool) {
 	p.mu.RLock()
-	defer p.mu.RUnlock()
+	entry, exists := p.cache[key]
+	p.mu.RUnlock()
+	if !exists || now.Sub(entry.cachedAt) >= p.cacheTTL {
+		return api.WeatherResponse{}, false
+	}
+	p.mu.Lock()
+	if cur, ok := p.cache[key]; ok {
+		cur.lastUsed = now
+		p.cache[key] = cur
+	}
+	p.mu.Unlock()
+	return cloneWeatherResponse(entry.resp), true
+}
 
-	if p.hasCached {
-		stale := cloneWeatherResponse(p.cached)
+func (p *OpenMeteoWeatherProvider) storeCache(key string, resp api.WeatherResponse, now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cache == nil {
+		p.cache = make(map[string]weatherCacheEntry)
+	}
+	if _, exists := p.cache[key]; !exists && len(p.cache) >= maxWeatherCacheEntries {
+		var oldestKey string
+		var oldestTime time.Time
+		first := true
+		for k, v := range p.cache {
+			if first || v.lastUsed.Before(oldestTime) {
+				oldestKey = k
+				oldestTime = v.lastUsed
+				first = false
+			}
+		}
+		if oldestKey != "" {
+			delete(p.cache, oldestKey)
+		}
+	}
+	p.cache[key] = weatherCacheEntry{
+		cachedAt: now,
+		lastUsed: now,
+		resp:     resp,
+	}
+}
+
+func (p *OpenMeteoWeatherProvider) fallbackOnFailure(key, locationName, reason string) api.WeatherResponse {
+	p.mu.RLock()
+	entry, exists := p.cache[key]
+	p.mu.RUnlock()
+
+	if exists {
+		stale := cloneWeatherResponse(entry.resp)
 		stale.SourceState = api.SourceStateStale
 		stale.DegradedReason = strPtr(reason + "; serving cached forecast")
 		return stale
 	}
 	return api.WeatherResponse{
 		SourceState:    api.SourceStateError,
-		LocationName:   p.locationName,
+		LocationName:   locationName,
 		DegradedReason: strPtr(reason),
 	}
 }
@@ -171,8 +242,8 @@ type openMeteoCurrent struct {
 	WindSpeed10m       *float64 `json:"wind_speed_10m"`
 }
 
-func (p *OpenMeteoWeatherProvider) fetch(ctx context.Context, now time.Time) (api.WeatherResponse, error) {
-	targetURL, err := p.buildRequestURL()
+func (p *OpenMeteoWeatherProvider) fetch(ctx context.Context, now time.Time, lat, lon, locationName string) (api.WeatherResponse, error) {
+	targetURL, err := p.buildRequestURL(lat, lon)
 	if err != nil {
 		return api.WeatherResponse{}, err
 	}
@@ -237,7 +308,7 @@ func (p *OpenMeteoWeatherProvider) fetch(ctx context.Context, now time.Time) (ap
 
 	return api.WeatherResponse{
 		SourceState:        api.SourceStateOk,
-		LocationName:       p.locationName,
+		LocationName:       locationName,
 		FetchedAt:          &fetchedAt,
 		TemperatureCelsius: &temp,
 		HumidityPercent:    &humidity,
@@ -249,7 +320,7 @@ func (p *OpenMeteoWeatherProvider) fetch(ctx context.Context, now time.Time) (ap
 	}, nil
 }
 
-func (p *OpenMeteoWeatherProvider) buildRequestURL() (string, error) {
+func (p *OpenMeteoWeatherProvider) buildRequestURL(lat, lon string) (string, error) {
 	parsed, err := url.Parse(p.baseURL)
 	if err != nil {
 		return "", fmt.Errorf("parse weather url: %w", err)
@@ -258,8 +329,8 @@ func (p *OpenMeteoWeatherProvider) buildRequestURL() (string, error) {
 		return "", errors.New("invalid weather url scheme or host")
 	}
 	q := parsed.Query()
-	q.Set("latitude", p.lat)
-	q.Set("longitude", p.lon)
+	q.Set("latitude", lat)
+	q.Set("longitude", lon)
 	q.Set("current", "temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m")
 	parsed.RawQuery = q.Encode()
 	return parsed.String(), nil

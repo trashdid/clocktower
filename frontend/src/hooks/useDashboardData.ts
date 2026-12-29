@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   getAdminBackups,
@@ -55,7 +55,26 @@ export interface DashboardDataResult {
   retryAuth: () => Promise<void>;
 }
 
-export function useDashboardData(): DashboardDataResult {
+export interface UseDashboardDataOptions {
+  weatherCoords?: { lat: number; lon: number } | null;
+}
+
+export function useDashboardData(options?: UseDashboardDataOptions): DashboardDataResult {
+  const weatherLat = options?.weatherCoords?.lat;
+  const weatherLon = options?.weatherCoords?.lon;
+  const hasWeatherCoords =
+    typeof weatherLat === 'number' &&
+    Number.isFinite(weatherLat) &&
+    typeof weatherLon === 'number' &&
+    Number.isFinite(weatherLon);
+  const weatherCoordKey = hasWeatherCoords
+    ? `${weatherLat.toFixed(2)},${weatherLon.toFixed(2)}`
+    : 'server';
+  const weatherCoordsRef = useRef<{ lat: number; lon: number } | null>(
+    hasWeatherCoords ? { lat: weatherLat, lon: weatherLon } : null,
+  );
+  weatherCoordsRef.current = hasWeatherCoords ? { lat: weatherLat, lon: weatherLon } : null;
+
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [authResolution, setAuthResolution] = useState<AuthResolution | null>(null);
   const authStatusRef = useRef<AuthStatus>(authStatus);
@@ -104,7 +123,10 @@ export function useDashboardData(): DashboardDataResult {
 
   const fetchServices = useCallback((signal: AbortSignal) => getServices({ signal }), []);
   const fetchTelemetry = useCallback((signal: AbortSignal) => getTelemetry({ signal }), []);
-  const fetchWeather = useCallback((signal: AbortSignal) => getWeather({ signal }), []);
+  const fetchWeather = useCallback((signal: AbortSignal) => {
+    const coords = weatherCoordsRef.current;
+    return getWeather(coords ? { signal, lat: coords.lat, lon: coords.lon } : { signal });
+  }, []);
   const fetchMediaHighlights = useCallback(
     (signal: AbortSignal) => getMediaHighlights({ signal }),
     [],
@@ -138,6 +160,16 @@ export function useDashboardData(): DashboardDataResult {
     enabled: authenticated,
     onUnauthorized,
   });
+
+  const prevWeatherCoordKeyRef = useRef<string>(weatherCoordKey);
+  useEffect(() => {
+    if (prevWeatherCoordKeyRef.current !== weatherCoordKey) {
+      prevWeatherCoordKeyRef.current = weatherCoordKey;
+      if (authStatusRef.current === 'authenticated') {
+        void weather.refetch();
+      }
+    }
+  }, [weatherCoordKey, weather]);
 
   const mediaHighlights = usePollingQuery<MediaHighlightsResponse>({
     fetcher: fetchMediaHighlights,

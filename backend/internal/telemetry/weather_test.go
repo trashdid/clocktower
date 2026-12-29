@@ -21,7 +21,7 @@ func TestWeatherMissingConfig(t *testing.T) {
 		Lat: "",
 		Lon: "",
 	})
-	resp := p.GetWeather(context.Background())
+	resp := p.GetWeather(context.Background(), nil, nil)
 	if resp.SourceState != api.SourceStateMissing {
 		t.Fatalf("expected SourceStateMissing, got %q", resp.SourceState)
 	}
@@ -75,7 +75,7 @@ func TestWeatherLiveFixtureCacheAndStaleFallback(t *testing.T) {
 	})
 
 	// 1st call: fetches from upstream.
-	r1 := p.GetWeather(context.Background())
+	r1 := p.GetWeather(context.Background(), nil, nil)
 	if r1.SourceState != api.SourceStateOk {
 		t.Fatalf("expected SourceStateOk, got %q (reason=%v)", r1.SourceState, r1.DegradedReason)
 	}
@@ -114,7 +114,7 @@ func TestWeatherLiveFixtureCacheAndStaleFallback(t *testing.T) {
 	curNow = curNow.Add(5 * time.Minute)
 	clockMu.Unlock()
 
-	r2 := p.GetWeather(context.Background())
+	r2 := p.GetWeather(context.Background(), nil, nil)
 	if r2.SourceState != api.SourceStateOk || calls.Load() != 1 {
 		t.Fatalf("expected cached SourceStateOk with 1 call, got state=%q calls=%d", r2.SourceState, calls.Load())
 	}
@@ -125,7 +125,7 @@ func TestWeatherLiveFixtureCacheAndStaleFallback(t *testing.T) {
 	clockMu.Unlock()
 	failUpstream.Store(true)
 
-	r3 := p.GetWeather(context.Background())
+	r3 := p.GetWeather(context.Background(), nil, nil)
 	if r3.SourceState != api.SourceStateStale {
 		t.Fatalf("expected SourceStateStale, got %q", r3.SourceState)
 	}
@@ -168,7 +168,7 @@ func TestWeatherColdCacheErrors(t *testing.T) {
 				Lat: "40.7",
 				Lon: "-74.0",
 			})
-			resp := p.GetWeather(context.Background())
+			resp := p.GetWeather(context.Background(), nil, nil)
 			if resp.SourceState != api.SourceStateError {
 				t.Fatalf("expected SourceStateError, got %q", resp.SourceState)
 			}
@@ -187,7 +187,7 @@ func TestWeatherColdCacheErrors(t *testing.T) {
 			Lat: "40.7",
 			Lon: "-74.0",
 		})
-		resp := p.GetWeather(context.Background())
+		resp := p.GetWeather(context.Background(), nil, nil)
 		if resp.SourceState != api.SourceStateError {
 			t.Fatalf("expected SourceStateError, got %q", resp.SourceState)
 		}
@@ -201,7 +201,7 @@ func TestWeatherColdCacheErrors(t *testing.T) {
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		resp := p.GetWeather(ctx)
+		resp := p.GetWeather(ctx, nil, nil)
 		if resp.SourceState != api.SourceStateError {
 			t.Fatalf("expected SourceStateError, got %q", resp.SourceState)
 		}
@@ -228,7 +228,7 @@ func TestWeatherIsDayTrueAndWMOLabels(t *testing.T) {
 		Lat: "40.7",
 		Lon: "-74.0",
 	})
-	resp := p.GetWeather(context.Background())
+	resp := p.GetWeather(context.Background(), nil, nil)
 	if resp.SourceState != api.SourceStateOk {
 		t.Fatalf("expected SourceStateOk, got %q", resp.SourceState)
 	}
@@ -307,7 +307,7 @@ func TestWeatherConcurrentRefreshSingleflight(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r := p.GetWeather(context.Background())
+			r := p.GetWeather(context.Background(), nil, nil)
 			if r.SourceState != api.SourceStateOk {
 				t.Errorf("expected SourceStateOk, got %q", r.SourceState)
 			}
@@ -318,4 +318,106 @@ func TestWeatherConcurrentRefreshSingleflight(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("expected 1 coalesced upstream fetch, got %d", calls.Load())
 	}
+}
+
+func TestWeatherBrowserCoordsRoundingCacheAndEviction(t *testing.T) {
+	var calls atomic.Int32
+	var mu sync.Mutex
+	var lastQuery string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		mu.Lock()
+		lastQuery = r.URL.RawQuery
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"current": {
+				"temperature_2m": 10.0,
+				"relative_humidity_2m": 50,
+				"is_day": 1,
+				"weather_code": 1,
+				"wind_speed_10m": 7.0
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	var clockMu sync.Mutex
+	curNow := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+
+	// Server has no hardcoded lat/lon; browser coords must still succeed.
+	p := NewWeatherProvider(WeatherOptions{
+		URL:      srv.URL + "/v1/forecast",
+		CacheTTL: 15 * time.Minute,
+		Now: func() time.Time {
+			clockMu.Lock()
+			defer clockMu.Unlock()
+			return curNow
+		},
+	})
+
+	lat1, lon1 := 42.3314, -83.0458
+	r1 := p.GetWeather(context.Background(), &lat1, &lon1)
+	if r1.SourceState != api.SourceStateOk || r1.LocationName != "Current Location" {
+		t.Fatalf("expected ok Current Location, got %+v", r1)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("expected 1 upstream call, got %d", calls.Load())
+	}
+	mu.Lock()
+	q := lastQuery
+	mu.Unlock()
+	if q == "" || !containsAll(q, "latitude=42.33", "longitude=-83.05") {
+		t.Fatalf("expected rounded coords in query, got %q", q)
+	}
+
+	// Slightly different coordinates rounding to the same 2-decimal cell -> cache hit!
+	lat2, lon2 := 42.3349, -83.0461
+	r2 := p.GetWeather(context.Background(), &lat2, &lon2)
+	if r2.SourceState != api.SourceStateOk || calls.Load() != 1 {
+		t.Fatalf("expected cache hit for same rounded cell, got state=%q calls=%d", r2.SourceState, calls.Load())
+	}
+
+	// Out-of-range coords rejected gracefully.
+	badLat, badLon := 91.0, 0.0
+	rBad := p.GetWeather(context.Background(), &badLat, &badLon)
+	if rBad.SourceState != api.SourceStateError {
+		t.Fatalf("expected error for invalid lat, got %+v", rBad)
+	}
+
+	// Bounded cache eviction: insert maxWeatherCacheEntries + 5 distinct cells.
+	for i := 0; i < maxWeatherCacheEntries+5; i++ {
+		clockMu.Lock()
+		curNow = curNow.Add(time.Second)
+		clockMu.Unlock()
+		la := float64(i)
+		lo := float64(-i)
+		r := p.GetWeather(context.Background(), &la, &lo)
+		if r.SourceState != api.SourceStateOk {
+			t.Fatalf("cell %d failed: %+v", i, r)
+		}
+	}
+	p.mu.RLock()
+	cacheLen := len(p.cache)
+	p.mu.RUnlock()
+	if cacheLen > maxWeatherCacheEntries {
+		t.Fatalf("cache exceeded bound: got %d > %d", cacheLen, maxWeatherCacheEntries)
+	}
+}
+
+func containsAll(haystack string, needles ...string) bool {
+	for _, n := range needles {
+		found := false
+		for i := 0; i+len(n) <= len(haystack); i++ {
+			if haystack[i:i+len(n)] == n {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }

@@ -377,6 +377,9 @@ export interface components {
             recentEvents: components["schemas"]["SecurityEvent"][];
             crowdsecStatus?: string | null;
             crowdsecDecisions: number;
+            crowdsecBlocklistCount?: number | null;
+            crowdsecEdgeDrops?: number | null;
+            geoIpAllowedCountries?: string[];
             degradedReason?: string | null;
         };
         BackupRepository: {
@@ -400,6 +403,7 @@ export interface components {
             lastRunAt?: string | null;
             /** Format: date-time */
             lastVerifyAt?: string | null;
+            durationSeconds?: number | null;
             /** @enum {string} */
             verifyStatus: "ok" | "failed" | "stale" | "unknown";
             repositories: components["schemas"]["BackupRepository"][];
@@ -413,12 +417,15 @@ export interface components {
             pinned: boolean;
             releaseUrl?: string | null;
             notes?: string | null;
+            severity?: ("patch" | "minor" | "major" | "unknown") | null;
         };
         UpdatesStatusResponse: {
             sourceState: components["schemas"]["SourceState"];
             /** Format: date-time */
             lastUpdated?: string | null;
             pendingCount: number;
+            totalChecked?: number | null;
+            upToDateCount?: number | null;
             items: components["schemas"]["UpdateItem"][];
             degradedReason?: string | null;
         };
@@ -641,7 +648,12 @@ export interface operations {
     };
     getWeather: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional browser latitude (-90 to 90). Must be paired with lon. */
+                lat?: number;
+                /** @description Optional browser longitude (-180 to 180). Must be paired with lat. */
+                lon?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -657,6 +669,7 @@ export interface operations {
                     "application/json": components["schemas"]["WeatherResponse"];
                 };
             };
+            400: components["responses"]["BadRequestError"];
             401: components["responses"]["UnauthorizedError"];
         };
     };
