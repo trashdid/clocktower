@@ -19,7 +19,23 @@ Any new agent session starting inside the devcontainer should read this section 
   - `tasks/TASK-005-backend-integrations.md` (`Done`, Phase 3) — `docker-proxy` health, direct host telemetry + OpenMeteo weather, pluggable `TBD` status adapters + debounced atomic update trigger, `cmd/mockserver`, and `scripts/smoke-phase3.sh`.
   - `tasks/TASK-006-frontend-core-ui.md` (`Done`, Phase 4) — Tokenized **Clocktower Default** React/Vite/TS/Tailwind SPA, `/custom.css` cascade, Hero, Service Launcher, `Cmd/Ctrl+K`, and OpenAPI TypeScript client.
   - `tasks/TASK-007-admin-ui-and-e2e.md` (`Done`, Phase 5) — `ADR-004` customizable Personal Widget Rail, Masthead View Switcher, unified tabular System & Ops workspace, `CLOCKTOWER_TELEMETRY_GROUPS` telemetry RBAC, zero-DOM non-admin isolation, and 4-scenario Chromium Playwright E2E suite.
-  - `tasks/TASK-008-packaging-release-hardening.md` (`Done`, Phase 6 — awaiting human verification/commit on `phase/6-packaging-release-hardening`) — Multi-stage non-root `distroless` `Dockerfile` (Node 22 + Go `1.26.12`), `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, finalized `.github/workflows/ci.yml` & `.github/workflows/release.yml`, Trivy 0-HIGH/CRITICAL scan, container-backed Playwright E2E, and Walk Test.
+  - `tasks/TASK-008-packaging-release-hardening.md` (`Done`, Phase 6 — merged on `main` through `v0.2.1`) — Multi-stage non-root `distroless` `Dockerfile` (Node 22 + Go `1.26.12`), `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, finalized `.github/workflows/ci.yml` & `.github/workflows/release.yml`, Trivy 0-HIGH/CRITICAL scan, container-backed Playwright E2E, and Walk Test.
+- **Proposed Decisions (Phases 7–11):**
+  - `decisions/ADR-005-pluggable-widget-engine-and-media-proxy.md` (`Proposed`) — Two-tier declarative widget engine (`type: file` + `type: http` with `${ENV}` interpolation, TTL/`singleflight`, redirect safety) across 5 templates and hardened raster-only media proxy with byte-bounded LRU cache.
+  - `decisions/ADR-006-ux-personalization-and-smart-polling.md` (`Proposed`) — `:ro` directory mount standard (`/config`, `/status`), `localStorage` Quick Launch favorites/collapse/Privacy Mode, fuzzy `Cmd/Ctrl+K`, templated admin container log links, and view/visibility-aware polling (deferring SSE and `ntfy` drawer).
+  - `decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` (`Proposed`) — Config-driven `admin_only` trigger actions (`actions:` under `/triggers/`) and optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` merge for S.M.A.R.T. disks and iGPU/QSV telemetry.
+- **Branching & Release Cadence (Phases 7–11):**
+  - Initial planning PR: `docs/roadmap-phases-7-11` -> `main` (publishes `ADR-005`–`ADR-007`, `TASK-009`–`TASK-013`, and tracking updates).
+  - Sequential trunk-based `phase/*` -> `main` merges with human-cut incremental release tags for real-server validation (no long-lived `release/*` branch needed since `.github/workflows/release.yml` publishes on `v*.*.*` tags only):
+    - Phase 7 (`TASK-009`) -> tag **`v0.3.0`**
+    - Phases 8–9 (`TASK-010`, `TASK-011`) -> tag **`v0.4.0`** (Phase 8 merges additive backend first; tag after Phase 9 UI lands)
+    - Phases 10–11 (`TASK-012`, `TASK-013`) -> tag **`v0.5.0`** (tag after Phase 11 recipes & release audit land)
+- **Planned Tasks (Phases 7–11; see `work/phase-log.md`):**
+  - `tasks/TASK-009-mount-hardening-and-ux-personalization.md` (`Planned`, Phase 7) — Directory mount hardening, smart polling, Quick Launch favorites, persisted collapse, Privacy Mode, fuzzy `Cmd/Ctrl+K`, and templated admin container log links.
+  - `tasks/TASK-010-pluggable-widget-engine-backend.md` (`Planned`, Phase 8) — `services.yaml` widget schema, OpenAPI `/api/v1/widgets*`, `file`/`http` widget providers, RBAC intersection, and hardened media proxy.
+  - `tasks/TASK-011-pluggable-widget-ui-and-e2e.md` (`Planned`, Phase 9) — 5 tokenized widget templates, card micro-badges, `sensitive` blur/reveal, searchable `Cmd/Ctrl+K` widget items, and Playwright E2E coverage.
+  - `tasks/TASK-012-generalized-actions-and-extended-telemetry.md` (`Planned`, Phase 10) — Generalized `admin_only` trigger actions and optional S.M.A.R.T./GPU telemetry JSON merge + UI.
+  - `tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` (`Planned`, Phase 11) — Decoupled `docs/recipes/` presets/exporters/systemd units, container hardening audit (`256 MB` / `0.50` CPU), container-backed E2E, and Walk Test.
 - **Operating Policy:** Git commits, tags, and pushes are strictly human-only; every phase ends with automated verification, `work/reports/PHASE-N-report.md`, and a `work/phase-log.md` update before pausing for manual commit.
 
 ## Subfolders & Workspace Files
@@ -27,8 +43,8 @@ Any new agent session starting inside the devcontainer should read this section 
 | Path | Purpose | Template |
 | :--- | :--- | :--- |
 | `decisions/` | Architecture Decision Records (ADRs) capturing tech stack, telemetry strategy, and major design trade-offs. | `decisions/ADR-000-template.md` |
-| `tasks/` | Scoped phase/task briefs (`TASK-001` through `TASK-008`) with explicit context links and verification gates. | `tasks/TASK-000-template.md` |
-| `reports/` | Standardized phase verification reports (`PHASE-0-report.md` through `PHASE-6-report.md`). | `reports/PHASE-REPORT-template.md` |
+| `tasks/` | Scoped phase/task briefs (`TASK-001` through `TASK-013`) with explicit context links and verification gates. | `tasks/TASK-000-template.md` |
+| `reports/` | Standardized phase verification reports (`PHASE-0-report.md` through `PHASE-6-report.md`; `PHASE-7`–`PHASE-11` as executed). | `reports/PHASE-REPORT-template.md` |
 | `phase-log.md` | Cross-phase dashboard tracking status, verification metrics, `.gitignore` hygiene, and lessons forward. | — |
 
 ## Lifecycle & Anti-Staleness Rules
