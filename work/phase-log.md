@@ -1,7 +1,8 @@
 # Clocktower — Cross-Phase Log & Hygiene Dashboard
 
-> **Purpose:** Central tracking dashboard across Phases 0–6 for phase status, verification metrics, `.gitignore` / `.dockerignore` hygiene monitoring, and lessons fed forward between phases.
+> **Purpose:** Central tracking dashboard across Phases 0–11 for phase status, verification metrics, `.gitignore` / `.dockerignore` hygiene monitoring, and lessons fed forward between phases.
 > **Policy:** Git commits, tags, and pushes are strictly human-only. Each phase ends with automated verification, a written `work/reports/PHASE-N-report.md`, and an update to this log before pausing for manual commit.
+> **Phases 7–11 Branching & Release Cadence:** Publish the planning docs via `docs/roadmap-phases-7-11` -> `main`, then execute trunk-based `phase/*` -> `main` PRs sequentially with human-cut release tags for live-server validation (`v0.3.0` after Phase 7, `v0.4.0` after Phase 9, `v0.5.0` after Phase 11).
 
 ## Cross-Phase Summary
 
@@ -14,6 +15,11 @@
 | **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make codegen-ts`, `npm ci --offline`, `npm run lint`, `npm run typecheck`, `npm run test` (11 files / 76 tests), `npm run build` (`282.35 kB` JS / `20.65 kB` CSS), `make test-go`, `make build`, `make ci-local` all PASS | `work/reports/PHASE-4-report.md` |
 | **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-004` widget sidebar + unified System/Ops view + telemetry RBAC; `go test -race ./...` (11 pkgs), `npm run lint` (0 errors/0 warnings), `npm run typecheck`, `npm run test` (13 files / 92 tests), `npm run test:e2e` (4/4 Chromium scenarios), `make build`, `make ci-local` all PASS | `work/reports/PHASE-5-report.md` |
 | **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `hadolint` & `actionlint` PASS; `clocktower:verify` `19.85 MiB` (`20.8 MB`), `nonroot` UID `65532`; `trivy image` `0` HIGH/CRITICAL (after `golang.org/x/text` `v0.41.0`); `govulncheck` `0` vulns; container Playwright E2E `4/4` PASS; `make ci-local` & Walk Test PASS | `work/reports/PHASE-6-report.md` |
+| **Phase 7** | `phase/7-mount-hardening-and-ux-personalization` | `work/tasks/TASK-009-mount-hardening-and-ux-personalization.md` | Planned | Pending | Target: `v0.3.0` (`ADR-006` dir mounts, smart polling, Quick Launch, Privacy Mode, fuzzy `Cmd/Ctrl+K`, templated log links) | `work/reports/PHASE-7-report.md` |
+| **Phase 8** | `phase/8-pluggable-widget-engine-backend` | `work/tasks/TASK-010-pluggable-widget-engine-backend.md` | Planned | Pending | Target: `v0.4.0` with Phase 9 (`ADR-005` `file`/`http` widgets, OpenAPI `/api/v1/widgets*`, RBAC intersection, hardened media proxy) | `work/reports/PHASE-8-report.md` |
+| **Phase 9** | `phase/9-pluggable-widget-ui-and-e2e` | `work/tasks/TASK-011-pluggable-widget-ui-and-e2e.md` | Planned | Pending | Target: `v0.4.0` (5 widget templates, card micro-badges, `sensitive` reveal, searchable `Cmd/Ctrl+K`, E2E) | `work/reports/PHASE-9-report.md` |
+| **Phase 10** | `phase/10-generalized-actions-and-extended-telemetry` | `work/tasks/TASK-012-generalized-actions-and-extended-telemetry.md` | Planned | Pending | Target: `v0.5.0` with Phase 11 (`ADR-007` `admin_only` trigger actions, optional S.M.A.R.T./GPU telemetry merge & UI) | `work/reports/PHASE-10-report.md` |
+| **Phase 11** | `phase/11-widget-recipes-exporters-and-release-audit` | `work/tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` | Planned | Pending | Target: `v0.5.0` (`docs/recipes/` presets/exporters/systemd units, hardening audit, container E2E, Walk Test) | `work/reports/PHASE-11-report.md` |
 
 ---
 

@@ -1,0 +1,59 @@
+# TASK-012: Generalized Admin Trigger Actions & Extended Host Telemetry (Phase 10)
+
+- **Status:** Planned
+- **Owner:** Human / AI Agent
+- **Related ADRs:** ADR-002, ADR-004, ADR-007
+- **Branch & Release Target:** `phase/10-generalized-actions-and-extended-telemetry` (off `main` after `v0.4.0`; PR -> `main`; ships in **`v0.5.0`** with Phase 11)
+
+## Context to Read First
+
+- `AGENTS.md`
+- `work/phase-log.md`
+- `work/decisions/ADR-007-generalized-triggers-and-extended-telemetry.md`
+- `context/invariants.md`
+- `context/deployment-contract.md`
+- `context/integrations/service-updates.md`
+- `context/integrations/host-telemetry-weather.md`
+- `api/openapi.yaml`
+- `backend/internal/statusfiles/updates.go`
+- `backend/internal/telemetry/telemetry.go`
+- `frontend/src/components/OpsWorkspace.tsx`
+- `frontend/src/components/TelemetryBar.tsx`
+
+## Scope
+
+- **In scope (branch `phase/10-generalized-actions-and-extended-telemetry`):**
+  - Promote `work/decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` from `Proposed` to `Accepted`.
+  - Extend `services.yaml` validation with optional top-level `actions:` (`id`, `label`, `description`, safe single-segment `trigger_file`, per-action `cooldown`, optional `confirm`, strictly `admin_only: true`).
+  - Update `api/openapi.yaml` with `GET /api/v1/admin/actions`, `POST /api/v1/admin/actions/{id}` (`401`/`403`/`404`/`429`/`202`/`500`, retaining `POST /api/v1/admin/updates/refresh` for backwards compatibility), and optional nullable `smartDisks[]` and `gpu` fields on `TelemetryResponse`; regenerate Go/TS code (`make codegen-go && make codegen-ts`).
+  - Implement backend generalized trigger writer (`CLOCKTOWER_TRIGGERS_DIR`, default `/triggers`, safe filename `^[a-zA-Z0-9._-]+$`, symlink containment, atomic `0600` temp-file + `fsync` + `rename`, per-action in-memory debounce cooldown).
+  - Implement optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` (default `/status/telemetry-extra.json`) reader merged alongside live direct `/proc`, sysfs, and `statvfs` telemetry (and also supported inside `CLOCKTOWER_TELEMETRY_JSON_PATH` fallback mode), degrading gracefully when absent, stale, or malformed.
+  - Surface authorized admin trigger actions in `OpsWorkspace.tsx` and `CommandPalette.tsx` (optional confirmation dialog when `confirm: true`, cooldown/status feedback, zero DOM/network leakage for non-admins).
+  - Render HDD S.M.A.R.T. drive temps/health and iGPU/QSV utilization panels in `TelemetryBar.tsx` (gracefully hidden when `smartDisks`/`gpu` are null or absent).
+  - Add sanitized fixture `fixtures/telemetry/host-metrics-extra.json`, update `scripts/check-invariants.sh` to register `context/integrations/admin-actions.md`, and add Go `-race` tests, Vitest tests, and Playwright E2E checks (`403` non-admin, `202`/`429` trigger creation, extended telemetry UI).
+- **Out of scope:**
+  - Mounting `/dev/sd*`, `/dev/dri/*`, or adding `CAP_SYS_RAWIO` / `CAP_PERFMON` / shell execution.
+  - Host exporter scripts and systemd `.path`/`.service` recipe templates (Phase 11).
+  - Executing `git commit`, `git push`, or `git tag` (human-only).
+
+## Documentation & Contract Updates
+
+- [ ] Update `work/decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` status to `Accepted`.
+- [ ] Create `context/integrations/admin-actions.md` following `context/integrations/_template.md` and register it in `context/integrations/CONTEXT.md`.
+- [ ] Update `context/integrations/service-updates.md` (reference generalized trigger framework while keeping `updates-refresh.trigger` compatible).
+- [ ] Update `context/integrations/host-telemetry-weather.md` (`CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH`, `smartDisks[]`, `gpu`).
+- [ ] Update `context/deployment-contract.md`, `context/design-system.md`, `context/product-brief.md`, `api/openapi.yaml`, `fixtures/CONTEXT.md`, `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, and `README.md`.
+- [ ] Write `work/reports/PHASE-10-report.md` and update `work/phase-log.md`.
+
+## Definition of Done
+
+- [ ] Admin trigger actions are config-driven in `services.yaml`, strictly `admin_only: true`, reject traversal filenames, enforce per-action cooldowns (`429`), and write atomically (`0600`) inside `CLOCKTOWER_TRIGGERS_DIR`.
+- [ ] Existing `POST /api/v1/admin/updates/refresh` remains fully backwards compatible.
+- [ ] Optional `smartDisks[]` and `gpu` merge cleanly into `/api/v1/telemetry` and render gracefully in `TelemetryBar` without requiring privileged container capabilities or `/dev` mounts.
+- [ ] Non-admin callers receive `403` on `/api/v1/admin/actions*` and see zero action DOM/requests.
+- [ ] All Go, frontend, E2E, doc updates, and `make ci-local` checks pass.
+
+## Verification Check (Quality Gate)
+
+- **Check type:** Automated Backend + Frontend + Playwright E2E + Hygiene Gate
+- **How to verify:** Run `make codegen-go && make codegen-ts`, `cd backend && go test -count=1 -race ./... && golangci-lint run && GOTOOLCHAIN=go1.26.12 govulncheck ./...`, `cd frontend && npm run lint && npm run typecheck && npm run test && npm run test:e2e`, and `make ci-local`.
