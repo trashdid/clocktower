@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { UserPreferencesResponse, UserPreferencesUpdateRequest } from '../api/types';
 import type { LandingPreference } from '../utils/routes';
 
 export const MAX_FAVORITES = 8;
@@ -89,6 +90,36 @@ function normalizePreferences(raw: unknown): UserPreferences {
   };
 }
 
+function clonePreferences(prefs: UserPreferences): UserPreferences {
+  return {
+    favorites: [...prefs.favorites],
+    collapsedGroups: { ...prefs.collapsedGroups },
+    privacyMode: prefs.privacyMode,
+    landingPreference: prefs.landingPreference,
+    lastKnownHasHomeWidgets: prefs.lastKnownHasHomeWidgets,
+  };
+}
+
+function mergeFromRemote(local: UserPreferences, remote: UserPreferencesResponse): UserPreferences {
+  const normalized = normalizePreferences({
+    favorites: remote.favorites,
+    collapsedGroups: remote.collapsedGroups,
+    privacyMode: remote.privacyMode,
+    landingPreference: remote.landingPreference,
+    lastKnownHasHomeWidgets: local.lastKnownHasHomeWidgets,
+  });
+  return normalized;
+}
+
+function hasNonDefaultAccountPrefs(prefs: UserPreferences): boolean {
+  return (
+    prefs.favorites.length > 0 ||
+    prefs.privacyMode ||
+    prefs.landingPreference !== 'auto' ||
+    Object.keys(prefs.collapsedGroups).length > 0
+  );
+}
+
 function readUserPreferences(storageKey: string): UserPreferences {
   try {
     const raw = window.localStorage.getItem(storageKey);
@@ -109,6 +140,11 @@ function writeUserPreferences(storageKey: string, prefs: UserPreferences): void 
   }
 }
 
+export interface RemoteUserPreferencesSync {
+  data?: UserPreferencesResponse | null;
+  onSave?: (patch: UserPreferencesUpdateRequest) => Promise<UserPreferencesResponse>;
+}
+
 export interface UseUserPreferencesResult {
   favorites: string[];
   isFavorite: (serviceId: string) => boolean;
@@ -124,15 +160,163 @@ export interface UseUserPreferencesResult {
   setLandingPreference: (value: LandingPreference) => void;
   lastKnownHasHomeWidgets: boolean | null;
   setLastKnownHasHomeWidgets: (value: boolean) => void;
+  saveError: string | null;
+  clearSaveError: () => void;
 }
 
-export function useUserPreferences(username: string | null | undefined): UseUserPreferencesResult {
+export function useUserPreferences(
+  username: string | null | undefined,
+  remote?: RemoteUserPreferencesSync,
+): UseUserPreferencesResult {
   const storageKey = getUserPreferencesKey(username);
   const [prefs, setPrefs] = useState<UserPreferences>(() => readUserPreferences(storageKey));
+  const [saveError, setSaveError] = useState<string | null>(null);
 
+  const storageKeyRef = useRef(storageKey);
+  storageKeyRef.current = storageKey;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const lastConfirmedRef = useRef<UserPreferences>(clonePreferences(prefs));
+  const saveSeqRef = useRef(0);
+  const migratedKeyRef = useRef<string | null>(null);
+  const remoteOnSaveRef = useRef(remote?.onSave);
+  remoteOnSaveRef.current = remote?.onSave;
+
+  // Reset local snapshot whenever the authenticated user changes.
   useEffect(() => {
-    setPrefs(readUserPreferences(storageKey));
+    const loaded = readUserPreferences(storageKey);
+    prefsRef.current = loaded;
+    lastConfirmedRef.current = clonePreferences(loaded);
+    setPrefs(loaded);
+    setSaveError(null);
+    migratedKeyRef.current = null;
   }, [storageKey]);
+
+  // Keep already-open tabs in the same browser synchronized via storage events.
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== storageKey || !event.newValue) {
+        return;
+      }
+      try {
+        const synced = normalizePreferences(JSON.parse(event.newValue));
+        prefsRef.current = synced;
+        lastConfirmedRef.current = clonePreferences(synced);
+        setPrefs(synced);
+      } catch {
+        // Ignore corrupt cross-tab writes
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [storageKey]);
+
+  // Hydrate from server account state once fetched; migrate legacy localStorage once if server is brand-new.
+  const remoteData = remote?.data;
+  useEffect(() => {
+    if (!remoteData || !username?.trim()) {
+      return;
+    }
+
+    if (remoteData.updatedAt != null) {
+      const merged = mergeFromRemote(prefsRef.current, remoteData);
+      prefsRef.current = merged;
+      lastConfirmedRef.current = clonePreferences(merged);
+      writeUserPreferences(storageKey, merged);
+      setPrefs(merged);
+      setSaveError(null);
+      return;
+    }
+
+    // Server has no saved record yet (updatedAt === null): migrate existing local preferences once.
+    const onSave = remoteOnSaveRef.current;
+    if (!onSave || migratedKeyRef.current === storageKey) {
+      return;
+    }
+    const localSnapshot = clonePreferences(prefsRef.current);
+    if (!hasNonDefaultAccountPrefs(localSnapshot)) {
+      return;
+    }
+
+    migratedKeyRef.current = storageKey;
+    const seq = ++saveSeqRef.current;
+    const activeKey = storageKey;
+    void onSave({
+      favorites: localSnapshot.favorites,
+      collapsedGroups: localSnapshot.collapsedGroups,
+      privacyMode: localSnapshot.privacyMode,
+      landingPreference: localSnapshot.landingPreference,
+    })
+      .then((saved) => {
+        if (seq !== saveSeqRef.current || storageKeyRef.current !== activeKey) {
+          return;
+        }
+        const merged = mergeFromRemote(prefsRef.current, saved);
+        prefsRef.current = merged;
+        lastConfirmedRef.current = clonePreferences(merged);
+        writeUserPreferences(activeKey, merged);
+        setPrefs(merged);
+      })
+      .catch(() => {
+        // Non-fatal migration error; local state remains usable until next explicit change.
+      });
+  }, [remoteData, storageKey, username]);
+
+  const commitAndPersist = useCallback(
+    (
+      updater: (prev: UserPreferences) => UserPreferences | null,
+      buildPatch: (next: UserPreferences) => UserPreferencesUpdateRequest,
+    ) => {
+      const prev = prefsRef.current;
+      const next = updater(prev);
+      if (next === null) {
+        return;
+      }
+
+      const activeKey = storageKeyRef.current;
+      prefsRef.current = next;
+      writeUserPreferences(activeKey, next);
+      setPrefs(next);
+      setSaveError(null);
+
+      const onSave = remoteOnSaveRef.current;
+      if (!onSave) {
+        lastConfirmedRef.current = clonePreferences(next);
+        return;
+      }
+
+      const seq = ++saveSeqRef.current;
+      const rollbackSnapshot = clonePreferences(lastConfirmedRef.current);
+      const patch = buildPatch(next);
+
+      void onSave(patch)
+        .then((saved) => {
+          if (seq !== saveSeqRef.current || storageKeyRef.current !== activeKey) {
+            return;
+          }
+          const confirmed = mergeFromRemote(prefsRef.current, saved);
+          prefsRef.current = confirmed;
+          lastConfirmedRef.current = clonePreferences(confirmed);
+          writeUserPreferences(activeKey, confirmed);
+          setPrefs(confirmed);
+          setSaveError(null);
+        })
+        .catch(() => {
+          if (seq !== saveSeqRef.current || storageKeyRef.current !== activeKey) {
+            return;
+          }
+          const reverted = clonePreferences(rollbackSnapshot);
+          reverted.lastKnownHasHomeWidgets = prefsRef.current.lastKnownHasHomeWidgets;
+          prefsRef.current = reverted;
+          writeUserPreferences(activeKey, reverted);
+          setPrefs(reverted);
+          setSaveError('Unable to save preferences — changes were reverted.');
+        });
+    },
+    [],
+  );
 
   const toggleFavorite = useCallback(
     (serviceId: string) => {
@@ -140,26 +324,27 @@ export function useUserPreferences(username: string | null | undefined): UseUser
       if (!id) {
         return;
       }
-      setPrefs((prev) => {
-        const exists = prev.favorites.includes(id);
-        let nextFavorites: string[];
-        if (exists) {
-          nextFavorites = prev.favorites.filter((item) => item !== id);
-        } else {
-          if (prev.favorites.length >= MAX_FAVORITES) {
-            return prev;
+      commitAndPersist(
+        (prev) => {
+          const exists = prev.favorites.includes(id);
+          let nextFavorites: string[];
+          if (exists) {
+            nextFavorites = prev.favorites.filter((item) => item !== id);
+          } else {
+            if (prev.favorites.length >= MAX_FAVORITES) {
+              return null;
+            }
+            nextFavorites = [...prev.favorites, id];
           }
-          nextFavorites = [...prev.favorites, id];
-        }
-        const next: UserPreferences = {
-          ...prev,
-          favorites: nextFavorites,
-        };
-        writeUserPreferences(storageKey, next);
-        return next;
-      });
+          return {
+            ...prev,
+            favorites: nextFavorites,
+          };
+        },
+        (next) => ({ favorites: next.favorites }),
+      );
     },
-    [storageKey],
+    [commitAndPersist],
   );
 
   const isFavorite = useCallback(
@@ -173,106 +358,114 @@ export function useUserPreferences(username: string | null | undefined): UseUser
       if (!id) {
         return;
       }
-      setPrefs((prev) => {
-        if (prev.collapsedGroups[id] === collapsed) {
-          return prev;
-        }
-        const next: UserPreferences = {
-          ...prev,
-          collapsedGroups: {
-            ...prev.collapsedGroups,
-            [id]: collapsed,
-          },
-        };
-        writeUserPreferences(storageKey, next);
-        return next;
-      });
+      commitAndPersist(
+        (prev) => {
+          if (prev.collapsedGroups[id] === collapsed) {
+            return null;
+          }
+          return {
+            ...prev,
+            collapsedGroups: {
+              ...prev.collapsedGroups,
+              [id]: collapsed,
+            },
+          };
+        },
+        (next) => ({ collapsedGroups: next.collapsedGroups }),
+      );
     },
-    [storageKey],
+    [commitAndPersist],
   );
 
   const setAllGroupsCollapsed = useCallback(
     (groupIds: readonly string[], collapsed: boolean) => {
-      setPrefs((prev) => {
-        const nextCollapsed: Record<string, boolean> = { ...prev.collapsedGroups };
-        for (const rawId of groupIds) {
-          const id = rawId.trim();
-          if (id) {
-            nextCollapsed[id] = collapsed;
+      commitAndPersist(
+        (prev) => {
+          const nextCollapsed: Record<string, boolean> = { ...prev.collapsedGroups };
+          for (const rawId of groupIds) {
+            const id = rawId.trim();
+            if (id) {
+              nextCollapsed[id] = collapsed;
+            }
           }
-        }
-        const next: UserPreferences = {
-          ...prev,
-          collapsedGroups: nextCollapsed,
-        };
-        writeUserPreferences(storageKey, next);
-        return next;
-      });
+          return {
+            ...prev,
+            collapsedGroups: nextCollapsed,
+          };
+        },
+        (next) => ({ collapsedGroups: next.collapsedGroups }),
+      );
     },
-    [storageKey],
+    [commitAndPersist],
   );
 
   const setPrivacyMode = useCallback(
     (value: boolean) => {
-      setPrefs((prev) => {
-        if (prev.privacyMode === value) {
-          return prev;
-        }
-        const next: UserPreferences = {
-          ...prev,
-          privacyMode: value,
-        };
-        writeUserPreferences(storageKey, next);
-        return next;
-      });
+      commitAndPersist(
+        (prev) => {
+          if (prev.privacyMode === value) {
+            return null;
+          }
+          return {
+            ...prev,
+            privacyMode: value,
+          };
+        },
+        (next) => ({ privacyMode: next.privacyMode }),
+      );
     },
-    [storageKey],
+    [commitAndPersist],
   );
 
   const togglePrivacyMode = useCallback(() => {
-    setPrefs((prev) => {
-      const next: UserPreferences = {
+    commitAndPersist(
+      (prev) => ({
         ...prev,
         privacyMode: !prev.privacyMode,
-      };
-      writeUserPreferences(storageKey, next);
-      return next;
-    });
-  }, [storageKey]);
+      }),
+      (next) => ({ privacyMode: next.privacyMode }),
+    );
+  }, [commitAndPersist]);
 
   const setLandingPreference = useCallback(
     (value: LandingPreference) => {
-      setPrefs((prev) => {
-        if (prev.landingPreference === value) {
-          return prev;
-        }
-        const next: UserPreferences = {
-          ...prev,
-          landingPreference: value,
-        };
-        writeUserPreferences(storageKey, next);
-        return next;
-      });
+      commitAndPersist(
+        (prev) => {
+          if (prev.landingPreference === value) {
+            return null;
+          }
+          return {
+            ...prev,
+            landingPreference: value,
+          };
+        },
+        (next) => ({ landingPreference: next.landingPreference }),
+      );
     },
-    [storageKey],
+    [commitAndPersist],
   );
 
-  const setLastKnownHasHomeWidgets = useCallback(
-    (value: boolean) => {
-      setPrefs((prev) => {
-        if (prev.lastKnownHasHomeWidgets === value) {
-          return prev;
-        }
-        const next: UserPreferences = {
-          ...prev,
-          lastKnownHasHomeWidgets: value,
-        };
-        writeUserPreferences(storageKey, next);
-        return next;
-      });
-    },
-    [storageKey],
-  );
+  const setLastKnownHasHomeWidgets = useCallback((value: boolean) => {
+    const prev = prefsRef.current;
+    if (prev.lastKnownHasHomeWidgets === value) {
+      return;
+    }
+    const next: UserPreferences = {
+      ...prev,
+      lastKnownHasHomeWidgets: value,
+    };
+    prefsRef.current = next;
+    lastConfirmedRef.current = {
+      ...lastConfirmedRef.current,
+      lastKnownHasHomeWidgets: value,
+    };
+    writeUserPreferences(storageKeyRef.current, next);
+    setPrefs(next);
+  }, []);
+
+  const clearSaveError = useCallback(() => {
+    setSaveError(null);
+  }, []);
 
   return {
     favorites: prefs.favorites,
@@ -289,5 +482,7 @@ export function useUserPreferences(username: string | null | undefined): UseUser
     setLandingPreference,
     lastKnownHasHomeWidgets: prefs.lastKnownHasHomeWidgets,
     setLastKnownHasHomeWidgets,
+    saveError,
+    clearSaveError,
   };
 }

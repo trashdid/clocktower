@@ -24,7 +24,7 @@ describe('App end-to-end dashboard', () => {
   it('renders Home workspace by default for admin with widgets, navigates to Apps & Ops, and updates document.title per route', async () => {
     const requestedPaths: string[] = [];
 
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
       requestedPaths.push(url);
 
@@ -41,6 +41,25 @@ describe('App end-to-end dashboard', () => {
             groups: ['admins'],
             profileUrl: 'https://idp.example.com/user',
             signOutUrl: '/auth/logout',
+          });
+        case '/api/v1/preferences':
+          if (init?.method === 'PATCH') {
+            const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+            return jsonResponse({
+              favorites: [],
+              collapsedGroups: {},
+              privacyMode: false,
+              landingPreference: 'auto',
+              ...body,
+              updatedAt: '2026-12-31T18:00:00Z',
+            });
+          }
+          return jsonResponse({
+            favorites: [],
+            collapsedGroups: {},
+            privacyMode: false,
+            landingPreference: 'auto',
+            updatedAt: null,
           });
         case '/api/v1/services':
           return jsonResponse({
@@ -365,6 +384,14 @@ describe('App end-to-end dashboard', () => {
             groups: ['media-users'],
             profileUrl: null,
             signOutUrl: '/logout',
+          });
+        case '/api/v1/preferences':
+          return jsonResponse({
+            favorites: [],
+            collapsedGroups: {},
+            privacyMode: false,
+            landingPreference: 'auto',
+            updatedAt: null,
           });
         case '/api/v1/services':
           return jsonResponse({

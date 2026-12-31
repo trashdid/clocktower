@@ -33,6 +33,12 @@ describe('components/Hero', () => {
 
     const hero = document.querySelector('[data-ct-hero]');
     expect(hero).not.toBeNull();
+    // Desktop timepiece padding sits inside an inner wrapper so Tailwind lg:not-sr-only never zeroes it
+    const srWrapper = hero?.querySelector('.sr-only.lg\\:not-sr-only');
+    expect(srWrapper).not.toBeNull();
+    expect(srWrapper?.className).not.toContain('px-4');
+    expect(srWrapper?.firstElementChild?.className).toContain('px-4');
+    expect(srWrapper?.firstElementChild?.className).toContain('py-4');
     expect(screen.getByText('CLOCKTOWER')).toBeInTheDocument();
     expect(hero?.querySelector('svg[viewBox="0 0 100 100"]')).not.toBeNull();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Good morning, Alex');

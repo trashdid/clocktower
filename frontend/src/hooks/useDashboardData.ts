@@ -7,10 +7,12 @@ import {
   getAdminUpdates,
   getMe,
   getMediaHighlights,
+  getPreferences,
   getServices,
   getTelemetry,
   getWeather,
   getWidgets,
+  patchPreferences,
   triggerAdminUpdatesRefresh,
 } from '../api/client';
 import type {
@@ -23,6 +25,8 @@ import type {
   TelemetryResponse,
   UpdateRefreshResponse,
   UpdatesStatusResponse,
+  UserPreferencesResponse,
+  UserPreferencesUpdateRequest,
   WeatherResponse,
   WidgetsResponse,
 } from '../api/types';
@@ -46,6 +50,8 @@ export interface DashboardDataResult {
   authStatus: AuthStatus;
   authResolution: AuthResolution | null;
   me: UsePollingQueryResult<MeResponse>;
+  preferences: UsePollingQueryResult<UserPreferencesResponse>;
+  updatePreferences: (patch: UserPreferencesUpdateRequest) => Promise<UserPreferencesResponse>;
   services: UsePollingQueryResult<ServicesResponse>;
   telemetry: UsePollingQueryResult<TelemetryResponse>;
   weather: UsePollingQueryResult<WeatherResponse>;
@@ -128,6 +134,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
   const isAdminRef = useRef<boolean>(isAdminAuthenticated);
   isAdminRef.current = isAdminAuthenticated;
 
+  const fetchPreferences = useCallback((signal: AbortSignal) => getPreferences({ signal }), []);
   const fetchServices = useCallback((signal: AbortSignal) => getServices({ signal }), []);
   const fetchTelemetry = useCallback((signal: AbortSignal) => getTelemetry({ signal }), []);
   const fetchWeather = useCallback((signal: AbortSignal) => {
@@ -147,6 +154,13 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     (signal: AbortSignal) => getAdminShortcuts({ signal }),
     [],
   );
+
+  const preferences = usePollingQuery<UserPreferencesResponse>({
+    fetcher: fetchPreferences,
+    intervalMs: null,
+    enabled: authenticated,
+    onUnauthorized,
+  });
 
   const services = usePollingQuery<ServicesResponse>({
     fetcher: fetchServices,
@@ -221,6 +235,16 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     onUnauthorized,
   });
 
+  const updatePreferences = useCallback(
+    async (patch: UserPreferencesUpdateRequest): Promise<UserPreferencesResponse> => {
+      if (authStatusRef.current !== 'authenticated') {
+        throw new ApiError(401, 'unauthorized', 'Authentication required');
+      }
+      return patchPreferences(patch, { onUnauthorized });
+    },
+    [onUnauthorized],
+  );
+
   const triggerUpdatesRefresh = useCallback(async (): Promise<UpdateRefreshResponse> => {
     if (authStatusRef.current !== 'authenticated' || !isAdminRef.current) {
       throw new ApiError(403, 'forbidden', 'Admin privileges required');
@@ -237,6 +261,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     }
     const tasks: Array<Promise<void>> = [
       me.refetch(),
+      preferences.refetch(),
       services.refetch(),
       weather.refetch(),
       mediaHighlights.refetch(),
@@ -256,6 +281,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     await Promise.all(tasks);
   }, [
     me,
+    preferences,
     services,
     telemetry,
     weather,
@@ -278,6 +304,8 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     authStatus,
     authResolution,
     me,
+    preferences,
+    updatePreferences,
     services,
     telemetry,
     weather,

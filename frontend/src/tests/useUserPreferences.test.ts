@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserPreferencesResponse, UserPreferencesUpdateRequest } from '../api/types';
 import {
   getUserPreferencesKey,
   MAX_FAVORITES,
@@ -84,5 +85,121 @@ describe('hooks/useUserPreferences', () => {
     expect(result.current.favorites).toEqual([]);
     expect(result.current.collapsedGroups).toEqual({});
     expect(result.current.privacyMode).toBe(false);
+  });
+
+  it('hydrates from server state, persists optimistically via PATCH, and rolls back on error', async () => {
+    const serverInitial: UserPreferencesResponse = {
+      favorites: ['jellyfin'],
+      collapsedGroups: { artcraft: true },
+      privacyMode: false,
+      landingPreference: 'auto',
+      updatedAt: '2026-12-31T17:00:00Z',
+    };
+
+    const onSave = vi
+      .fn<(patch: UserPreferencesUpdateRequest) => Promise<UserPreferencesResponse>>()
+      .mockResolvedValueOnce({
+        favorites: ['jellyfin', 'immich'],
+        collapsedGroups: { artcraft: true },
+        privacyMode: false,
+        landingPreference: 'auto',
+        updatedAt: '2026-12-31T17:01:00Z',
+      })
+      .mockRejectedValueOnce(new Error('storage unavailable'));
+
+    const { result } = renderHook(() =>
+      useUserPreferences('alice', { data: serverInitial, onSave }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.favorites).toEqual(['jellyfin']);
+      expect(result.current.collapsedGroups).toEqual({ artcraft: true });
+    });
+
+    // Optimistic add succeeds
+    act(() => {
+      result.current.toggleFavorite('immich');
+    });
+    expect(result.current.favorites).toEqual(['jellyfin', 'immich']);
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({ favorites: ['jellyfin', 'immich'] });
+    });
+
+    // Second toggle fails -> reverts cleanly to confirmed snapshot and sets saveError
+    act(() => {
+      result.current.toggleFavorite('nextcloud');
+    });
+    expect(result.current.favorites).toEqual(['jellyfin', 'immich', 'nextcloud']);
+    await waitFor(() => {
+      expect(result.current.favorites).toEqual(['jellyfin', 'immich']);
+      expect(result.current.saveError).toMatch(/unable to save/i);
+    });
+
+    act(() => {
+      result.current.clearSaveError();
+    });
+    expect(result.current.saveError).toBeNull();
+  });
+
+  it('migrates legacy localStorage prefs once when server has updatedAt=null and syncs storage events', async () => {
+    window.localStorage.setItem(
+      'clocktower_prefs_alice_v1',
+      JSON.stringify({
+        favorites: ['grafana'],
+        collapsedGroups: {},
+        privacyMode: true,
+        landingPreference: 'apps',
+      }),
+    );
+
+    const onSave = vi
+      .fn<(patch: UserPreferencesUpdateRequest) => Promise<UserPreferencesResponse>>()
+      .mockResolvedValueOnce({
+        favorites: ['grafana'],
+        collapsedGroups: {},
+        privacyMode: true,
+        landingPreference: 'apps',
+        updatedAt: '2026-12-31T18:00:00Z',
+      });
+
+    const { result } = renderHook(() =>
+      useUserPreferences('alice', {
+        data: {
+          favorites: [],
+          collapsedGroups: {},
+          privacyMode: false,
+          landingPreference: 'auto',
+          updatedAt: null,
+        },
+        onSave,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave).toHaveBeenCalledWith({
+        favorites: ['grafana'],
+        collapsedGroups: {},
+        privacyMode: true,
+        landingPreference: 'apps',
+      });
+    });
+
+    // Cross-tab storage event updates state immediately
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'clocktower_prefs_alice_v1',
+          newValue: JSON.stringify({
+            favorites: ['grafana', 'jellyfin'],
+            collapsedGroups: {},
+            privacyMode: false,
+            landingPreference: 'home',
+          }),
+        }),
+      );
+    });
+    expect(result.current.favorites).toEqual(['grafana', 'jellyfin']);
+    expect(result.current.landingPreference).toBe('home');
   });
 });

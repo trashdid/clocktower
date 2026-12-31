@@ -21,6 +21,7 @@ import (
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
 	"github.com/clocktower/clocktower/internal/dockerhealth"
+	"github.com/clocktower/clocktower/internal/prefs"
 	"github.com/clocktower/clocktower/internal/server"
 	"github.com/clocktower/clocktower/internal/statusfiles"
 	"github.com/clocktower/clocktower/internal/telemetry"
@@ -153,6 +154,10 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 			TriggerPath:     cfg.UpdatesTriggerPath,
 			TriggerCooldown: cfg.UpdatesTriggerCooldown,
 			Logger:          logger,
+		}),
+		Prefs: prefs.NewStore(prefs.Options{
+			Dir:    cfg.PrefsDir,
+			Logger: logger,
 		}),
 		Widgets: widgetEngine,
 		WebUI:   webui.NewHandler(),

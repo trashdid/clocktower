@@ -18,6 +18,7 @@ Production feedback from Ubuntu Linux / Docker Compose deployments (`context/dep
 2. **Per-User UX Personalization (v1 `localStorage`):**
    - Persist pinned **Quick Launch** favorites (4–8 services, dynamically pruned against the server-side RBAC-filtered catalog), per-user group collapse/expand overrides, and Privacy Mode default in `localStorage` keyed by `me.username` (`clocktower_prefs_<user>_v1`), matching existing `useWidgetPreferences`.
    - Defer optional server-side `/data/prefs/<username>.json` persistence (`v2`) until `v1` proves out; if added later, `/data` must remain strictly optional so `read_only: true` deployments without `/data` continue working cleanly.
+     - *Update (2026-12-31, `v0.5.1`):* Implemented as `GET`/`PATCH /api/v1/preferences` backed by optional `CLOCKTOWER_PREFS_DIR` (`/data/prefs` in `deploy/docker-compose.yml`). When `CLOCKTOWER_PREFS_DIR` is unset, the backend falls back cleanly to an in-memory per-user store so `read_only: true` deployments without `/data` continue working without disruption.
 3. **Privacy Mode & Fuzzy `Cmd/Ctrl+K`:**
    - Add a global header Privacy Mode eye toggle paired with semantic CSS blur hooks (`data-ct-privacy-mode`, `data-ct-sensitive`) so any sensitive widget or metric can be blurred by default and revealed intentionally.
    - Upgrade `CommandPalette.tsx` from substring `.includes()` matching to lightweight ranked fuzzy search and expose an extensible item-provider hook so pluggable widgets can register searchable entries (e.g., recently played games or Continue Watching items).

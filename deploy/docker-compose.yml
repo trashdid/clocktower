@@ -3,8 +3,9 @@
 # Prerequisites:
 #   1. Copy deploy/.env.example to deploy/.env and configure auth, mounts, and URLs.
 #   2. Ensure external bridge networks `proxy-tier` and `docker-proxynet` already exist.
-#   3. Ensure the scoped host triggers directory (${CLOCKTOWER_TRIGGERS_HOST_DIR}) is
-#      writable by UID/GID 65532 (distroless `nonroot`) for atomic trigger writes.
+#   3. Ensure the scoped host triggers directory (${CLOCKTOWER_TRIGGERS_HOST_DIR}) and
+#      optional data directory (${CLOCKTOWER_DATA_HOST_DIR}) are writable by
+#      UID/GID 65532 (distroless `nonroot`) for atomic trigger and prefs writes.
 #
 # Invariants enforced:
 #   - Zero host ports published directly (ingress strictly via reverse proxy on `proxy-tier`).
@@ -37,6 +38,7 @@ services:
       CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups.json
       CLOCKTOWER_UPDATES_STATUS_PATH: /status/updates.json
       CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
+      CLOCKTOWER_PREFS_DIR: ${CLOCKTOWER_PREFS_DIR:-/data/prefs}
       CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE: ${CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE:-}
     volumes:
       # Read-only directory mounts prevent stale inodes on atomic host rename() updates.
@@ -49,6 +51,9 @@ services:
 
       # Scoped read-write trigger directory watched by host systemd path unit (writable by UID 65532)
       - ${CLOCKTOWER_TRIGGERS_HOST_DIR:-./triggers}:/triggers:rw
+
+      # Scoped read-write data directory for per-user account preferences (writable by UID 65532)
+      - ${CLOCKTOWER_DATA_HOST_DIR:-./data}:/data:rw
 
       # Optional least-privilege host telemetry mounts (uncomment on Ubuntu host as needed):
       # Empty probe directory strictly for statvfs disk capacity (never mount user data):

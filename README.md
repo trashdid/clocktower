@@ -28,7 +28,7 @@ Clocktower is a single-container, self-hosted server homepage designed as an alt
 - **Strict Server-Side RBAC:** Group-scoped services (`allowed_groups`) and host telemetry (`CLOCKTOWER_TELEMETRY_GROUPS`) are filtered on the backend before serialization. Unauthorized callers receive zero admin DOM, zero admin fetches, and fail-closed `401`/`403` API responses.
 - **Pluggable Authentication (`ADR-003`):** Run as a **Native OIDC** Authorization Code + PKCE relying party with AES-256-GCM encrypted `HttpOnly` session cookies, or use stateless **Generic Forward Auth** headers from any reverse proxy or auth gateway.
 - **Zero-Rebuild Extensibility:** Edit `services.yaml` (live-reloaded via inode/mtime/size check on `:ro` directory mounts), drop custom SVGs/PNGs into `/config/icons` (served dynamically at `/icons/{filename}`), or mount a single optional `custom.css` override over the **Clocktower Default** theme (512 KiB safety cap).
-- **UX Personalization & Smart Polling (`ADR-006`):** Per-user `localStorage` preferences persist pinned **Quick Launch** favorites (up to 8, dynamically RBAC-pruned), service group collapse overrides, and a masthead **Privacy Mode** eye toggle blurring sensitive values. `Cmd/Ctrl+K` uses ranked fuzzy search with an extensible item hook, while polling pauses on hidden tabs and suspends 5-second host telemetry outside **System & Ops**.
+- **UX Personalization & Smart Polling (`ADR-006`):** Server-persisted per-user preferences (`GET`/`PATCH /api/v1/preferences`, atomic `/data/prefs/<username>.json` with `localStorage` cache and in-memory fallback when unmounted) sync pinned **Quick Launch** favorites (up to 8, dynamically RBAC-pruned), service group collapse overrides, default landing view, widget customization, and the masthead **Privacy Mode** eye toggle across tabs and sessions. `Cmd/Ctrl+K` uses ranked fuzzy search with an extensible item hook, while polling pauses on hidden tabs and suspends 5-second host telemetry outside **System & Ops**.
 - **Pluggable Two-Tier Widget Engine (`ADR-005`):** Declare zero-rebuild `type: file` (default, `/status/widgets`) or server-side cached `type: http` widgets (`${ENV_VAR}` interpolation, TTL/`singleflight`, redirect safety) in `services.yaml` across 5 built-in templates (`stat-badges`, `progress`, `kv`, `list`, `media-row`), 5 placements (`sidebar`, `top`, `above-groups`, `below-groups`, `service-card` micro-badges), a hardened raster-only media proxy (blocks `image/svg+xml`), and searchable `Cmd/Ctrl+K` widget items.
 - **Slim Left Tower Rail, Hybrid Home/Apps Split & Unified System & Ops Hub (`ADR-004`, `ADR-008`):** A slim persistent Left Tower (`~248px` desktop, compact sticky top bar on mobile) hosts the brand mark, chronometer/greeting, primary navigation (`Home` / `Apps` / RBAC-gated `System & Ops`), `⌘K` trigger, and consolidated Radix **Avatar Account Menu** (`Refresh`, `Privacy Mode`, `Customize Widgets`, `Default Landing`, `Profile`, `Sign out`). **`Home`** (`/`) combines pinned **Quick Launch** favorites with a responsive multi-column **Widget Canvas** (Weather, Personal Media, and all standalone pluggable widgets) and auto-falls back directly to **`Apps`** (`/apps`) when a user has zero visible widgets. Authorized admins and telemetry groups access the single-row **`System & Ops`** hub (`/ops/*`)—combining Host Vitals, Security & IPS, Backup & DR, Service Updates (with debounced refresh trigger and `Unpinned / skipped` count breakdown), external shortcuts (inline at `>=1400px` / `"Tools ▾"` dropdown below `1400px`), and templated per-container log deep-links.
 - **Least-Privilege Container Health:** Queries a read-only `docker-socket-proxy` over an internal bridge network (`docker-proxynet`) to display live container states (`healthy`, `running`, `unhealthy`, `exited`, `unknown`, `none`) without ever mounting the host Docker socket.
@@ -48,12 +48,13 @@ flowchart LR
   Cfg["Host Config & Icons (:ro)"] --> CT
   Status["Host Status JSONs & Optional Sysfs (:ro)"] --> CT
   CT -->|"Atomic 0600 trigger write (:rw)"| Trig["/triggers (UID 65532 -> systemd path unit)"]
+  CT -->|"Atomic 0600 prefs write (:rw, opt.)"| Data["/data/prefs (UID 65532)"]
 ```
 
 - **Zero published host ports** in production Compose (`deploy/docker-compose.yml`); all ingress enters through your reverse proxy on `proxy-tier`.
 - **No direct Docker socket mount and no host networking:** Container health uses read-only `docker-socket-proxy` over `docker-proxynet`.
 - **Minimal read-only mounts:** Config, icons, optional `custom.css`, status JSONs, and optional telemetry probes are mounted `:ro`. Bulk disk capacity reads use an empty probe directory (`/mnt/storage/.stats:/mnt/storage:ro`) so user data is never exposed.
-- **Scoped single write mount:** Only `/triggers` is mounted `:rw` (owned by UID/GID `65532`) for debounced atomic writes to `updates-refresh.trigger`.
+- **Scoped writable mounts:** Only `/triggers` (owned by UID/GID `65532` for debounced atomic writes to `updates-refresh.trigger`) and optional `/data` (owned by UID/GID `65532` for atomic per-user preference JSON files under `/data/prefs`) are mounted `:rw`. If `CLOCKTOWER_PREFS_DIR` is unset, Clocktower falls back cleanly to in-memory preference storage under `read_only: true`.
 
 ---
 
@@ -73,12 +74,12 @@ flowchart LR
 3. **Prepare host directories and trigger ownership:**
 
    ```bash
-   mkdir -p deploy/config/icons deploy/status/media deploy/triggers
-   sudo chown 65532:65532 deploy/triggers
+   mkdir -p deploy/config/icons deploy/status/media deploy/triggers deploy/data
+   sudo chown 65532:65532 deploy/triggers deploy/data
    ```
 
 > [!IMPORTANT]
-> `deploy/triggers` **must** be writable by UID/GID `65532` (distroless `nonroot`) so Clocktower can perform atomic temp-file + rename (`0600`) writes to `/triggers/updates-refresh.trigger` while running with `read_only: true`.
+> `deploy/triggers` and `deploy/data` **must** be writable by UID/GID `65532` (distroless `nonroot`) so Clocktower can perform atomic temp-file + rename (`0600`) writes to `/triggers/updates-refresh.trigger` and `/data/prefs/<username>.json` while running with `read_only: true`.
 
 ### 2. Quickstart
 
@@ -176,6 +177,7 @@ CLOCKTOWER_OIDC_SCOPES=openid profile email groups
 | Service catalog, icons & theme override | `/config` | `:ro` | `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH` | Directory mount (`./config:/config:ro`) preventing stale inodes on atomic `rename()`; holds `services.yaml`, `icons/`, and optional `custom.css` (512 KiB cap) |
 | Host-exported status JSONs | `/status` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_WIDGETS_DIR`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_UPDATES_STATUS_PATH` | Directory mount (`./status:/status:ro`) preventing stale inodes on atomic `rename()`; holds `media/<username>.json`, `widgets/`, `security.json`, `backups.json`, and `updates.json` |
 | Update refresh trigger dir | `/triggers` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Owned by UID `65532`; writes `/triggers/updates-refresh.trigger` |
+| User preferences *(optional)* | `/data` | `:rw` *(scoped)* | `CLOCKTOWER_PREFS_DIR` | Owned by UID `65532`; atomic `/data/prefs/<username>.json` (`localStorage` cache + in-memory fallback when unset) |
 | Storage capacity probe *(optional)* | `/mnt/storage` | `:ro` | `CLOCKTOWER_STORAGE_PROBE_PATH` | Mount empty `/mnt/storage/.stats` strictly for `statvfs` |
 | CPU thermal sensors *(optional)* | `/sys/class/thermal` | `:ro` | `CLOCKTOWER_THERMAL_PATH` | Kernel thermal sysfs (`/sys/class/hwmon:ro` supported as fallback) |
 | Host NIC stats *(optional)* | `/host/net-stats` | `:ro` | `CLOCKTOWER_NET_STATS_PATH` | Scoped `:ro` NIC `statistics` dir (`rx_bytes`/`tx_bytes`); optional `CLOCKTOWER_TELEMETRY_JSON_PATH` fallback |

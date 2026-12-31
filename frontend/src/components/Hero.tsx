@@ -357,51 +357,53 @@ export function Hero({
       </div>
 
       {/* Horological Timepiece Lockup (full-width greeting visible on desktop; sr-only on mobile for compact sticky top bar) */}
-      <div className="sr-only flex-col gap-3 px-4 py-4 lg:not-sr-only lg:flex">
-        <div className="flex items-center gap-3.5">
-          <ChronometerDial date={now} className="h-[60px] w-[60px] shrink-0" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <time
-              data-ct-mono=""
-              dateTime={now.toISOString()}
-              className="inline-flex items-baseline gap-0.5 leading-none"
-            >
-              <span
-                style={{ color: 'var(--ct-text-primary)' }}
-                className="text-[1.9rem] leading-none font-medium tracking-[-0.04em]"
+      <div className="sr-only lg:not-sr-only">
+        <div className="flex flex-col gap-3 px-4 py-4">
+          <div className="flex items-center gap-3.5">
+            <ChronometerDial date={now} className="h-[60px] w-[60px] shrink-0" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <time
+                data-ct-mono=""
+                dateTime={now.toISOString()}
+                className="inline-flex items-baseline gap-0.5 leading-none"
               >
-                {hhmm}
-              </span>
-              <span
-                style={{ color: 'var(--ct-accent-secondary)' }}
-                className="text-xs leading-none font-medium"
+                <span
+                  style={{ color: 'var(--ct-text-primary)' }}
+                  className="text-[1.9rem] leading-none font-medium tracking-[-0.04em]"
+                >
+                  {hhmm}
+                </span>
+                <span
+                  style={{ color: 'var(--ct-accent-secondary)' }}
+                  className="text-xs leading-none font-medium"
+                >
+                  :{secondsStr}
+                </span>
+              </time>
+              <div
+                data-ct-mono=""
+                style={{ color: 'var(--ct-text-muted)' }}
+                className="truncate text-[11px] tracking-[0.06em] uppercase"
               >
-                :{secondsStr}
-              </span>
-            </time>
-            <div
-              data-ct-mono=""
-              style={{ color: 'var(--ct-text-muted)' }}
-              className="truncate text-[11px] tracking-[0.06em] uppercase"
-            >
-              {dateLabel}
+                {dateLabel}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h1
-            title={`${greetingText}, ${displayName}`}
-            style={{ color: 'var(--ct-text-primary)' }}
-            className="truncate text-[18.5px] leading-snug font-semibold tracking-[-0.02em]"
-          >
-            {greetingText}, {greetingName}
-          </h1>
-          <div
-            style={{ color: 'var(--ct-text-muted)' }}
-            className="flex min-w-0 items-center gap-x-1.5 text-[11px]"
-          >
-            <span className="truncate">@{me.username}</span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h1
+              title={`${greetingText}, ${displayName}`}
+              style={{ color: 'var(--ct-text-primary)' }}
+              className="truncate text-[18.5px] leading-snug font-semibold tracking-[-0.02em]"
+            >
+              {greetingText}, {greetingName}
+            </h1>
+            <div
+              style={{ color: 'var(--ct-text-muted)' }}
+              className="flex min-w-0 items-center gap-x-1.5 text-[11px]"
+            >
+              <span className="truncate">@{me.username}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -412,7 +414,7 @@ export function Hero({
           data-ct-nav=""
           aria-label="Primary navigation"
           style={{ borderColor: 'var(--ct-border-subtle)' }}
-          className="flex flex-row items-center gap-1 overflow-x-auto border-t px-2 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-visible lg:px-3 lg:py-3"
+          className="ct-scroll-strip flex flex-row items-center gap-1 overflow-x-auto border-t px-2 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-visible lg:px-3 lg:py-3"
         >
           {showHomeNav && onSelectHome && (
             <button

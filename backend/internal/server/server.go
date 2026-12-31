@@ -12,6 +12,7 @@ import (
 	"github.com/clocktower/clocktower/internal/auth"
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
+	"github.com/clocktower/clocktower/internal/prefs"
 	"github.com/clocktower/clocktower/internal/webui"
 	"github.com/clocktower/clocktower/internal/widgets"
 	"github.com/go-chi/chi/v5"
@@ -33,6 +34,7 @@ type Dependencies struct {
 	Security        adapters.SecurityAdapter
 	Backup          adapters.BackupAdapter
 	Updates         adapters.UpdatesAdapter
+	Prefs           *prefs.Store
 	Widgets         *widgets.Engine
 	WebUI           http.Handler
 	Now             func() time.Time
@@ -211,6 +213,13 @@ func withDefaults(deps Dependencies) Dependencies {
 	}
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.Prefs == nil {
+		deps.Prefs = prefs.NewStore(prefs.Options{
+			Dir:    deps.Config.PrefsDir,
+			Logger: deps.Logger,
+			Now:    deps.Now,
+		})
 	}
 	if deps.Widgets == nil {
 		eng, err := widgets.NewEngine(widgets.Options{

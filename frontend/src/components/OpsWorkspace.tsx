@@ -207,7 +207,7 @@ export function OpsWorkspace({
         <div
           role="tablist"
           aria-label="Operations sections"
-          className="flex min-w-0 flex-1 flex-nowrap items-center gap-x-3 overflow-x-auto lg:gap-x-5"
+          className="ct-scroll-strip flex min-w-0 flex-1 flex-nowrap items-center gap-x-2.5 overflow-x-auto lg:gap-x-3.5"
         >
           <button
             type="button"
@@ -216,7 +216,7 @@ export function OpsWorkspace({
             aria-selected={effectiveTab === 'vitals'}
             aria-controls="ops-panel-vitals"
             onClick={() => onSelectTab('vitals')}
-            className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
+            className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-0.5 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
           >
             <Activity
               className="h-3.5 w-3.5 shrink-0"
@@ -238,7 +238,7 @@ export function OpsWorkspace({
                 aria-selected={effectiveTab === 'security'}
                 aria-controls="ops-panel-security"
                 onClick={() => onSelectTab('security')}
-                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-0.5 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <Shield
                   className="h-3.5 w-3.5 shrink-0"
@@ -261,7 +261,7 @@ export function OpsWorkspace({
                 aria-selected={effectiveTab === 'backups'}
                 aria-controls="ops-panel-backups"
                 onClick={() => onSelectTab('backups')}
-                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-0.5 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <HardDrive
                   className="h-3.5 w-3.5 shrink-0"
@@ -284,7 +284,7 @@ export function OpsWorkspace({
                 aria-selected={effectiveTab === 'updates'}
                 aria-controls="ops-panel-updates"
                 onClick={() => onSelectTab('updates')}
-                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-0.5 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <Package
                   className="h-3.5 w-3.5 shrink-0"
@@ -313,7 +313,7 @@ export function OpsWorkspace({
                   rel="noopener noreferrer"
                   title={shortcut.description ?? shortcut.label}
                   data-ct-admin-shortcut={shortcut.id}
-                  className="ct-link-mono inline-flex min-h-9 items-center gap-1.5 rounded-[var(--ct-radius-sm)] px-2.5 text-[11px] font-medium whitespace-nowrap no-underline"
+                  className="ct-link-mono inline-flex min-h-9 items-center gap-1 rounded-[var(--ct-radius-sm)] px-2 text-[11px] font-medium whitespace-nowrap no-underline"
                 >
                   <ShortcutIcon id={shortcut.id} />
                   <span>{shortcut.label}</span>

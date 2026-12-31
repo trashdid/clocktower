@@ -198,7 +198,9 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
     const ctPort = await allocatePort();
     const triggerDir = path.join(tmpDir, 'triggers-s1');
+    const prefsDir = path.join(tmpDir, 'prefs-s1');
     fs.mkdirSync(triggerDir, { recursive: true });
+    fs.mkdirSync(prefsDir, { recursive: true });
     const triggerFile = path.join(triggerDir, 'updates-refresh.trigger');
 
     const ct = await startClocktower({
@@ -215,6 +217,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       updatesStatusPath: fixtures.degradedUpdatesPendingPath,
       updatesTriggerPath: triggerFile,
       updatesTriggerCooldown: '60s',
+      prefsDir,
       extraEnv: {
         CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE:
           'https://logs.home.example.test/container/{container}',
@@ -296,12 +299,33 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
         'https://logs.home.example.test/container/jellyfin',
       );
 
-      // Pin Jellyfin -> appears on Home Quick Launch
+      // Pin Jellyfin -> persists via PATCH /api/v1/preferences and syncs to a fresh second context
+      const pinPatchPromise = page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/v1/preferences') &&
+          res.request().method() === 'PATCH' &&
+          res.status() === 200,
+      );
       await jellyfinCard.hover();
       await page
         .locator('[data-ct-service-groups] [data-ct-pin-service="jellyfin"]')
         .first()
         .click();
+      await pinPatchPromise;
+
+      const secondContext = await browser.newContext({
+        extraHTTPHeaders: ALICE_HEADERS,
+        viewport: { width: 1440, height: 900 },
+      });
+      const secondTab = await secondContext.newPage();
+      try {
+        await secondTab.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+        await expect(
+          secondTab.locator('[data-ct-quick-launch] [data-ct-service-card="jellyfin"]'),
+        ).toBeVisible();
+      } finally {
+        await secondContext.close();
+      }
 
       // Standard / Compact card density toggle
       const densityGroup = page.getByRole('group', { name: /card density/i });
@@ -1144,6 +1168,8 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
     const ctPort = await allocatePort();
     const triggerFile = path.join(tmpDir, 'triggers-s7', 'updates-refresh.trigger');
+    const s7PrefsDir = path.join(tmpDir, 'prefs-s7');
+    fs.mkdirSync(s7PrefsDir, { recursive: true });
 
     // Create a mutable widgets dir with a broken 404 image ref in jellyfin-continue
     const s7WidgetsDir = path.join(tmpDir, 'widgets-s7');
@@ -1157,6 +1183,30 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     }
     fs.writeFileSync(aliceContinuePath, JSON.stringify(aliceContinue, null, 2), 'utf8');
 
+    // Create a mutable security status file with long Fail2Ban jail name + counters
+    const s7StatusDir = path.join(tmpDir, 'status-s7');
+    fs.mkdirSync(s7StatusDir, { recursive: true });
+    const s7SecurityPath = path.join(s7StatusDir, 'security-s7.json');
+    const secData = JSON.parse(fs.readFileSync(fixtures.securityOkPath, 'utf8')) as {
+      generatedAt: string;
+      fail2ban: {
+        jails: Array<{
+          name: string;
+          currentlyBanned: number;
+          totalBanned: number;
+          currentlyFailed?: number;
+        }>;
+      };
+    };
+    secData.generatedAt = new Date().toISOString();
+    secData.fail2ban.jails.push({
+      name: 'npm-botsearch',
+      currentlyFailed: 70,
+      currentlyBanned: 329,
+      totalBanned: 400,
+    });
+    fs.writeFileSync(s7SecurityPath, JSON.stringify(secData, null, 2), 'utf8');
+
     const ct = await startClocktower({
       binPath: binaries.clocktowerBin,
       port: ctPort,
@@ -1167,10 +1217,11 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       widgetsDir: s7WidgetsDir,
-      securityStatusPath: fixtures.securityOkPath,
+      securityStatusPath: s7SecurityPath,
       backupStatusPath: fixtures.backupsOkPath,
-      updatesStatusPath: fixtures.updatesOkPath,
+      updatesStatusPath: fixtures.degradedUpdatesPendingPath,
       updatesTriggerPath: triggerFile,
+      prefsDir: s7PrefsDir,
       extraEnv: {
         CLOCKTOWER_MOCK_WIDGET_BASE_URL: mockServer.containerBaseUrl,
         CLOCKTOWER_MOCK_WIDGET_TOKEN: 'e2e-widget-secret',
@@ -1184,10 +1235,24 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     const page = await context.newPage();
 
     try {
-      // 1) Check 1256×900: slim rail, 2-col Apps grid with zero title truncation, Tools menu on Ops, zero overflow & >=36px hit targets
+      // 1) Check 1256×900: slim rail, 16px sidebar clock/greeting inset, 2-col Apps grid with zero title truncation, Tools menu on Ops, zero overflow & >=36px hit targets
       await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
       await assertNoHorizontalOverflow(page, '1256 Home');
       await auditHitTargets(page, 36, '1256 Home');
+
+      const sidebarInset1256 = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          document: { querySelector: (s: string) => Element | null };
+        };
+        const dial = g.document.querySelector('[data-ct-hero] svg[viewBox="0 0 100 100"]');
+        const h1 = g.document.querySelector('[data-ct-hero] h1');
+        return {
+          dialX: dial ? Math.round(dial.getBoundingClientRect().left) : -1,
+          h1X: h1 ? Math.round(h1.getBoundingClientRect().left) : -1,
+        };
+      });
+      expect(sidebarInset1256.dialX).toBeGreaterThanOrEqual(15);
+      expect(sidebarInset1256.h1X).toBeGreaterThanOrEqual(15);
 
       const colorScheme = await page.evaluate(() => {
         const g = globalThis as unknown as BrowserCssGlobals;
@@ -1243,11 +1308,38 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
         await assertNoHorizontalOverflow(page, `1256 Ops ${tab}`);
       }
 
-      // 2) Check 1440×900: 3-col Apps grid, inline Ops shortcuts, zero overflow
+      // 2) Check 1440×900: sidebar clock/greeting inset, 2-col compact Home row (no empty 3rd col), 3-col Apps grid, Ops tablist zero overflow, inline Ops shortcuts
       await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('[data-ct-nav-item="home"]').click();
+      await assertNoHorizontalOverflow(page, '1440 Home');
+      const homeChecks1440 = await page.evaluate(() => {
+        const g = globalThis as unknown as BrowserCssGlobals & {
+          document: {
+            querySelector: (s: string) => Element | null;
+            querySelectorAll: (s: string) => NodeListOf<Element>;
+          };
+        };
+        const dial = g.document.querySelector('[data-ct-hero] svg[viewBox="0 0 100 100"]');
+        const h1 = g.document.querySelector('[data-ct-hero] h1');
+        const rows = Array.from(g.document.querySelectorAll('.ct-widget-row'));
+        const row2 = rows.find((r) => r.children.length === 2);
+        const row2Cols = row2
+          ? g.getComputedStyle(row2).gridTemplateColumns.trim().split(/\s+/).length
+          : 0;
+        return {
+          dialX: dial ? Math.round(dial.getBoundingClientRect().left) : -1,
+          h1X: h1 ? Math.round(h1.getBoundingClientRect().left) : -1,
+          row2Cols,
+        };
+      });
+      expect(homeChecks1440.dialX).toBeGreaterThanOrEqual(15);
+      expect(homeChecks1440.h1X).toBeGreaterThanOrEqual(15);
+      expect(homeChecks1440.row2Cols).toBe(2);
+
       await page.locator('[data-ct-nav-item="apps"]').click();
       await assertNoHorizontalOverflow(page, '1440 Apps');
       await auditHitTargets(page, 36, '1440 Apps');
+      await expect(page.getByRole('heading', { level: 2, name: 'Apps' })).toBeVisible();
       const cols1440 = await page.evaluate(() => {
         const g = globalThis as unknown as BrowserCssGlobals;
         const grids = Array.from(g.document.querySelectorAll('.ct-grid-standard')) as Element[];
@@ -1260,13 +1352,21 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.locator('[data-ct-nav-item="ops"]').click();
       await assertNoHorizontalOverflow(page, '1440 Ops Vitals');
       await expect(page.locator('.ct-ops-shortcuts-inline')).toBeVisible();
-      const opsBarHeight1440 = await page.locator('[data-ct-admin-bar]').evaluate((el) => {
-        return (el as { getBoundingClientRect: () => { height: number } }).getBoundingClientRect()
-          .height;
+      const opsBarChecks1440 = await page.locator('[data-ct-admin-bar]').evaluate((el) => {
+        const bar = el as Element;
+        const tablist = bar.querySelector('[role="tablist"]') as HTMLElement | null;
+        return {
+          barHeight: bar.getBoundingClientRect().height,
+          tablistScrollW: tablist?.scrollWidth ?? 0,
+          tablistClientW: tablist?.clientWidth ?? 0,
+        };
       });
-      expect(opsBarHeight1440).toBeLessThanOrEqual(64);
+      expect(opsBarChecks1440.barHeight).toBeLessThanOrEqual(64);
+      expect(opsBarChecks1440.tablistScrollW).toBeLessThanOrEqual(
+        opsBarChecks1440.tablistClientW + 1,
+      );
 
-      // 3) Check 390×844 mobile: compact sticky top bar, zero overflow, >=44px hit targets, touch card menu
+      // 3) Check 390×844 mobile: compact sticky top bar, zero overflow, >=44px hit targets, top-aligned Ops panels, hidden tab strip scrollbars, readable Fail2Ban jail name, accessible collapse button
       await page.setViewportSize({ width: 390, height: 844 });
       await page.locator('[data-ct-nav-item="home"]').click();
       await assertNoHorizontalOverflow(page, '390 Home');
@@ -1281,10 +1381,65 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await assertNoHorizontalOverflow(page, '390 Apps');
       await auditHitTargets(page, 44, '390 Apps');
       await expect(page.locator('[data-ct-card-menu="jellyfin"]').first()).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Apps' })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: /^(Collapse|Expand) all groups$/ }),
+      ).toBeVisible();
+      const appsStripScrollbar = await page
+        .getByRole('group', { name: 'Filter by service group' })
+        .evaluate((el) => {
+          const g = globalThis as unknown as {
+            getComputedStyle: (n: unknown) => { scrollbarWidth: string };
+          };
+          return g.getComputedStyle(el).scrollbarWidth;
+        });
+      expect(appsStripScrollbar).toBe('none');
 
       await page.locator('[data-ct-nav-item="ops"]').click();
       await assertNoHorizontalOverflow(page, '390 Ops Vitals');
       await auditHitTargets(page, 44, '390 Ops Vitals');
+      const opsStripScrollbar = await page
+        .getByRole('tablist', { name: 'Operations sections' })
+        .evaluate((el) => {
+          const g = globalThis as unknown as {
+            getComputedStyle: (n: unknown) => { scrollbarWidth: string };
+          };
+          return g.getComputedStyle(el).scrollbarWidth;
+        });
+      expect(opsStripScrollbar).toBe('none');
+
+      // Short /ops/* views must sit flush below mobile <aside> header (no vertical centering void)
+      const measureOpsTopGap = async () =>
+        page.evaluate(() => {
+          const g = globalThis as unknown as {
+            document: { querySelector: (s: string) => Element | null };
+          };
+          const aside = g.document.querySelector('aside.ct-tower');
+          const main = g.document.querySelector('main.ct-courtyard');
+          if (!aside || !main) return { gap: -1, asideBottom: -1, mainTop: -1 };
+          const asideBottom = aside.getBoundingClientRect().bottom;
+          const mainTop = main.getBoundingClientRect().top;
+          return { gap: Math.round(mainTop - asideBottom), asideBottom, mainTop };
+        });
+
+      const vitalsGap = await measureOpsTopGap();
+      expect(vitalsGap.gap).toBeLessThanOrEqual(2);
+      await page.locator('[data-ct-admin-pill="updates"]').click();
+      await expect(page.locator('[data-ct-admin-panel="updates"]')).toBeVisible();
+      const updatesGap = await measureOpsTopGap();
+      expect(updatesGap.gap).toBeLessThanOrEqual(2);
+
+      // Fail2Ban jail name "npm-botsearch" must be fully readable (not truncated) on 390×844
+      await page.locator('[data-ct-admin-pill="security"]').click();
+      await expect(page.locator('[data-ct-admin-panel="security"]')).toBeVisible();
+      const jailMetrics = await page
+        .locator('[data-ct-admin-panel="security"]')
+        .getByText('npm-botsearch', { exact: true })
+        .evaluate((el) => ({
+          scrollW: (el as HTMLElement).scrollWidth,
+          clientW: (el as HTMLElement).clientWidth,
+        }));
+      expect(jailMetrics.scrollW).toBeLessThanOrEqual(jailMetrics.clientW + 1);
 
       // 4) Zero-widget auto-fallback: disable all widgets -> / renders Apps & hides empty Home nav
       await page.setViewportSize({ width: 1440, height: 900 });
