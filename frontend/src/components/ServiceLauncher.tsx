@@ -10,8 +10,8 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useMemo, useState, type RefObject } from 'react';
-import type { ServiceGroup, ServiceItem, ServicesResponse } from '../api/types';
+import { useMemo, useState, type ReactNode, type RefObject } from 'react';
+import type { ServiceGroup, ServiceItem, ServicesResponse, WidgetData } from '../api/types';
 import { ServiceCard, type CardDensity } from './ServiceCard';
 import { ServiceGroupSection } from './ServiceGroupSection';
 
@@ -32,6 +32,12 @@ export interface ServiceLauncherProps {
   canPinMore?: boolean;
   onToggleFavorite?: (serviceId: string) => void;
   containerLogsUrlTemplate?: string | null;
+  serviceWidgetsById?: ReadonlyMap<string, WidgetData>;
+  widgetsLoading?: boolean;
+  revealedWidgets?: Readonly<Record<string, boolean>>;
+  onToggleWidgetReveal?: (widgetId: string) => void;
+  aboveGroupsSlot?: ReactNode;
+  belowGroupsSlot?: ReactNode;
 }
 
 interface FilteredGroupEntry {
@@ -83,6 +89,12 @@ export function ServiceLauncher({
   canPinMore = true,
   onToggleFavorite,
   containerLogsUrlTemplate,
+  serviceWidgetsById,
+  widgetsLoading = false,
+  revealedWidgets,
+  onToggleWidgetReveal,
+  aboveGroupsSlot,
+  belowGroupsSlot,
 }: ServiceLauncherProps) {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [cardDensity, setCardDensity] = useState<CardDensity>(() => readStoredDensity());
@@ -452,20 +464,32 @@ export function ServiceLauncher({
           </div>
 
           <div className={cardDensity === 'compact' ? 'ct-grid-compact' : 'ct-grid-standard'}>
-            {pinnedServices.map((service) => (
-              <ServiceCard
-                key={`quick-${service.id}`}
-                service={service}
-                variant={cardDensity}
-                isPinned
-                canPin={canPinMore}
-                onTogglePin={onToggleFavorite}
-                containerLogsUrlTemplate={containerLogsUrlTemplate}
-              />
-            ))}
+            {pinnedServices.map((service) => {
+              const widget = service.widgetId
+                ? serviceWidgetsById?.get(service.widgetId)
+                : undefined;
+              const isWidgetBlurred = Boolean(widget?.sensitive && !revealedWidgets?.[widget.id]);
+              return (
+                <ServiceCard
+                  key={`quick-${service.id}`}
+                  service={service}
+                  variant={cardDensity}
+                  isPinned
+                  canPin={canPinMore}
+                  onTogglePin={onToggleFavorite}
+                  containerLogsUrlTemplate={containerLogsUrlTemplate}
+                  widget={widget}
+                  widgetsLoading={widgetsLoading}
+                  isWidgetBlurred={isWidgetBlurred}
+                  onToggleWidgetReveal={onToggleWidgetReveal}
+                />
+              );
+            })}
           </div>
         </section>
       )}
+
+      {aboveGroupsSlot}
 
       <section
         data-ct-service-groups=""
@@ -519,11 +543,17 @@ export function ServiceLauncher({
                 canPinMore={canPinMore}
                 onTogglePin={onToggleFavorite}
                 containerLogsUrlTemplate={containerLogsUrlTemplate}
+                serviceWidgetsById={serviceWidgetsById}
+                widgetsLoading={widgetsLoading}
+                revealedWidgets={revealedWidgets}
+                onToggleWidgetReveal={onToggleWidgetReveal}
               />
             );
           })
         )}
       </section>
+
+      {belowGroupsSlot}
     </div>
   );
 }

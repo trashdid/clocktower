@@ -113,6 +113,78 @@ describe('App end-to-end dashboard', () => {
             topTitle: 'Dune',
             lastWatchedTitle: 'Silo',
           });
+        case '/api/v1/widgets':
+          return jsonResponse({
+            updatedAt: '2026-12-31T05:00:00Z',
+            widgets: [
+              {
+                id: 'homelab-storage',
+                title: 'Storage Overview',
+                type: 'file',
+                template: 'progress',
+                placement: 'sidebar',
+                sourceState: 'ok',
+                sensitive: false,
+                metrics: [],
+                progress: [
+                  {
+                    label: 'Media Array',
+                    current: 13.6,
+                    max: 20,
+                    percent: 68,
+                    displayValue: '13.6 / 20 TB',
+                    tone: 'ok',
+                  },
+                ],
+                items: [],
+              },
+              {
+                id: 'finance-snapshot',
+                title: 'Finance Snapshot',
+                type: 'file',
+                template: 'kv',
+                placement: 'sidebar',
+                sourceState: 'ok',
+                sensitive: true,
+                metrics: [
+                  {
+                    id: 'checking',
+                    label: 'Checking',
+                    value: '3420.50',
+                    numericValue: 3420.5,
+                    format: 'currency',
+                    currency: 'USD',
+                    tone: 'ok',
+                  },
+                ],
+                progress: [],
+                items: [],
+              },
+              {
+                id: 'jellyfin-continue',
+                title: 'Continue Watching',
+                type: 'file',
+                template: 'media-row',
+                placement: 'above-groups',
+                sourceState: 'ok',
+                sensitive: false,
+                metrics: [],
+                progress: [],
+                items: [
+                  {
+                    id: 'andor-s01e06',
+                    title: 'Andor',
+                    subtitle: 'S01E06 · The Eye',
+                    meta: '24m left',
+                    url: 'https://jellyfin.example.test/watch/1',
+                    imageUrl: '/api/v1/widgets/jellyfin-continue/media?ref=test-ref',
+                    progressPercent: 58,
+                    tone: 'ok',
+                  },
+                ],
+              },
+            ],
+          });
         case '/api/v1/admin/security':
           return jsonResponse({
             sourceState: 'ok',
@@ -201,17 +273,30 @@ describe('App end-to-end dashboard', () => {
       );
     });
 
-    // Privacy Mode toggle flips data-ct-privacy-mode on root shell and persists
+    // Privacy Mode toggle flips data-ct-privacy-mode on root shell and re-blurs revealed sensitive widgets
     const shell = document.querySelector('[data-ct-shell]') as HTMLElement;
     expect(shell).toHaveAttribute('data-ct-privacy-mode', 'false');
+    await screen.findByText('Storage Overview');
+    const financeCard = document.querySelector(
+      '[data-ct-widget-card="finance-snapshot"]',
+    ) as HTMLElement;
+    expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
+    fireEvent.click(
+      document.querySelector('[data-ct-widget-reveal="finance-snapshot"]') as HTMLElement,
+    );
+    expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'false');
+
     fireEvent.click(document.querySelector('[data-ct-privacy-toggle]') as HTMLElement);
     expect(shell).toHaveAttribute('data-ct-privacy-mode', 'true');
+    expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
     fireEvent.click(document.querySelector('[data-ct-privacy-toggle]') as HTMLElement);
     expect(shell).toHaveAttribute('data-ct-privacy-mode', 'false');
+    expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
 
-    // Switch to System & Ops -> Host Vitals via Command Palette
+    // Switch to System & Ops -> Host Vitals via Command Palette (and verify widget item appears)
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(document.querySelector('[data-ct-command-palette]')).not.toBeNull();
+    expect(screen.getByRole('option', { name: /Andor/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: /Host Vitals Monitor/i }));
 
     await waitFor(() => {
@@ -292,6 +377,24 @@ describe('App end-to-end dashboard', () => {
           return jsonResponse({
             sourceState: 'missing',
             username: 'bob',
+          });
+        case '/api/v1/widgets':
+          return jsonResponse({
+            updatedAt: '2026-12-31T05:00:00Z',
+            widgets: [
+              {
+                id: 'jellyfin-continue',
+                title: 'Continue Watching',
+                type: 'file',
+                template: 'media-row',
+                placement: 'above-groups',
+                sourceState: 'missing',
+                sensitive: false,
+                metrics: [],
+                progress: [],
+                items: [],
+              },
+            ],
           });
         default:
           return jsonResponse({ code: 'forbidden', message: 'Forbidden' }, 403);

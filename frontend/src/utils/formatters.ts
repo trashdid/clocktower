@@ -1,4 +1,4 @@
-import type { TempBand } from '../api/types';
+import type { TempBand, WidgetProgress, WidgetValueFormat } from '../api/types';
 
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] as const;
 const THROUGHPUT_UNITS = ['B/s', 'KiB/s', 'MiB/s', 'GiB/s', 'TiB/s'] as const;
@@ -138,4 +138,147 @@ export function formatDateTime(iso: string | null | undefined): string {
     hour: '2-digit',
     minute: '2-digit',
   }).format(parsed);
+}
+
+const CURRENCY_CODE_RE = /^[A-Za-z]{3}$/;
+
+export function formatWidgetDuration(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) {
+    return 'N/A';
+  }
+  const rounded = Math.round(seconds);
+  if (rounded < 60) {
+    return `${rounded}s`;
+  }
+  const totalMinutes = Math.floor(rounded / 60);
+  const remSeconds = rounded % 60;
+  if (totalMinutes < 60) {
+    return remSeconds > 0 ? `${totalMinutes}m ${remSeconds}s` : `${totalMinutes}m`;
+  }
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) {
+    return `${days}d ${hours}h`;
+  }
+  return `${hours}h ${minutes}m`;
+}
+
+export function formatWidgetCurrency(
+  value: number | null | undefined,
+  currency?: string | null,
+): string {
+  if (value == null || !Number.isFinite(value)) {
+    return 'N/A';
+  }
+  const code = currency?.trim().toUpperCase();
+  if (code && CURRENCY_CODE_RE.test(code)) {
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: code,
+      }).format(value);
+    } catch {
+      return `${code} ${value.toFixed(2)}`;
+    }
+  }
+  return new Intl.NumberFormat(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export function formatWidgetNumber(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
+    return 'N/A';
+  }
+  return new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export interface WidgetValueInput {
+  value?: string | null;
+  numericValue?: number | null;
+  format?: WidgetValueFormat | null;
+  currency?: string | null;
+  unit?: string | null;
+}
+
+function resolveNumericValue(input: WidgetValueInput): number | null {
+  if (typeof input.numericValue === 'number' && Number.isFinite(input.numericValue)) {
+    return input.numericValue;
+  }
+  const raw = input.value?.trim();
+  if (!raw) {
+    return null;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function appendUnit(formatted: string, unit?: string | null): string {
+  const trimmedUnit = unit?.trim();
+  if (!trimmedUnit || formatted === 'N/A') {
+    return formatted;
+  }
+  if (formatted.endsWith(trimmedUnit)) {
+    return formatted;
+  }
+  return `${formatted} ${trimmedUnit}`;
+}
+
+export function formatWidgetValue(input: WidgetValueInput): string {
+  const fmt = input.format ?? 'text';
+  const num = resolveNumericValue(input);
+
+  switch (fmt) {
+    case 'bytes':
+      return num != null ? formatBytes(num) : input.value?.trim() || 'N/A';
+    case 'currency':
+      return num != null ? formatWidgetCurrency(num, input.currency) : input.value?.trim() || 'N/A';
+    case 'percent':
+      return num != null
+        ? formatPercent(num, Number.isInteger(num) ? 0 : 1)
+        : input.value?.trim() || 'N/A';
+    case 'duration':
+      return num != null ? formatWidgetDuration(num) : input.value?.trim() || 'N/A';
+    case 'number':
+      if (num != null) {
+        return appendUnit(formatWidgetNumber(num), input.unit);
+      }
+      return appendUnit(input.value?.trim() || 'N/A', input.unit);
+    case 'text':
+    default: {
+      const text = input.value?.trim();
+      if (text) {
+        return appendUnit(text, input.unit);
+      }
+      if (num != null) {
+        return appendUnit(formatWidgetNumber(num), input.unit);
+      }
+      return 'N/A';
+    }
+  }
+}
+
+export function formatWidgetProgressSummary(entry: WidgetProgress): string {
+  const explicit = entry.displayValue?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const fmt = entry.format ?? 'number';
+  if (fmt === 'bytes') {
+    return `${formatBytes(entry.current)} / ${formatBytes(entry.max)}`;
+  }
+  if (fmt === 'percent') {
+    return formatPercent(entry.percent, Number.isInteger(entry.percent) ? 0 : 1);
+  }
+  if (fmt === 'duration') {
+    return `${formatWidgetDuration(entry.current)} / ${formatWidgetDuration(entry.max)}`;
+  }
+  if (fmt === 'currency') {
+    return `${formatWidgetCurrency(entry.current)} / ${formatWidgetCurrency(entry.max)}`;
+  }
+  return `${formatWidgetNumber(entry.current)} / ${formatWidgetNumber(entry.max)}`;
 }

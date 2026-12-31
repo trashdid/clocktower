@@ -86,7 +86,17 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-weather-widget` | Cached OpenMeteo atmospheric widget inside the Personal Widget Rail |
 | `data-ct-media-strip` | Per-user Streamystats/Jellyfin Personal Screening Ledger widget |
 | `data-ct-widget-rail` | Customizable Left Tower widget container (`ADR-004`) |
-| `data-ct-widget="<id>"` | Individual sidebar widget card (`weather`, `media`, and future app insight widgets) |
+| `data-ct-widget="<id>"` | Individual sidebar widget card (`weather`, `media`, and pluggable `placement: "sidebar"` widgets) |
+| `data-ct-widget-region="top\|above-groups\|below-groups"` | Courtyard standalone pluggable widget region container (`ADR-005`) |
+| `data-ct-widget-card="<widget-id>"` | Standalone pluggable widget card rendered in sidebar or Courtyard regions (`ADR-005`) |
+| `data-ct-widget-template="stat-badges\|progress\|kv\|list\|media-row"` | Active built-in template variant on `data-ct-widget-card` (`ADR-005`) |
+| `data-ct-widget-placement="sidebar\|top\|above-groups\|below-groups\|service-card"` | Configured placement on `data-ct-widget-card` (`ADR-005`) |
+| `data-ct-widget-sensitive="true"` | Marks pluggable widgets containing `sensitive: true` values (`ADR-005`) |
+| `data-ct-widget-blurred="true\|false"` | Tracks current blur state on sensitive widget cards and service micro-widgets (`ADR-005`) |
+| `data-ct-widget-reveal="<widget-id>"` | Per-widget eye-icon toggle button revealing or re-blurring sensitive widget values (`ADR-005`) |
+| `data-ct-service-widget="<widget-id>"` | Service-card micro-widget badge strip attached to `ServiceCard` in both `standard` and `compact` densities (`ADR-005`) |
+| `data-ct-tone="neutral\|ok\|warn\|error"` | Semantic tone hook driving `--ct-tone-*` pill, dot, and progress bar colors (`ADR-005`) |
+| `data-ct-media-card="<item-id>"` | Poster/thumbnail card inside `media-row` widget shelves using proxied raster images (`ADR-005`) |
 | `data-ct-view-switcher` | Authorized masthead dropdown switching between Dashboard and System & Ops (`ADR-004`) |
 | `data-ct-ops-view` | Unified tabular System & Ops Courtyard workspace merging Host Vitals and Admin Operations (`ADR-004`) |
 | `data-ct-widget-customize-modal` | Accessible Radix dialog for customizing Personal Widget Rail order and visibility (`ADR-004`) |
@@ -103,8 +113,8 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-logs-alert="true"` | Alert highlight attribute on `data-ct-container-logs` when container status is `unhealthy` or `exited` |
 | `data-ct-privacy-mode="true\|false"` | Root shell attribute toggling global blur for sensitive values (`ADR-006`) |
 | `data-ct-privacy-toggle` | Masthead Privacy Mode eye toggle button (`ADR-006`) |
-| `data-ct-sensitive` | Sensitive personal or operational metric element blurred when `data-ct-privacy-mode="true"` (reveals on hover/focus) |
-| `data-ct-status="<state>"` | Status indicator / badge reflecting normalized state (`ok`, `stale`, `missing`, `error`, `healthy`, `unhealthy`, `running`, `exited`, `unknown`, `none`) |
+| `data-ct-sensitive` | Sensitive personal or operational metric element blurred when `data-ct-privacy-mode="true"` (reveals on hover/focus for bare attribute; `data-ct-sensitive="hidden"` stays strictly blurred with zero attribute/a11y leakage until toggled, `data-ct-sensitive="revealed"` displays unblurred) |
+| `data-ct-status="<state>"` | Status indicator / badge reflecting normalized state (`ok`, `stale`, `missing`, `unconfigured`, `error`, `healthy`, `unhealthy`, `running`, `exited`, `unknown`, `none`) |
 | `data-ct-command-palette` | Keyboard-driven `Cmd/Ctrl+K` quick-launch overlay with ranked fuzzy search and extensible widget items (`ADR-006`) |
 
 ## 4. Runtime CSS Override Contract (`custom.css`)

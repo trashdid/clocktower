@@ -24,6 +24,7 @@ Any new agent session starting inside the devcontainer should read this section 
   - `tasks/TASK-008-packaging-release-hardening.md` (`Done`, Phase 6 — merged on `main` through `v0.2.1`) — Multi-stage non-root `distroless` `Dockerfile` (Node 22 + Go `1.26.12`), `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, finalized `.github/workflows/ci.yml` & `.github/workflows/release.yml`, Trivy 0-HIGH/CRITICAL scan, container-backed Playwright E2E, and Walk Test.
   - `tasks/TASK-009-mount-hardening-and-ux-personalization.md` (`Done`, Phase 7 — target tag `v0.3.0`) — `:ro` directory mounts (`/config`, `/status`), inode-safe atomic `rename()` reloads, smart polling, Quick Launch favorites, persisted collapse, Privacy Mode, ranked fuzzy `Cmd/Ctrl+K` with extensible item hook, and templated admin container log links.
   - `tasks/TASK-010-pluggable-widget-engine-backend.md` (`Done`, Phase 8 — target tag `v0.4.0` with Phase 9) — `services.yaml` widget schema, OpenAPI `/api/v1/widgets*`, `file`/`http` widget providers, RBAC intersection, and hardened raster-only media proxy.
+  - `tasks/TASK-011-pluggable-widget-ui-and-e2e.md` (`Done`, Phase 9 — target tag `v0.4.0`) — 5 tokenized widget templates, placements, card micro-badges, `sensitive` blur/reveal without attribute leakage, searchable `Cmd/Ctrl+K` widget items, and 6-scenario Playwright E2E suite.
 - **Proposed Decisions (Phases 10–11):**
   - `decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` (`Proposed`) — Config-driven `admin_only` trigger actions (`actions:` under `/triggers/`) and optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` merge for S.M.A.R.T. disks and iGPU/QSV telemetry.
 - **Branching & Release Cadence (Phases 7–11):**
@@ -32,8 +33,7 @@ Any new agent session starting inside the devcontainer should read this section 
     - Phase 7 (`TASK-009`) -> tag **`v0.3.0`**
     - Phases 8–9 (`TASK-010`, `TASK-011`) -> tag **`v0.4.0`** (Phase 8 merges additive backend first; tag after Phase 9 UI lands)
     - Phases 10–11 (`TASK-012`, `TASK-013`) -> tag **`v0.5.0`** (tag after Phase 11 recipes & release audit land)
-- **Planned Tasks (Phases 9–11; see `work/phase-log.md`):**
-  - `tasks/TASK-011-pluggable-widget-ui-and-e2e.md` (`Planned`, Phase 9) — 5 tokenized widget templates, card micro-badges, `sensitive` blur/reveal, searchable `Cmd/Ctrl+K` widget items, and Playwright E2E coverage.
+- **Planned Tasks (Phases 10–11; see `work/phase-log.md`):**
   - `tasks/TASK-012-generalized-actions-and-extended-telemetry.md` (`Planned`, Phase 10) — Generalized `admin_only` trigger actions and optional S.M.A.R.T./GPU telemetry JSON merge + UI.
   - `tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` (`Planned`, Phase 11) — Decoupled `docs/recipes/` presets/exporters/systemd units, container hardening audit (`256 MB` / `0.50` CPU), container-backed E2E, and Walk Test.
 - **Operating Policy:** Git commits, tags, and pushes are strictly human-only; every phase ends with automated verification, `work/reports/PHASE-N-report.md`, and a `work/phase-log.md` update before pausing for manual commit.

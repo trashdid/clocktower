@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-export type WidgetId = 'weather' | 'media';
+export type WidgetId = string;
 
 export const DEFAULT_WIDGET_ORDER: readonly WidgetId[] = ['weather', 'media'];
 
@@ -33,8 +33,8 @@ const DEFAULT_ENABLED: Record<WidgetId, boolean> = {
   media: true,
 };
 
-function isWidgetId(value: unknown): value is WidgetId {
-  return value === 'weather' || value === 'media';
+function isValidWidgetId(value: unknown): value is WidgetId {
+  return typeof value === 'string' && value.trim().length > 0;
 }
 
 function normalizePrefs(raw: unknown): StoredWidgetPrefs {
@@ -51,7 +51,7 @@ function normalizePrefs(raw: unknown): StoredWidgetPrefs {
   const order: WidgetId[] = [];
   if (Array.isArray(obj.order)) {
     for (const item of obj.order) {
-      if (isWidgetId(item) && !seen.has(item)) {
+      if (isValidWidgetId(item) && !seen.has(item)) {
         seen.add(item);
         order.push(item);
       }
@@ -59,21 +59,40 @@ function normalizePrefs(raw: unknown): StoredWidgetPrefs {
   }
   for (const fallback of DEFAULT_WIDGET_ORDER) {
     if (!seen.has(fallback)) {
+      seen.add(fallback);
       order.push(fallback);
     }
   }
 
   const enabled: Record<WidgetId, boolean> = { ...DEFAULT_ENABLED };
-  if (typeof obj.enabled === 'object' && obj.enabled !== null) {
+  if (typeof obj.enabled === 'object' && obj.enabled !== null && !Array.isArray(obj.enabled)) {
     const enabledObj = obj.enabled as Record<string, unknown>;
-    for (const id of DEFAULT_WIDGET_ORDER) {
-      if (typeof enabledObj[id] === 'boolean') {
-        enabled[id] = enabledObj[id];
+    for (const [id, val] of Object.entries(enabledObj)) {
+      if (isValidWidgetId(id) && typeof val === 'boolean') {
+        enabled[id] = val;
       }
     }
   }
 
   return { order, enabled };
+}
+
+function mergeCatalog(dynamicWidgets?: readonly WidgetMeta[]): WidgetMeta[] {
+  const seen = new Set<string>();
+  const merged: WidgetMeta[] = [];
+  for (const item of WIDGET_CATALOG) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  for (const item of dynamicWidgets ?? []) {
+    if (isValidWidgetId(item.id) && !seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
 }
 
 function readWidgetPrefs(storageKey: string): StoredWidgetPrefs {
@@ -99,12 +118,16 @@ function writeWidgetPrefs(storageKey: string, prefs: StoredWidgetPrefs): void {
 export interface WidgetPreferencesResult {
   widgetOrder: WidgetId[];
   enabledWidgets: Record<WidgetId, boolean>;
+  catalog: WidgetMeta[];
   toggleWidget: (id: WidgetId) => void;
   moveWidget: (id: WidgetId, direction: 'up' | 'down') => void;
   resetWidgets: () => void;
 }
 
-export function useWidgetPreferences(username: string | null | undefined): WidgetPreferencesResult {
+export function useWidgetPreferences(
+  username: string | null | undefined,
+  dynamicWidgets?: readonly WidgetMeta[],
+): WidgetPreferencesResult {
   const userKey = username?.trim() || 'default';
   const prefsKey = `clocktower:widgets:${userKey}`;
 
@@ -114,14 +137,47 @@ export function useWidgetPreferences(username: string | null | undefined): Widge
     setPrefs(readWidgetPrefs(prefsKey));
   }, [prefsKey]);
 
+  const catalog = useMemo(() => mergeCatalog(dynamicWidgets), [dynamicWidgets]);
+  const catalogIds = useMemo(() => catalog.map((item) => item.id), [catalog]);
+
+  const widgetOrder = useMemo<WidgetId[]>(() => {
+    const activeSet = new Set(catalogIds);
+    const seen = new Set<WidgetId>();
+    const ordered: WidgetId[] = [];
+    for (const id of prefs.order) {
+      if (activeSet.has(id) && !seen.has(id)) {
+        seen.add(id);
+        ordered.push(id);
+      }
+    }
+    for (const id of catalogIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        ordered.push(id);
+      }
+    }
+    return ordered;
+  }, [prefs.order, catalogIds]);
+
+  const enabledWidgets = useMemo<Record<WidgetId, boolean>>(() => {
+    const map: Record<WidgetId, boolean> = { ...prefs.enabled };
+    for (const id of catalogIds) {
+      if (typeof map[id] !== 'boolean') {
+        map[id] = true;
+      }
+    }
+    return map;
+  }, [prefs.enabled, catalogIds]);
+
   const toggleWidget = useCallback(
     (id: WidgetId) => {
       setPrefs((prev) => {
+        const current = typeof prev.enabled[id] === 'boolean' ? prev.enabled[id] : true;
         const next: StoredWidgetPrefs = {
-          order: prev.order,
+          order: prev.order.includes(id) ? prev.order : [...prev.order, id],
           enabled: {
             ...prev.enabled,
-            [id]: !prev.enabled[id],
+            [id]: !current,
           },
         };
         writeWidgetPrefs(prefsKey, next);
@@ -134,31 +190,54 @@ export function useWidgetPreferences(username: string | null | undefined): Widge
   const moveWidget = useCallback(
     (id: WidgetId, direction: 'up' | 'down') => {
       setPrefs((prev) => {
-        const idx = prev.order.indexOf(id);
+        // Compute order over currently visible catalog items so up/down always swaps adjacent visible widgets.
+        const activeSet = new Set(catalogIds);
+        const visible: WidgetId[] = [];
+        const hidden: WidgetId[] = [];
+        const seen = new Set<WidgetId>();
+        for (const existing of prev.order) {
+          if (seen.has(existing)) {
+            continue;
+          }
+          seen.add(existing);
+          if (activeSet.has(existing)) {
+            visible.push(existing);
+          } else {
+            hidden.push(existing);
+          }
+        }
+        for (const cid of catalogIds) {
+          if (!seen.has(cid)) {
+            seen.add(cid);
+            visible.push(cid);
+          }
+        }
+
+        const idx = visible.indexOf(id);
         if (idx === -1) {
           return prev;
         }
         const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-        if (targetIdx < 0 || targetIdx >= prev.order.length) {
+        if (targetIdx < 0 || targetIdx >= visible.length) {
           return prev;
         }
-        const nextOrder = [...prev.order];
-        const current = nextOrder[idx];
-        const swapped = nextOrder[targetIdx];
+        const current = visible[idx];
+        const swapped = visible[targetIdx];
         if (!current || !swapped) {
           return prev;
         }
-        nextOrder[idx] = swapped;
-        nextOrder[targetIdx] = current;
+        visible[idx] = swapped;
+        visible[targetIdx] = current;
+
         const next: StoredWidgetPrefs = {
-          order: nextOrder,
+          order: [...visible, ...hidden],
           enabled: prev.enabled,
         };
         writeWidgetPrefs(prefsKey, next);
         return next;
       });
     },
-    [prefsKey],
+    [prefsKey, catalogIds],
   );
 
   const resetWidgets = useCallback(() => {
@@ -168,8 +247,9 @@ export function useWidgetPreferences(username: string | null | undefined): Widge
   }, [prefsKey]);
 
   return {
-    widgetOrder: prefs.order,
-    enabledWidgets: prefs.enabled,
+    widgetOrder,
+    enabledWidgets,
+    catalog,
     toggleWidget,
     moveWidget,
     resetWidgets,

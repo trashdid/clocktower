@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ServiceGroup, ServiceItem } from '../api/types';
+import type { ServiceGroup, ServiceItem, WidgetData } from '../api/types';
 import { ServiceCard, type CardDensity } from './ServiceCard';
 import { ServiceIconFallback } from './ServiceIconFallback';
 
@@ -16,6 +16,10 @@ export interface ServiceGroupSectionProps {
   canPinMore?: boolean;
   onTogglePin?: (serviceId: string) => void;
   containerLogsUrlTemplate?: string | null;
+  serviceWidgetsById?: ReadonlyMap<string, WidgetData>;
+  widgetsLoading?: boolean;
+  revealedWidgets?: Readonly<Record<string, boolean>>;
+  onToggleWidgetReveal?: (widgetId: string) => void;
 }
 
 const STUDIO_PREVIEW_MAX_ICONS = 9;
@@ -85,6 +89,10 @@ export function ServiceGroupSection({
   canPinMore = true,
   onTogglePin,
   containerLogsUrlTemplate,
+  serviceWidgetsById,
+  widgetsLoading = false,
+  revealedWidgets,
+  onToggleWidgetReveal,
 }: ServiceGroupSectionProps) {
   const [iconError, setIconError] = useState(false);
 
@@ -283,17 +291,25 @@ export function ServiceGroupSection({
           id={panelId}
           className={cardDensity === 'compact' ? 'ct-grid-compact' : 'ct-grid-standard'}
         >
-          {group.services.map((service) => (
-            <ServiceCard
-              key={service.id}
-              service={service}
-              variant={cardDensity}
-              isPinned={favoriteIds?.has(service.id) ?? false}
-              canPin={canPinMore}
-              onTogglePin={onTogglePin}
-              containerLogsUrlTemplate={containerLogsUrlTemplate}
-            />
-          ))}
+          {group.services.map((service) => {
+            const widget = service.widgetId ? serviceWidgetsById?.get(service.widgetId) : undefined;
+            const isWidgetBlurred = Boolean(widget?.sensitive && !revealedWidgets?.[widget.id]);
+            return (
+              <ServiceCard
+                key={service.id}
+                service={service}
+                variant={cardDensity}
+                isPinned={favoriteIds?.has(service.id) ?? false}
+                canPin={canPinMore}
+                onTogglePin={onTogglePin}
+                containerLogsUrlTemplate={containerLogsUrlTemplate}
+                widget={widget}
+                widgetsLoading={widgetsLoading}
+                isWidgetBlurred={isWidgetBlurred}
+                onToggleWidgetReveal={onToggleWidgetReveal}
+              />
+            );
+          })}
         </div>
       )}
     </section>

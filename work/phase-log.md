@@ -17,7 +17,7 @@
 | **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `hadolint` & `actionlint` PASS; `clocktower:verify` `19.85 MiB` (`20.8 MB`), `nonroot` UID `65532`; `trivy image` `0` HIGH/CRITICAL (after `golang.org/x/text` `v0.41.0`); `govulncheck` `0` vulns; container Playwright E2E `4/4` PASS; `make ci-local` & Walk Test PASS | `work/reports/PHASE-6-report.md` |
 | **Phase 7** | `phase/7-mount-hardening-and-ux-personalization` | `work/tasks/TASK-009-mount-hardening-and-ux-personalization.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.3.0` (`ADR-006` dir mounts, `os.SameFile` reload, smart polling, Quick Launch, Privacy Mode, fuzzy `Cmd/Ctrl+K`, log links, URL routing); Go `-race` `11/11`, `golangci-lint` `0`, `govulncheck` `0`, Vitest `17/17` (`118` tests), E2E `4/4` PASS | `work/reports/PHASE-7-report.md` |
 | **Phase 8** | `phase/8-pluggable-widget-engine-backend` | `work/tasks/TASK-010-pluggable-widget-engine-backend.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.4.0` with Phase 9 (`ADR-005` `file`/`http` widgets, OpenAPI `/api/v1/widgets*`, RBAC intersection, hardened media proxy); Go `-race` `12/12`, `golangci-lint` `0`, `govulncheck` `0`, `typecheck` `0`, `invariants` `6/6`, Compose & `make build` PASS | `work/reports/PHASE-8-report.md` |
-| **Phase 9** | `phase/9-pluggable-widget-ui-and-e2e` | `work/tasks/TASK-011-pluggable-widget-ui-and-e2e.md` | Planned | Pending | Target: `v0.4.0` (5 widget templates, card micro-badges, `sensitive` reveal, searchable `Cmd/Ctrl+K`, E2E) | `work/reports/PHASE-9-report.md` |
+| **Phase 9** | `phase/9-pluggable-widget-ui-and-e2e` | `work/tasks/TASK-011-pluggable-widget-ui-and-e2e.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.4.0` (5 tokenized widget templates, placements, card micro-badges, `sensitive` blur/reveal, `Cmd/Ctrl+K` widget items); Vitest `18/18` (`137` tests), E2E `6/6`, Go `-race` `12/12`, `make build` & `invariants` `6/6` PASS | `work/reports/PHASE-9-report.md` |
 | **Phase 10** | `phase/10-generalized-actions-and-extended-telemetry` | `work/tasks/TASK-012-generalized-actions-and-extended-telemetry.md` | Planned | Pending | Target: `v0.5.0` with Phase 11 (`ADR-007` `admin_only` trigger actions, optional S.M.A.R.T./GPU telemetry merge & UI) | `work/reports/PHASE-10-report.md` |
 | **Phase 11** | `phase/11-widget-recipes-exporters-and-release-audit` | `work/tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` | Planned | Pending | Target: `v0.5.0` (`docs/recipes/` presets/exporters/systemd units, hardening audit, container E2E, Walk Test) | `work/reports/PHASE-11-report.md` |
 
@@ -248,3 +248,26 @@
   - `GET /api/v1/widgets` returns RBAC-filtered evaluated `WidgetData[]` with non-nil `metrics`, `progress`, and `items` arrays, `sensitive` boolean, and `sourceState` including `unconfigured`.
   - `ServiceItem.widgetId` is populated only when the caller passes the stricter RBAC intersection for `service.widget` (`null` otherwise).
   - Proxied media URLs in `items[].imageUrl` are already rewritten to `/api/v1/widgets/{id}/media?ref=<opaque>` with AEAD binding and raster-only guarantees.
+
+---
+
+## Phase 9 — Pluggable Widget UI Renderers, Privacy Reveal & E2E Suite (`phase/9-pluggable-widget-ui-and-e2e`)
+
+- **Status:** Done (awaiting human verification, commit, push, PR -> `main`, and **`v0.4.0`** tag)
+- **Deliverables:**
+  - Exported OpenAPI widget types (`frontend/src/api/types.ts`), added `getWidgets()` / `getWidgetById()` (`frontend/src/api/client.ts`), and integrated visibility-aware `WIDGETS_POLL_INTERVAL_MS` (`30_000`) polling into `frontend/src/hooks/useDashboardData.ts`.
+  - Added IEC/locale formatters (`number`, `bytes`, `currency`, `percent`, `duration`, `text`) and `formatWidgetProgressSummary` in `frontend/src/utils/formatters.ts`.
+  - Added strictly tokenized `--ct-*` / `color-mix()` styles (zero color literals, zero `!important`) in `frontend/src/index.css` plus `frontend/src/components/widgets/{widgetHelpers.ts,SensitiveValue.tsx,WidgetTemplates.tsx,WidgetCard.tsx,WidgetRegion.tsx,ServiceWidgetMicroBadge.tsx}` implementing all 5 templates (`stat-badges`, `progress`, `kv`, `list`, `media-row`), non-fatal degraded states (`stale`, `missing`, `unconfigured`, `error`), zero-leakage `sensitive: true` blur/reveal, and `ServiceCard` micro-badges in `standard` and `compact` densities.
+  - Wired `placement: "sidebar"` dynamic widget customization into `useWidgetPreferences.ts` and `WidgetRail.tsx`, Courtyard regions (`top`, `above-groups`, `below-groups`) into `App.tsx`/`ServiceLauncher.tsx`, lifted per-widget reveal state re-blurring on global Privacy Mode, and non-blurred `items[]` registration into `CommandPalette.tsx`.
+  - Added `frontend/src/tests/Widgets.test.tsx`, extended `App.test.tsx`, extended `frontend/e2e/harness.ts` (`widgetsDir`, `rewriteMockWidgetOrigin`, `--widget-token`), and added Playwright E2E Scenarios 5 & 6 (`clocktower.spec.ts`).
+  - Updated `context/{design-system,product-brief}.md`, `README.md`, `work/CONTEXT.md`, `TASK-011` (`Done`), `work/reports/PHASE-9-report.md`, and `work/phase-log.md`.
+- **Verification Metrics:**
+  - `cd frontend && npm run lint`: **PASS (exit 0)** — `0` errors, `0` warnings; Prettier clean.
+  - `cd frontend && npm run typecheck`: **PASS (exit 0)** — `tsc --noEmit` `0` errors across `src/` & `e2e/`.
+  - `cd frontend && npm run test`: **PASS (exit 0)** — `18/18` files, `137/137` tests passed (incl. `themeContract.test.ts` & `Widgets.test.tsx`).
+  - `cd frontend && npm run test:e2e` *(unsandboxed)*: **PASS (exit 0)** — `6/6` Chromium scenarios passed (`7.7s`, `3.7s`, `3.0s`, `3.8s`, `5.0s`, `2.7s`).
+  - `make test-go`: **PASS (exit 0)** — `12/12` testable Go packages passed with `-race`.
+  - `make build` & cleanup: **PASS (exit 0)** — `504.88 kB` JS / `60.27 kB` CSS; transient build/test dirs removed; `backend/internal/webui/dist/` retains only `.gitkeep`.
+  - `make invariants openapi-validate actionlint hadolint`: **PASS (exit 0)** — `6/6` invariants (`9/9` contracts, `28` icons, `19` valid JSON fixtures, `0` hardcoded `fixtures/`), `oapi-codegen`, `actionlint`, `hadolint` clean.
+  - `*Hygiene note`: Same devcontainer `trivy fs .` bind-mount timeout noted in Phases 7–8 while `frontend/node_modules` is present. Per-directory Trivy secret scans across all tracked dirs/root files passed with `0` findings, and checks 2–5 (`0` forbidden paths, `0` files > 1 MiB, `0` CRLF findings, `0` unexpected ignored paths) all passed.
+- **Release Notes for `v0.4.0`:** Combines Phase 8 (`TASK-010`) backend widget engine & hardened media proxy with Phase 9 (`TASK-011`) 5 UI templates, micro-badges, `sensitive: true` reveal, `Cmd/Ctrl+K` widget items, and 6-scenario E2E coverage.
