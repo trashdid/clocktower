@@ -1146,8 +1146,6 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     // Create a mutable widgets dir with a broken 404 image ref in jellyfin-continue
     const s7WidgetsDir = path.join(tmpDir, 'widgets-s7');
     fs.cpSync(fixtures.widgetsDir, s7WidgetsDir, { recursive: true });
-    const s7ServicesPath = path.join(tmpDir, 'services-s7.yaml');
-    fs.cpSync(fixtures.servicesYamlPath, s7ServicesPath);
     const aliceContinuePath = path.join(s7WidgetsDir, 'jellyfin-continue', 'alice.json');
     const aliceContinue = JSON.parse(fs.readFileSync(aliceContinuePath, 'utf8')) as {
       items: Array<{ imageUrl?: string }>;
@@ -1160,7 +1158,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     const ct = await startClocktower({
       binPath: binaries.clocktowerBin,
       port: ctPort,
-      servicesConfigPath: s7ServicesPath,
+      servicesConfigPath: fixtures.servicesYamlPath,
       iconsDir: fixtures.iconsDir,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
