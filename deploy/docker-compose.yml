@@ -36,20 +36,15 @@ services:
       CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups.json
       CLOCKTOWER_UPDATES_STATUS_PATH: /status/updates.json
       CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
+      CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE: ${CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE:-}
     volumes:
-      # Zero-rebuild catalog & custom icons (read-only)
-      - ${CLOCKTOWER_SERVICES_CONFIG_HOST_PATH:-./config/services.yaml}:/config/services.yaml:ro
-      - ${CLOCKTOWER_ICONS_HOST_DIR:-./config/icons}:/config/icons:ro
+      # Read-only directory mounts prevent stale inodes on atomic host rename() updates.
+      # Holds services.yaml, icons/, and optional custom.css (set CLOCKTOWER_CUSTOM_CSS_PATH=/config/custom.css).
+      - ${CLOCKTOWER_CONFIG_HOST_DIR:-./config}:/config:ro
 
-      # Optional single-file custom CSS override (uncomment & set CLOCKTOWER_CUSTOM_CSS_PATH=/config/custom.css)
-      # Serves at GET /custom.css (512 KiB cap) after Clocktower Default theme tokens.
-      # - ${CLOCKTOWER_CUSTOM_CSS_HOST_PATH:-./config/custom.css}:/config/custom.css:ro
-
-      # Host-exported status JSONs (read-only; raw host schemas remain TBD behind pluggable adapters)
-      - ${CLOCKTOWER_MEDIA_HIGHLIGHTS_HOST_DIR:-./status/media}:/status/media:ro
-      - ${CLOCKTOWER_SECURITY_STATUS_HOST_PATH:-./status/security.json}:/status/security.json:ro
-      - ${CLOCKTOWER_BACKUP_STATUS_HOST_PATH:-./status/backups.json}:/status/backups.json:ro
-      - ${CLOCKTOWER_UPDATES_STATUS_HOST_PATH:-./status/updates.json}:/status/updates.json:ro
+      # Host-exported status JSONs (read-only directory mount; raw host schemas remain TBD behind pluggable adapters).
+      # Holds security.json, backups.json, updates.json, and media/<username>.json.
+      - ${CLOCKTOWER_STATUS_HOST_DIR:-./status}:/status:ro
 
       # Scoped read-write trigger directory watched by host systemd path unit (writable by UID 65532)
       - ${CLOCKTOWER_TRIGGERS_HOST_DIR:-./triggers}:/triggers:rw

@@ -738,6 +738,13 @@ func TestAdminShortcutsAndUpdatesRefreshOutcomes(t *testing.T) {
 	if strings.Contains(recEmpty.Body.String(), `"shortcuts":null`) {
 		t.Fatalf("shortcuts must serialize as [], not null: %s", recEmpty.Body.String())
 	}
+	var emptyResp api.AdminShortcutsResponse
+	if err := json.Unmarshal(recEmpty.Body.Bytes(), &emptyResp); err != nil {
+		t.Fatal(err)
+	}
+	if emptyResp.ContainerLogsUrlTemplate != nil {
+		t.Fatalf("expected nil containerLogsUrlTemplate when unset, got %q", *emptyResp.ContainerLogsUrlTemplate)
+	}
 
 	upd := &spyUpdatesAdapter{
 		refreshFn: func(_ context.Context, requestedBy string) (*api.UpdateRefreshResponse, int, *api.ErrorResponse) {
@@ -758,6 +765,7 @@ func TestAdminShortcutsAndUpdatesRefreshOutcomes(t *testing.T) {
 	routerFull := newTestRouter(t, func(d *Dependencies) {
 		d.Config.AdminMetricsURL = "https://metrics.home.example.test"
 		d.Config.AdminLogsURL = "https://logs.home.example.test"
+		d.Config.AdminContainerLogsURLTemplate = "https://logs.home.example.test/container/{container}"
 		d.Config.AdminUser = "rate-limited"
 		d.Updates = upd
 	})
@@ -776,6 +784,19 @@ func TestAdminShortcutsAndUpdatesRefreshOutcomes(t *testing.T) {
 	}
 	if scResp.Shortcuts[0].Icon != nil || scResp.Shortcuts[0].Description == nil {
 		t.Errorf("unexpected shortcut fields: %+v", scResp.Shortcuts[0])
+	}
+	if scResp.ContainerLogsUrlTemplate == nil || *scResp.ContainerLogsUrlTemplate != "https://logs.home.example.test/container/{container}" {
+		t.Fatalf("unexpected containerLogsUrlTemplate: %v", scResp.ContainerLogsUrlTemplate)
+	}
+
+	reqNonAdmin := httptest.NewRequest(http.MethodGet, "/api/v1/admin/shortcuts", nil)
+	reqNonAdmin.Header.Set(config.DefaultAuthHeaderUser, "bob")
+	reqNonAdmin.Header.Set(config.DefaultAuthHeaderGroups, "media-users")
+	recNonAdmin := httptest.NewRecorder()
+	routerFull.ServeHTTP(recNonAdmin, reqNonAdmin)
+	assertJSONError(t, recNonAdmin, http.StatusForbidden, "forbidden")
+	if strings.Contains(recNonAdmin.Body.String(), "container/{container}") {
+		t.Fatalf("non-admin response leaked containerLogsUrlTemplate: %s", recNonAdmin.Body.String())
 	}
 
 	reqRefresh := httptest.NewRequest(http.MethodPost, "/api/v1/admin/updates/refresh", nil)

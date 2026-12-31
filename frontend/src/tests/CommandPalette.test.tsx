@@ -298,4 +298,49 @@ describe('components/CommandPalette', () => {
       'noopener,noreferrer',
     );
   });
+
+  it('supports ranked fuzzy matching, extensible widget extraItems, and Privacy Mode toggle', () => {
+    const onSelectItem = vi.fn();
+    const onTogglePrivacyMode = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen
+        onClose={vi.fn()}
+        groups={GROUPS}
+        me={ME}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        onRefreshNow={vi.fn()}
+        privacyMode={false}
+        onTogglePrivacyMode={onTogglePrivacyMode}
+        extraItems={[
+          {
+            id: 'widget:recent-game',
+            label: 'Elden Ring',
+            description: 'Recently played on RomM',
+            category: 'Games',
+            keywords: ['romm', 'soulslike'],
+            onSelect: onSelectItem,
+          },
+        ]}
+      />,
+    );
+
+    const input = screen.getByRole('textbox', { name: 'Search services and actions' });
+
+    // Fuzzy subsequence matches Blender Studio ("bldrs")
+    fireEvent.change(input, { target: { value: 'bldrs' } });
+    expect(screen.getByRole('option', { name: /Blender Studio/i })).toBeInTheDocument();
+
+    // Extensible widget item matches via keyword ("romm")
+    fireEvent.change(input, { target: { value: 'romm' } });
+    fireEvent.click(screen.getByRole('option', { name: /Elden Ring/i }));
+    expect(onSelectItem).toHaveBeenCalledTimes(1);
+
+    // Privacy Mode quick action
+    fireEvent.change(input, { target: { value: 'privacy' } });
+    fireEvent.click(screen.getByRole('option', { name: /Enable Privacy Mode/i }));
+    expect(onTogglePrivacyMode).toHaveBeenCalledTimes(1);
+  });
 });

@@ -169,6 +169,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
             <div className="flex min-w-0 flex-col gap-0.5">
               {primaryTitle && (
                 <div
+                  data-ct-sensitive=""
                   style={{ color: 'var(--ct-text-primary)' }}
                   className="truncate text-[13px] leading-snug font-medium"
                 >
@@ -178,7 +179,9 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
               {secondaryTopTitle && (
                 <div style={{ color: 'var(--ct-text-muted)' }} className="truncate text-[11px]">
                   Top:{' '}
-                  <span style={{ color: 'var(--ct-text-secondary)' }}>{secondaryTopTitle}</span>
+                  <span data-ct-sensitive="" style={{ color: 'var(--ct-text-secondary)' }}>
+                    {secondaryTopTitle}
+                  </span>
                 </div>
               )}
             </div>
@@ -195,6 +198,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
                 >
                   <span
                     data-ct-mono=""
+                    data-ct-sensitive=""
                     style={{ color: 'var(--ct-text-primary)' }}
                     className="truncate text-xs leading-tight font-medium"
                   >

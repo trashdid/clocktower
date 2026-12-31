@@ -269,7 +269,7 @@ export function AdminBackupsPanel({
                     >
                       <span>
                         Total:{' '}
-                        <strong style={{ color: 'var(--ct-text-secondary)' }}>
+                        <strong data-ct-sensitive="" style={{ color: 'var(--ct-text-secondary)' }}>
                           {formatBytes(totalBytes)}
                         </strong>
                       </span>
@@ -302,6 +302,7 @@ export function AdminBackupsPanel({
                       <div className="flex items-center gap-2">
                         <span
                           data-ct-mono=""
+                          data-ct-sensitive=""
                           style={{ color: 'var(--ct-text-primary)' }}
                           className="truncate text-xs font-semibold"
                         >
@@ -345,7 +346,11 @@ export function AdminBackupsPanel({
                       className="flex shrink-0 items-center gap-4 text-right text-xs"
                     >
                       <div className="flex flex-col">
-                        <span style={{ color: 'var(--ct-text-primary)' }} className="font-medium">
+                        <span
+                          data-ct-sensitive=""
+                          style={{ color: 'var(--ct-text-primary)' }}
+                          className="font-medium"
+                        >
                           {formatBytes(repo.sizeBytes)}
                         </span>
                         <span

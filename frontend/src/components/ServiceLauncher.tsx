@@ -4,14 +4,15 @@ import {
   ChevronsUpDown,
   Layers,
   LayoutGrid,
+  Pin,
   RefreshCw,
   Rows3,
   Search,
   X,
 } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
-import type { ServiceGroup, ServicesResponse } from '../api/types';
-import type { CardDensity } from './ServiceCard';
+import type { ServiceGroup, ServiceItem, ServicesResponse } from '../api/types';
+import { ServiceCard, type CardDensity } from './ServiceCard';
 import { ServiceGroupSection } from './ServiceGroupSection';
 
 export interface ServiceLauncherProps {
@@ -27,6 +28,10 @@ export interface ServiceLauncherProps {
   onToggleGroup: (groupId: string) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  favorites?: readonly string[];
+  canPinMore?: boolean;
+  onToggleFavorite?: (serviceId: string) => void;
+  containerLogsUrlTemplate?: string | null;
 }
 
 interface FilteredGroupEntry {
@@ -74,6 +79,10 @@ export function ServiceLauncher({
   onToggleGroup,
   onExpandAll,
   onCollapseAll,
+  favorites = [],
+  canPinMore = true,
+  onToggleFavorite,
+  containerLogsUrlTemplate,
 }: ServiceLauncherProps) {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [cardDensity, setCardDensity] = useState<CardDensity>(() => readStoredDensity());
@@ -84,6 +93,29 @@ export function ServiceLauncher({
   };
 
   const groups = useMemo(() => servicesData?.groups ?? [], [servicesData]);
+  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
+
+  // Dynamically prune pinned favorites against the server-side RBAC-filtered catalog.
+  const pinnedServices = useMemo<ServiceItem[]>(() => {
+    if (favorites.length === 0 || groups.length === 0) {
+      return [];
+    }
+    const byId = new Map<string, ServiceItem>();
+    for (const group of groups) {
+      for (const service of group.services) {
+        byId.set(service.id, service);
+      }
+    }
+    const result: ServiceItem[] = [];
+    for (const favId of favorites) {
+      const matched = byId.get(favId);
+      if (matched) {
+        result.push(matched);
+      }
+    }
+    return result;
+  }, [favorites, groups]);
+
   const totalServiceCount = useMemo(
     () => groups.reduce((acc, group) => acc + group.services.length, 0),
     [groups],
@@ -394,6 +426,47 @@ export function ServiceLauncher({
         </div>
       )}
 
+      {pinnedServices.length > 0 && !isSearching && activeGroupId === null && (
+        <section data-ct-quick-launch="" aria-label="Quick Launch" className="flex flex-col gap-3">
+          <div style={{ borderColor: 'var(--ct-border-subtle)' }} className="border-b pb-2">
+            <div className="flex items-center gap-2 px-1">
+              <Pin
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: 'var(--ct-accent-secondary)' }}
+                aria-hidden="true"
+              />
+              <h2
+                style={{ color: 'var(--ct-text-primary)' }}
+                className="text-[13px] font-semibold tracking-[0.04em] uppercase"
+              >
+                Quick Launch
+              </h2>
+              <span
+                data-ct-mono=""
+                style={{ color: 'var(--ct-text-muted)' }}
+                className="text-[11px] font-medium"
+              >
+                {padTwo(pinnedServices.length)}
+              </span>
+            </div>
+          </div>
+
+          <div className={cardDensity === 'compact' ? 'ct-grid-compact' : 'ct-grid-standard'}>
+            {pinnedServices.map((service) => (
+              <ServiceCard
+                key={`quick-${service.id}`}
+                service={service}
+                variant={cardDensity}
+                isPinned
+                canPin={canPinMore}
+                onTogglePin={onToggleFavorite}
+                containerLogsUrlTemplate={containerLogsUrlTemplate}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       <section
         data-ct-service-groups=""
         aria-label="Service groups"
@@ -442,6 +515,10 @@ export function ServiceLauncher({
                 expanded={expanded}
                 onToggle={onToggleGroup}
                 totalCount={totalCount}
+                favoriteIds={favoriteIds}
+                canPinMore={canPinMore}
+                onTogglePin={onToggleFavorite}
+                containerLogsUrlTemplate={containerLogsUrlTemplate}
               />
             );
           })

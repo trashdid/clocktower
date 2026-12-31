@@ -79,7 +79,7 @@ services:
       CLOCKTOWER_CUSTOM_CSS_PATH: ${CLOCKTOWER_CUSTOM_CSS_PATH:-}
       CLOCKTOWER_DOCKER_PROXY_URL: http://mockserver:18080
       CLOCKTOWER_DOCKER_CACHE_TTL: 5s
-      CLOCKTOWER_TELEMETRY_JSON_PATH: /status/host-metrics.json
+      CLOCKTOWER_TELEMETRY_JSON_PATH: /telemetry/host-metrics.json
       CLOCKTOWER_WEATHER_URL: http://mockserver:18080/v1/forecast
       CLOCKTOWER_WEATHER_LAT: "40.7128"
       CLOCKTOWER_WEATHER_LON: "-74.0060"
@@ -87,22 +87,19 @@ services:
       CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: /status/media
       CLOCKTOWER_MEDIA_STATS_URL: https://stats.home.example.test
       CLOCKTOWER_MEDIA_WRAPPED_URL: https://stats.home.example.test/wrapped
-      CLOCKTOWER_SECURITY_STATUS_PATH: /status/security.json
-      CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups.json
-      CLOCKTOWER_UPDATES_STATUS_PATH: /status/updates.json
+      CLOCKTOWER_SECURITY_STATUS_PATH: /status/security-ok.json
+      CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups-ok.json
+      CLOCKTOWER_UPDATES_STATUS_PATH: /status/degraded/updates-pending.json
       CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
       CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: 15s
       CLOCKTOWER_ADMIN_METRICS_URL: https://metrics.home.example.test
       CLOCKTOWER_ADMIN_LOGS_URL: https://logs.home.example.test
+      CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE: https://logs.home.example.test/container/{container}
     volumes:
-      - ../fixtures/services.yaml:/config/services.yaml:ro
-      - ../fixtures/icons:/config/icons:ro
-      - ../fixtures/custom.css:/config/custom.css:ro
-      - ../fixtures/status/media:/status/media:ro
-      - ../fixtures/status/security-ok.json:/status/security.json:ro
-      - ../fixtures/status/backups-ok.json:/status/backups.json:ro
-      - ../fixtures/status/degraded/updates-pending.json:/status/updates.json:ro
-      - ../fixtures/telemetry/host-metrics.json:/status/host-metrics.json:ro
+      # Read-only directory mounts prevent stale inodes on atomic host rename() updates.
+      - ../fixtures:/config:ro
+      - ../fixtures/status:/status:ro
+      - ../fixtures/telemetry:/telemetry:ro
     ports:
       - "127.0.0.1:3000:3000"
     healthcheck:

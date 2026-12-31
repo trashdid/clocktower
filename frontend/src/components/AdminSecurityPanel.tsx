@@ -150,6 +150,7 @@ export function AdminSecurityPanel({
               </span>
               <span
                 data-ct-mono=""
+                data-ct-sensitive=""
                 style={{
                   color:
                     security.activeBans > 0 ? 'var(--ct-status-warn)' : 'var(--ct-text-primary)',
@@ -170,6 +171,7 @@ export function AdminSecurityPanel({
               </span>
               <span
                 data-ct-mono=""
+                data-ct-sensitive=""
                 style={{ color: 'var(--ct-text-primary)' }}
                 className="text-xl leading-tight font-semibold"
               >
@@ -187,6 +189,7 @@ export function AdminSecurityPanel({
               </span>
               <span
                 data-ct-mono=""
+                data-ct-sensitive=""
                 style={{
                   color:
                     security.flaggedProbes24h > 0
@@ -209,6 +212,7 @@ export function AdminSecurityPanel({
               </span>
               <span
                 data-ct-mono=""
+                data-ct-sensitive=""
                 style={{ color: 'var(--ct-text-primary)' }}
                 className="text-xl leading-tight font-semibold"
               >
@@ -423,6 +427,7 @@ export function AdminSecurityPanel({
                           {event.source}
                         </span>
                         <span
+                          data-ct-sensitive=""
                           style={{ color: 'var(--ct-text-primary)' }}
                           className="truncate text-xs"
                         >

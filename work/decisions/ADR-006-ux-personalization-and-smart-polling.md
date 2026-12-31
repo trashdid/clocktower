@@ -1,6 +1,6 @@
 # ADR-006: Directory Mount Hardening, Per-User UX Personalization & Smart Polling
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 
 ## Context

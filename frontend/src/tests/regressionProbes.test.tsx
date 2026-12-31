@@ -24,7 +24,7 @@ describe('Gate 2 regression probes', () => {
   it('does not leave authStatus stuck in loading or render stale dashboard when retryAuth fails with 500 after mid-session 401', async () => {
     vi.useFakeTimers();
 
-    let telemetryUnauthorized = false;
+    let servicesUnauthorized = false;
     let meShouldFail500 = false;
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
@@ -50,12 +50,12 @@ describe('Gate 2 regression probes', () => {
         });
       }
       if (url === '/api/v1/services') {
+        if (servicesUnauthorized) {
+          return jsonResponse({ code: 'unauthorized', message: 'Expired' }, 401);
+        }
         return jsonResponse({ title: 'Clocktower', updatedAt: '2026-05-10T12:00:00Z', groups: [] });
       }
       if (url === '/api/v1/telemetry') {
-        if (telemetryUnauthorized) {
-          return jsonResponse({ code: 'unauthorized', message: 'Expired' }, 401);
-        }
         return jsonResponse({
           sourceState: 'ok',
           collectedAt: '2026-05-10T12:00:00Z',
@@ -82,10 +82,10 @@ describe('Gate 2 regression probes', () => {
 
     expect(screen.getByRole('heading', { name: /Alex/ })).toBeInTheDocument();
 
-    // Simulate session expiration on background telemetry poll
-    telemetryUnauthorized = true;
+    // Simulate session expiration on background services poll (telemetry is paused outside System & Ops)
+    servicesUnauthorized = true;
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(15_000);
     });
 
     expect(screen.getByRole('heading', { name: 'Session expired' })).toBeInTheDocument();

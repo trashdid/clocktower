@@ -15,7 +15,7 @@
 | **Phase 4** | `phase/4-frontend-core-ui` | `work/tasks/TASK-006-frontend-core-ui.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `make codegen-ts`, `npm ci --offline`, `npm run lint`, `npm run typecheck`, `npm run test` (11 files / 76 tests), `npm run build` (`282.35 kB` JS / `20.65 kB` CSS), `make test-go`, `make build`, `make ci-local` all PASS | `work/reports/PHASE-4-report.md` |
 | **Phase 5** | `phase/5-admin-ui-and-e2e` | `work/tasks/TASK-007-admin-ui-and-e2e.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `ADR-004` widget sidebar + unified System/Ops view + telemetry RBAC; `go test -race ./...` (11 pkgs), `npm run lint` (0 errors/0 warnings), `npm run typecheck`, `npm run test` (13 files / 92 tests), `npm run test:e2e` (4/4 Chromium scenarios), `make build`, `make ci-local` all PASS | `work/reports/PHASE-5-report.md` |
 | **Phase 6** | `phase/6-packaging-release-hardening` | `work/tasks/TASK-008-packaging-release-hardening.md` | Done | PASS (0 secrets, 0 forbidden paths, 0 >1 MB, 0 CRLF) | `hadolint` & `actionlint` PASS; `clocktower:verify` `19.85 MiB` (`20.8 MB`), `nonroot` UID `65532`; `trivy image` `0` HIGH/CRITICAL (after `golang.org/x/text` `v0.41.0`); `govulncheck` `0` vulns; container Playwright E2E `4/4` PASS; `make ci-local` & Walk Test PASS | `work/reports/PHASE-6-report.md` |
-| **Phase 7** | `phase/7-mount-hardening-and-ux-personalization` | `work/tasks/TASK-009-mount-hardening-and-ux-personalization.md` | Planned | Pending | Target: `v0.3.0` (`ADR-006` dir mounts, smart polling, Quick Launch, Privacy Mode, fuzzy `Cmd/Ctrl+K`, templated log links) | `work/reports/PHASE-7-report.md` |
+| **Phase 7** | `phase/7-mount-hardening-and-ux-personalization` | `work/tasks/TASK-009-mount-hardening-and-ux-personalization.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.3.0` (`ADR-006` dir mounts, `os.SameFile` reload, smart polling, Quick Launch, Privacy Mode, fuzzy `Cmd/Ctrl+K`, log links, URL routing); Go `-race` `11/11`, `golangci-lint` `0`, `govulncheck` `0`, Vitest `17/17` (`118` tests), E2E `4/4` PASS | `work/reports/PHASE-7-report.md` |
 | **Phase 8** | `phase/8-pluggable-widget-engine-backend` | `work/tasks/TASK-010-pluggable-widget-engine-backend.md` | Planned | Pending | Target: `v0.4.0` with Phase 9 (`ADR-005` `file`/`http` widgets, OpenAPI `/api/v1/widgets*`, RBAC intersection, hardened media proxy) | `work/reports/PHASE-8-report.md` |
 | **Phase 9** | `phase/9-pluggable-widget-ui-and-e2e` | `work/tasks/TASK-011-pluggable-widget-ui-and-e2e.md` | Planned | Pending | Target: `v0.4.0` (5 widget templates, card micro-badges, `sensitive` reveal, searchable `Cmd/Ctrl+K`, E2E) | `work/reports/PHASE-9-report.md` |
 | **Phase 10** | `phase/10-generalized-actions-and-extended-telemetry` | `work/tasks/TASK-012-generalized-actions-and-extended-telemetry.md` | Planned | Pending | Target: `v0.5.0` with Phase 11 (`ADR-007` `admin_only` trigger actions, optional S.M.A.R.T./GPU telemetry merge & UI) | `work/reports/PHASE-10-report.md` |
@@ -194,3 +194,29 @@
   - Ensure `${CLOCKTOWER_TRIGGERS_HOST_DIR}` on the Ubuntu host is writable by container UID/GID `65532` (`nonroot`) so atomic `0600` trigger writes succeed under `read_only: true`.
   - Supply real host-exported status JSON samples when ready to replace the provisional `TBD` decoders in `backend/internal/statusfiles/` without changing any OpenAPI or UI contracts.
   - After human review, commit, and merge to `main`, pushing a `v*.*.*` tag triggers `.github/workflows/release.yml` to scan and publish multi-arch images to GHCR.
+
+---
+
+## Phase 7 — Directory Mount Hardening, Smart Polling & Per-User UX Personalization (`phase/7-mount-hardening-and-ux-personalization`)
+
+- **Status:** Done (awaiting human verification, commit, push, PR -> `main`, and tag `v0.3.0`)
+- **Base Commit:** `19d74e7` (`Merge pull request #9 from trashdid/docs/roadmap-phases-7-11`)
+- **Deliverables:**
+  - Accepted `ADR-006` and added optional nullable `containerLogsUrlTemplate` to `AdminShortcutsResponse` in `api/openapi.yaml` (regenerated Go & TS bindings)
+  - `CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE` config validation and admin-gated handler wiring (`backend/internal/config/config.go`, `backend/internal/server/handlers.go`)
+  - Inode-safe `os.SameFile` hot-reload in `backend/internal/catalog/{catalog,customcss}.go` plus atomic `rename()` reload tests in `catalog_test.go` and `statusfiles_test.go`
+  - Compose `:ro` directory mount standard (`deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`) eliminating stale inodes on atomic host updates
+  - Visibility- and view-aware smart polling (`usePollingQuery.ts`, `useDashboardData.ts`), URL routing (`utils/routes.ts`: `/`, `/ops/{vitals,security,backups,updates}` with `popstate` + RBAC normalization), per-user `localStorage` prefs (`useUserPreferences.ts`, `clocktower_prefs_<user>_v1`: Quick Launch favorites max 8 / RBAC-pruned, persisted group collapse, Privacy Mode), `fuzzySearch.ts` + extensible `CommandPaletteItem` hook, Privacy Mode blur hooks (`data-ct-privacy-mode` / `data-ct-sensitive`), and admin-only templated container log links (`ServiceCard.tsx` outer `<div>`, `data-ct-container-logs`, `data-ct-logs-alert`)
+  - Updated Phase 10 plans (`ADR-007`, `TASK-012`) to include post-trigger burst-polling (`2–3s` up to `30s`) and optional whitelisted local webhook mode; updated canonical docs (`context/{deployment-contract,design-system,product-brief}.md`, `README.md`, `work/CONTEXT.md`, `TASK-009` marked `Done`), `work/reports/PHASE-7-report.md`, and `work/phase-log.md`
+- **Verification Metrics:**
+  - `make codegen-go && cd frontend && npm run codegen`: **PASS (exit 0)** — `ContainerLogsUrlTemplate` / `containerLogsUrlTemplate` generated cleanly.
+  - `cd backend && go test -count=1 -race ./... && golangci-lint run`: **PASS (exit 0)** — `11/11` testable Go packages passed with `-race`, `0 issues.`
+  - `cd backend && GOTOOLCHAIN=go1.26.12 govulncheck ./...` *(unsandboxed)*: **PASS (exit 0)** — `No vulnerabilities found.`
+  - `cd frontend && npm run lint && npm run typecheck && npm run test`: **PASS (exit 0)** — ESLint/Prettier clean, `tsc --noEmit` `0` errors, `17/17` Vitest files / `118/118` tests passed (incl. `routes.test.ts`).
+  - `cd frontend && npm run test:e2e` *(unsandboxed)*: **PASS (exit 0)** — `4/4` Chromium scenarios passed (`8.6s`, `4.1s`, `3.4s`, `3.3s`).
+  - `docker compose -f deploy/docker-compose.yml config -q && docker compose -f deploy/docker-compose.dev.yml config -q`: **PASS (exit 0)**.
+  - `make invariants openapi-validate actionlint hadolint`: **PASS (exit 0)** — `check-invariants.sh` `6/6`, `oapi-codegen`, `actionlint`, `hadolint` clean.
+  - `*Hygiene note (make ci-local)`: `trivy fs --scanners secret --exit-code 1 --skip-dirs '**/node_modules' .` hit a Trivy `0.71.2` semaphore deadline inside the devcontainer bind mount while `frontend/node_modules` is present. Per-directory Trivy secret scans across every tracked directory and root files passed with `0` findings in `<3s`, and hygiene checks 2–5 (forbidden paths, >1 MB, CRLF, ignored audit) all passed. Clean CI checkouts do not have `frontend/node_modules` during `hygiene-and-contracts`.
+- **Operator Notes for `v0.3.0`:**
+  - Migrate `.env` from single-file host paths to `CLOCKTOWER_CONFIG_HOST_DIR=./config` and `CLOCKTOWER_STATUS_HOST_DIR=./status` before recreating the container.
+  - Optionally set `CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE` (e.g., Dozzle/Portainer/Grafana Loki with `{container}`).

@@ -51,6 +51,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.CustomCSSPath != "" {
 		t.Errorf("CustomCSSPath = %q, want empty", cfg.CustomCSSPath)
 	}
+	if cfg.AdminContainerLogsURLTemplate != "" {
+		t.Errorf("AdminContainerLogsURLTemplate = %q, want empty", cfg.AdminContainerLogsURLTemplate)
+	}
 	if cfg.WeatherLocationName != "Home Server" {
 		t.Errorf("WeatherLocationName = %q, want %q", cfg.WeatherLocationName, "Home Server")
 	}
@@ -59,20 +62,21 @@ func TestLoadDefaults(t *testing.T) {
 func TestLoadForwardAuthAndOIDCOverrides(t *testing.T) {
 	t.Run("forward_auth custom headers", func(t *testing.T) {
 		env := map[string]string{
-			"CLOCKTOWER_ADDR":                  " 127.0.0.1:4000 ",
-			"CLOCKTOWER_AUTH_MODE":             "FORWARD_AUTH",
-			"CLOCKTOWER_AUTH_HEADER_USER":      " X-Forwarded-User ",
-			"CLOCKTOWER_AUTH_HEADER_GROUPS":    " X-Forwarded-Groups ",
-			"CLOCKTOWER_AUTH_HEADER_NAME":      " X-Forwarded-Preferred-Username ",
-			"CLOCKTOWER_AUTH_HEADER_EMAIL":     " X-Forwarded-Email ",
-			"CLOCKTOWER_AUTH_HEADER_AVATAR":    " X-Forwarded-Avatar ",
-			"CLOCKTOWER_AUTH_GROUP_DELIMITERS": ",;",
-			"CLOCKTOWER_AUTH_PROFILE_URL":      " https://idp.example.com/account ",
-			"CLOCKTOWER_AUTH_SIGNOUT_URL":      "   ",
-			"CLOCKTOWER_ADMIN_GROUP":           "",
-			"CLOCKTOWER_ADMIN_USER":            "alice",
-			"CLOCKTOWER_ADMIN_METRICS_URL":     "https://grafana.example.com",
-			"CLOCKTOWER_ADMIN_LOGS_URL":        "https://dozzle.example.com",
+			"CLOCKTOWER_ADDR":                              " 127.0.0.1:4000 ",
+			"CLOCKTOWER_AUTH_MODE":                         "FORWARD_AUTH",
+			"CLOCKTOWER_AUTH_HEADER_USER":                  " X-Forwarded-User ",
+			"CLOCKTOWER_AUTH_HEADER_GROUPS":                " X-Forwarded-Groups ",
+			"CLOCKTOWER_AUTH_HEADER_NAME":                  " X-Forwarded-Preferred-Username ",
+			"CLOCKTOWER_AUTH_HEADER_EMAIL":                 " X-Forwarded-Email ",
+			"CLOCKTOWER_AUTH_HEADER_AVATAR":                " X-Forwarded-Avatar ",
+			"CLOCKTOWER_AUTH_GROUP_DELIMITERS":             ",;",
+			"CLOCKTOWER_AUTH_PROFILE_URL":                  " https://idp.example.com/account ",
+			"CLOCKTOWER_AUTH_SIGNOUT_URL":                  "   ",
+			"CLOCKTOWER_ADMIN_GROUP":                       "",
+			"CLOCKTOWER_ADMIN_USER":                        "alice",
+			"CLOCKTOWER_ADMIN_METRICS_URL":                 "https://grafana.example.com",
+			"CLOCKTOWER_ADMIN_LOGS_URL":                    "https://dozzle.example.com",
+			"CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE": " https://logs.example.test/container/{container} ",
 		}
 
 		cfg, err := LoadFromEnv(func(k string) (string, bool) {
@@ -101,24 +105,27 @@ func TestLoadForwardAuthAndOIDCOverrides(t *testing.T) {
 		if cfg.AdminMetricsURL != "https://grafana.example.com" || cfg.AdminLogsURL != "https://dozzle.example.com" {
 			t.Errorf("unexpected admin shortcut URLs: metrics=%q logs=%q", cfg.AdminMetricsURL, cfg.AdminLogsURL)
 		}
+		if cfg.AdminContainerLogsURLTemplate != "https://logs.example.test/container/{container}" {
+			t.Errorf("AdminContainerLogsURLTemplate = %q, want trimmed template", cfg.AdminContainerLogsURLTemplate)
+		}
 	})
 
 	t.Run("oidc config and secret redaction", func(t *testing.T) {
 		env := map[string]string{
-			"CLOCKTOWER_AUTH_MODE":                      "oidc",
-			"CLOCKTOWER_OIDC_ISSUER_URL":                " https://idp.example.com/realms/home/// ",
-			"CLOCKTOWER_OIDC_CLIENT_ID":                 " clocktower-client ",
-			"CLOCKTOWER_OIDC_CLIENT_SECRET":             " super-secret-oidc-client ",
-			"CLOCKTOWER_OIDC_REDIRECT_URL":              " https://home.example.com/auth/callback ",
-			"CLOCKTOWER_OIDC_SCOPES":                    "profile, email, roles",
-			"CLOCKTOWER_OIDC_SESSION_SECRET":            " super-secret-session-key ",
-			"CLOCKTOWER_OIDC_SESSION_TTL":               "4h",
-			"CLOCKTOWER_OIDC_COOKIE_NAME":               "ct_sess",
-			"CLOCKTOWER_OIDC_COOKIE_SECURE":             "true",
-			"CLOCKTOWER_OIDC_CLAIM_GROUPS":              "realm_access.roles",
-			"CLOCKTOWER_OIDC_SKIP_USERINFO":             "true",
-			"CLOCKTOWER_OIDC_POST_LOGOUT_REDIRECT_URL":  "https://home.example.com/",
-			"CLOCKTOWER_OIDC_HTTP_TIMEOUT":              "5s",
+			"CLOCKTOWER_AUTH_MODE":                     "oidc",
+			"CLOCKTOWER_OIDC_ISSUER_URL":               " https://idp.example.com/realms/home/// ",
+			"CLOCKTOWER_OIDC_CLIENT_ID":                " clocktower-client ",
+			"CLOCKTOWER_OIDC_CLIENT_SECRET":            " super-secret-oidc-client ",
+			"CLOCKTOWER_OIDC_REDIRECT_URL":             " https://home.example.com/auth/callback ",
+			"CLOCKTOWER_OIDC_SCOPES":                   "profile, email, roles",
+			"CLOCKTOWER_OIDC_SESSION_SECRET":           " super-secret-session-key ",
+			"CLOCKTOWER_OIDC_SESSION_TTL":              "4h",
+			"CLOCKTOWER_OIDC_COOKIE_NAME":              "ct_sess",
+			"CLOCKTOWER_OIDC_COOKIE_SECURE":            "true",
+			"CLOCKTOWER_OIDC_CLAIM_GROUPS":             "realm_access.roles",
+			"CLOCKTOWER_OIDC_SKIP_USERINFO":            "true",
+			"CLOCKTOWER_OIDC_POST_LOGOUT_REDIRECT_URL": "https://home.example.com/",
+			"CLOCKTOWER_OIDC_HTTP_TIMEOUT":             "5s",
 		}
 
 		cfg, err := LoadFromEnv(func(k string) (string, bool) {
@@ -236,6 +243,14 @@ func TestLoadValidationErrors(t *testing.T) {
 		{
 			name: "non-positive updates trigger cooldown",
 			env:  map[string]string{"CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN": "0s"},
+		},
+		{
+			name: "invalid admin container logs url template scheme",
+			env:  map[string]string{"CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE": "javascript:alert(1)"},
+		},
+		{
+			name: "invalid admin container logs url template missing host",
+			env:  map[string]string{"CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE": "/container/{container}"},
 		},
 	}
 

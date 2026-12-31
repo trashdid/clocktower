@@ -955,3 +955,76 @@ func TestStatusAdapters_RejectMissingTimestampAndMismatchedSchemas(t *testing.T)
 		}
 	})
 }
+
+func TestStatusAdapters_AtomicRenameReload(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	mediaDir := filepath.Join(dir, "media")
+	if err := os.MkdirAll(mediaDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+
+	atomicReplace := func(targetPath string, content string) {
+		t.Helper()
+		tmpPath := filepath.Join(filepath.Dir(targetPath), "."+filepath.Base(targetPath)+".tmp")
+		if err := os.WriteFile(tmpPath, []byte(content), 0o600); err != nil {
+			t.Fatalf("write tmp %s: %v", tmpPath, err)
+		}
+		if err := os.Chtimes(tmpPath, now, now); err != nil {
+			t.Fatalf("chtimes tmp %s: %v", tmpPath, err)
+		}
+		if err := os.Rename(tmpPath, targetPath); err != nil {
+			t.Fatalf("rename %s -> %s: %v", tmpPath, targetPath, err)
+		}
+	}
+
+	// 1. Security JSON
+	secPath := filepath.Join(dir, "security.json")
+	secAdapter := NewSecurityAdapter(SecurityOptions{Path: secPath, StaleAfter: 2 * time.Hour, Now: fixedClock(now)})
+	atomicReplace(secPath, `{"generatedAt":"2026-12-30T11:55:00Z","status":"ok","fail2ban":{"enabled":true,"jails":[{"name":"sshd","currentlyBanned":0,"totalBanned":1}]}}`)
+	if r := secAdapter.GetStatus(context.Background()); r.SourceState != api.SourceStateOk || r.ActiveBans != 0 {
+		t.Fatalf("security v1 unexpected: %+v", r)
+	}
+	atomicReplace(secPath, `{"generatedAt":"2026-12-30T11:55:00Z","status":"warn","fail2ban":{"enabled":true,"jails":[{"name":"sshd","currentlyBanned":4,"totalBanned":5}]}}`)
+	if r := secAdapter.GetStatus(context.Background()); r.SourceState != api.SourceStateOk || r.ActiveBans != 4 {
+		t.Fatalf("security stale after atomic rename: %+v", r)
+	}
+
+	// 2. Backups JSON
+	bkpPath := filepath.Join(dir, "backups.json")
+	bkpAdapter := NewBackupAdapter(BackupOptions{Path: bkpPath, StaleAfter: 26 * time.Hour, Now: fixedClock(now)})
+	atomicReplace(bkpPath, `{"generatedAt":"2026-12-30T11:00:00Z","status":"ok","lastNightlyRun":{"finishedAt":"2026-12-30T11:00:00Z","result":"ok","errors":[]},"weeklyVerifyDrill":{"lastRunAt":"2026-12-27T12:00:00Z","result":"ok"},"repositories":[]}`)
+	if r := bkpAdapter.GetStatus(context.Background()); r.OverallStatus != api.BackupStatusResponseOverallStatusOk {
+		t.Fatalf("backups v1 unexpected: %+v", r)
+	}
+	atomicReplace(bkpPath, `{"generatedAt":"2026-12-30T11:00:00Z","status":"error","lastNightlyRun":{"finishedAt":"2026-12-30T11:00:00Z","result":"error","errors":["repo locked"]},"weeklyVerifyDrill":{"lastRunAt":"2026-12-27T12:00:00Z","result":"error"},"repositories":[]}`)
+	if r := bkpAdapter.GetStatus(context.Background()); r.OverallStatus != api.BackupStatusResponseOverallStatusError || len(r.Errors) != 1 {
+		t.Fatalf("backups stale after atomic rename: %+v", r)
+	}
+
+	// 3. Updates JSON
+	updPath := filepath.Join(dir, "updates.json")
+	updAdapter := NewUpdatesAdapter(UpdatesOptions{StatusPath: updPath, StaleAfter: 24 * time.Hour, Now: fixedClock(now)})
+	atomicReplace(updPath, `{"generatedAt":"2026-12-30T11:30:00Z","status":"ok","pendingCount":0,"outdatedServices":[]}`)
+	if r := updAdapter.GetStatus(context.Background()); r.PendingCount != 0 {
+		t.Fatalf("updates v1 unexpected: %+v", r)
+	}
+	atomicReplace(updPath, `{"generatedAt":"2026-12-30T11:30:00Z","status":"pending","pendingCount":2,"outdatedServices":[]}`)
+	if r := updAdapter.GetStatus(context.Background()); r.PendingCount != 2 {
+		t.Fatalf("updates stale after atomic rename: %+v", r)
+	}
+
+	// 4. Per-user Media Highlights JSON
+	alicePath := filepath.Join(mediaDir, "alice.json")
+	mediaAdapter := NewMediaHighlightsAdapter(MediaHighlightsOptions{Dir: mediaDir, StaleAfter: 24 * time.Hour, Now: fixedClock(now)})
+	atomicReplace(alicePath, `{"username":"alice","lastUpdated":"2026-12-30T11:30:00Z","hoursWatched":10.5}`)
+	if r := mediaAdapter.GetForUser(context.Background(), "alice"); r.HoursWatched == nil || *r.HoursWatched != 10.5 {
+		t.Fatalf("media v1 unexpected: %+v", r)
+	}
+	atomicReplace(alicePath, `{"username":"alice","lastUpdated":"2026-12-30T11:30:00Z","hoursWatched":22.0}`)
+	if r := mediaAdapter.GetForUser(context.Background(), "alice"); r.HoursWatched == nil || *r.HoursWatched != 22.0 {
+		t.Fatalf("media stale after atomic rename: %+v", r)
+	}
+}

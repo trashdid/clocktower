@@ -54,6 +54,9 @@ export function usePollingQuery<T>(options: UsePollingQueryOptions<T>): UsePolli
   const hasDataRef = useRef(false);
   const inFlightRef = useRef(false);
   const activeControllerRef = useRef<AbortController | null>(null);
+  const missedWhileHiddenRef = useRef(false);
+  const prevEnabledRef = useRef(false);
+  const prevIntervalRef = useRef<number | null>(intervalMs);
 
   const executeFetch = useCallback(async () => {
     if (!enabledRef.current || inFlightRef.current) {
@@ -113,7 +116,16 @@ export function usePollingQuery<T>(options: UsePollingQueryOptions<T>): UsePolli
   }, []);
 
   useEffect(() => {
+    const justEnabled = enabled && !prevEnabledRef.current;
+    const prevInterval = prevIntervalRef.current;
+    const pollingActivated =
+      (prevInterval === null || prevInterval <= 0) && intervalMs !== null && intervalMs > 0;
+
+    prevEnabledRef.current = enabled;
+    prevIntervalRef.current = intervalMs;
+
     if (!enabled) {
+      missedWhileHiddenRef.current = false;
       activeControllerRef.current?.abort();
       activeControllerRef.current = null;
       inFlightRef.current = false;
@@ -121,24 +133,50 @@ export function usePollingQuery<T>(options: UsePollingQueryOptions<T>): UsePolli
       return;
     }
 
-    void executeFetch();
+    if (justEnabled || pollingActivated) {
+      if (document.hidden) {
+        missedWhileHiddenRef.current = true;
+      } else {
+        missedWhileHiddenRef.current = false;
+        void executeFetch();
+      }
+    }
 
     const timerId =
       intervalMs !== null && intervalMs > 0
         ? window.setInterval(() => {
+            if (document.hidden) {
+              missedWhileHiddenRef.current = true;
+              return;
+            }
             void executeFetch();
           }, intervalMs)
         : null;
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden && missedWhileHiddenRef.current && enabledRef.current) {
+        missedWhileHiddenRef.current = false;
+        void executeFetch();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       if (timerId !== null) {
         window.clearInterval(timerId);
       }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [enabled, intervalMs, executeFetch]);
+
+  useEffect(() => {
+    return () => {
       activeControllerRef.current?.abort();
       activeControllerRef.current = null;
       inFlightRef.current = false;
     };
-  }, [enabled, intervalMs, executeFetch]);
+  }, []);
 
   const refetch = useCallback(async () => {
     await executeFetch();

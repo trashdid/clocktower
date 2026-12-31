@@ -32,6 +32,7 @@ type CustomCSSHandler struct {
 	hasCached  bool
 	cachedMod  time.Time
 	cachedSize int64
+	cachedInfo os.FileInfo
 	cachedData []byte
 	cachedETag string
 }
@@ -99,7 +100,7 @@ func (h *CustomCSSHandler) resolve() ([]byte, string) {
 	}
 
 	h.mu.RLock()
-	if h.hasCached && info.ModTime().Equal(h.cachedMod) && info.Size() == h.cachedSize {
+	if h.hasCached && os.SameFile(info, h.cachedInfo) && info.ModTime().Equal(h.cachedMod) && info.Size() == h.cachedSize {
 		data := h.cachedData
 		etag := h.cachedETag
 		h.mu.RUnlock()
@@ -126,7 +127,7 @@ func (h *CustomCSSHandler) resolve() ([]byte, string) {
 		return h.fallbackData, h.fallbackETag
 	}
 
-	if h.hasCached && info.ModTime().Equal(h.cachedMod) && info.Size() == h.cachedSize {
+	if h.hasCached && os.SameFile(info, h.cachedInfo) && info.ModTime().Equal(h.cachedMod) && info.Size() == h.cachedSize {
 		return h.cachedData, h.cachedETag
 	}
 
@@ -161,6 +162,7 @@ func (h *CustomCSSHandler) resolve() ([]byte, string) {
 	h.hasCached = true
 	h.cachedMod = info.ModTime()
 	h.cachedSize = info.Size()
+	h.cachedInfo = info
 	h.cachedData = data
 	h.cachedETag = etag
 	return data, etag
@@ -169,6 +171,7 @@ func (h *CustomCSSHandler) resolve() ([]byte, string) {
 func (h *CustomCSSHandler) invalidateCache() {
 	h.mu.Lock()
 	h.hasCached = false
+	h.cachedInfo = nil
 	h.cachedData = nil
 	h.cachedETag = ""
 	h.mu.Unlock()

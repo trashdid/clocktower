@@ -27,8 +27,9 @@ Clocktower is a single-container, self-hosted server homepage designed as an alt
 
 - **Strict Server-Side RBAC:** Group-scoped services (`allowed_groups`) and host telemetry (`CLOCKTOWER_TELEMETRY_GROUPS`) are filtered on the backend before serialization. Unauthorized callers receive zero admin DOM, zero admin fetches, and fail-closed `401`/`403` API responses.
 - **Pluggable Authentication (`ADR-003`):** Run as a **Native OIDC** Authorization Code + PKCE relying party with AES-256-GCM encrypted `HttpOnly` session cookies, or use stateless **Generic Forward Auth** headers from any reverse proxy or auth gateway.
-- **Zero-Rebuild Extensibility:** Edit `services.yaml` (live-reloaded on file `mtime`), drop custom SVGs/PNGs into `/config/icons` (served dynamically at `/icons/{filename}`), or mount a single optional `custom.css` override over the **Clocktower Default** theme (512 KiB safety cap).
-- **Personal Widget Rail & Unified System & Ops Hub (`ADR-004`):** A sticky Left Tower hosts customizable per-user insight widgets (OpenMeteo Weather, per-user Streamystats/Jellyfin Media Highlights) with show/hide and reorder persistence. Authorized admins and telemetry groups get a masthead View Switcher toggling into the tabular **System & Ops** hub—combining Host Vitals, Security & IPS, Backup & DR, Service Updates (with a debounced on-demand refresh trigger), and external admin shortcuts.
+- **Zero-Rebuild Extensibility:** Edit `services.yaml` (live-reloaded via inode/mtime/size check on `:ro` directory mounts), drop custom SVGs/PNGs into `/config/icons` (served dynamically at `/icons/{filename}`), or mount a single optional `custom.css` override over the **Clocktower Default** theme (512 KiB safety cap).
+- **UX Personalization & Smart Polling (`ADR-006`):** Per-user `localStorage` preferences persist pinned **Quick Launch** favorites (up to 8, dynamically RBAC-pruned), service group collapse overrides, and a masthead **Privacy Mode** eye toggle blurring sensitive values. `Cmd/Ctrl+K` uses ranked fuzzy search with an extensible item hook, while polling pauses on hidden tabs and suspends 5-second host telemetry outside **System & Ops**.
+- **Personal Widget Rail & Unified System & Ops Hub (`ADR-004`):** A sticky Left Tower hosts customizable per-user insight widgets (OpenMeteo Weather, per-user Streamystats/Jellyfin Media Highlights) with show/hide and reorder persistence. Authorized admins and telemetry groups get a masthead View Switcher toggling into the tabular **System & Ops** hub—combining Host Vitals, Security & IPS, Backup & DR, Service Updates (with a debounced on-demand refresh trigger), external admin shortcuts, and templated per-container log deep-links (`CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE`).
 - **Least-Privilege Container Health:** Queries a read-only `docker-socket-proxy` over an internal bridge network (`docker-proxynet`) to display live container states (`healthy`, `running`, `unhealthy`, `exited`, `unknown`, `none`) without ever mounting the host Docker socket.
 - **Hardened Single-Container Packaging:** Multi-stage static Go `1.26` (`CGO_ENABLED=0`) + React `19` / TypeScript SPA on `gcr.io/distroless/static-debian12:nonroot` (~20 MB, UID/GID `65532`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, unauthenticated `GET /healthz`, and built-in `--healthcheck`).
 
@@ -171,13 +172,8 @@ CLOCKTOWER_OIDC_SCOPES=openid profile email groups
 
 | Purpose | Container Path | Mode | Env Var | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Service catalog (YAML) | `/config/services.yaml` | `:ro` | `CLOCKTOWER_SERVICES_CONFIG_PATH` | Hot-reloaded on `mtime` change; zero rebuild |
-| Custom icons directory | `/config/icons` | `:ro` | `CLOCKTOWER_ICONS_DIR` | Served at `GET /icons/{filename}` with path-traversal protection |
-| Custom CSS override *(optional)* | `/config/custom.css` | `:ro` | `CLOCKTOWER_CUSTOM_CSS_PATH` | Served at `GET /custom.css` (512 KiB cap) |
-| Per-user media highlights | `/status/media` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR` | `<sanitized-username>.json` files behind pluggable adapter |
-| Security & IPS status | `/status/security.json` | `:ro` | `CLOCKTOWER_SECURITY_STATUS_PATH` | Host-exported Fail2Ban/CrowdSec/GeoIP2 JSON |
-| Backup & DR status | `/status/backups.json` | `:ro` | `CLOCKTOWER_BACKUP_STATUS_PATH` | Host-exported Restic backup & verify JSON |
-| Service updates status | `/status/updates.json` | `:ro` | `CLOCKTOWER_UPDATES_STATUS_PATH` | Host-exported pending updates JSON |
+| Service catalog, icons & theme override | `/config` | `:ro` | `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH` | Directory mount (`./config:/config:ro`) preventing stale inodes on atomic `rename()`; holds `services.yaml`, `icons/`, and optional `custom.css` (512 KiB cap) |
+| Host-exported status JSONs | `/status` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_UPDATES_STATUS_PATH` | Directory mount (`./status:/status:ro`) preventing stale inodes on atomic `rename()`; holds `media/<username>.json`, `security.json`, `backups.json`, and `updates.json` |
 | Update refresh trigger dir | `/triggers` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Owned by UID `65532`; writes `/triggers/updates-refresh.trigger` |
 | Storage capacity probe *(optional)* | `/mnt/storage` | `:ro` | `CLOCKTOWER_STORAGE_PROBE_PATH` | Mount empty `/mnt/storage/.stats` strictly for `statvfs` |
 | CPU thermal sensors *(optional)* | `/sys/class/thermal` | `:ro` | `CLOCKTOWER_THERMAL_PATH` | Kernel thermal sysfs (`/sys/class/hwmon:ro` supported as fallback) |
@@ -291,6 +287,6 @@ cd frontend && CLOCKTOWER_E2E_IMAGE=clocktower:verify npm run test:e2e
 - **Canonical OpenAPI 3.1 contract:** [`api/openapi.yaml`](api/openapi.yaml)
 - **Deployment manifests & env template:** [`deploy/`](deploy/)
 - **Sanitized local fixtures:** [`fixtures/CONTEXT.md`](fixtures/CONTEXT.md)
-- **Architecture decisions (`ADR-001`–`ADR-004`), tasks & phase reports:** [`work/CONTEXT.md`](work/CONTEXT.md)
+- **Architecture decisions (`ADR-001`–`ADR-006`), tasks & phase reports:** [`work/CONTEXT.md`](work/CONTEXT.md)
 
 Clocktower is licensed under the **GNU General Public License v3.0** — see [`LICENSE`](LICENSE) for details.
