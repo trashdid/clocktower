@@ -1,15 +1,16 @@
-# TASK-012: Generalized Admin Trigger Actions & Extended Host Telemetry (Phase 10)
+# TASK-012: Generalized Admin Trigger Actions & Extended Host Telemetry (Phase 11)
 
 - **Status:** Planned
 - **Owner:** Human / AI Agent
-- **Related ADRs:** ADR-002, ADR-004, ADR-007
-- **Branch & Release Target:** `phase/10-generalized-actions-and-extended-telemetry` (off `main` after `v0.4.0`; PR -> `main`; ships in **`v0.5.0`** with Phase 11)
+- **Related ADRs:** ADR-002, ADR-004, ADR-007, ADR-008
+- **Branch & Release Target:** `phase/11-generalized-actions-and-extended-telemetry` (off `main` after `v0.5.0` / Phase 10 `TASK-014`; PR -> `main`; ships in **`v0.6.0`** with Phase 12)
 
 ## Context to Read First
 
 - `AGENTS.md`
 - `work/phase-log.md`
 - `work/decisions/ADR-007-generalized-triggers-and-extended-telemetry.md`
+- `work/decisions/ADR-008-slim-tower-rail-home-apps-split-and-ui-primitives.md`
 - `context/invariants.md`
 - `context/deployment-contract.md`
 - `context/integrations/service-updates.md`
@@ -17,24 +18,25 @@
 - `api/openapi.yaml`
 - `backend/internal/statusfiles/updates.go`
 - `backend/internal/telemetry/telemetry.go`
+- `frontend/src/components/ui/`
 - `frontend/src/components/OpsWorkspace.tsx`
 - `frontend/src/components/TelemetryBar.tsx`
 
 ## Scope
 
-- **In scope (branch `phase/10-generalized-actions-and-extended-telemetry`):**
+- **In scope (branch `phase/11-generalized-actions-and-extended-telemetry`):**
   - Promote `work/decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` from `Proposed` to `Accepted`.
   - Extend `services.yaml` validation with optional top-level `actions:` (`id`, `label`, `description`, safe single-segment `trigger_file`, per-action `cooldown`, optional `confirm`, strictly `admin_only: true`).
   - Update `api/openapi.yaml` with `GET /api/v1/admin/actions`, `POST /api/v1/admin/actions/{id}` (`401`/`403`/`404`/`429`/`202`/`500`, retaining `POST /api/v1/admin/updates/refresh` for backwards compatibility), and optional nullable `smartDisks[]` and `gpu` fields on `TelemetryResponse`; regenerate Go/TS code (`make codegen-go && make codegen-ts`).
   - Implement backend generalized trigger writer (`CLOCKTOWER_TRIGGERS_DIR`, default `/triggers`, safe filename `^[a-zA-Z0-9._-]+$`, symlink containment, atomic `0600` temp-file + `fsync` + `rename`, per-action in-memory debounce cooldown).
   - Implement optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` (default `/status/telemetry-extra.json`) reader merged alongside live direct `/proc`, sysfs, and `statvfs` telemetry (and also supported inside `CLOCKTOWER_TELEMETRY_JSON_PATH` fallback mode), degrading gracefully when absent, stale, or malformed.
-  - Surface authorized admin trigger actions in `OpsWorkspace.tsx` and `CommandPalette.tsx` (optional confirmation dialog when `confirm: true`, cooldown/status feedback, zero DOM/network leakage for non-admins).
-  - Add post-trigger burst-polling (`2–3s` for up to `30s`, stopping as soon as `lastUpdated` advances with an in-progress `"Checking..."` state) for both `POST /api/v1/admin/updates/refresh` and `POST /api/v1/admin/actions/{id}` so host systemd outputs appear quickly instead of waiting for the 120s poll interval; evaluate optional whitelisted local webhook mode (`type: webhook` alongside `type: trigger_file`) for synchronous runner responses per `ADR-007`.
-  - Render HDD S.M.A.R.T. drive temps/health and iGPU/QSV utilization panels in `TelemetryBar.tsx` (gracefully hidden when `smartDisks`/`gpu` are null or absent).
+  - Surface authorized admin trigger actions in `OpsWorkspace.tsx` and `CommandPalette.tsx` (optional confirmation dialog when `confirm: true`, cooldown/status feedback, zero DOM/network leakage for non-admins), reusing Phase 10's (`TASK-014`) shared `frontend/src/components/ui/` primitives (`Button`, `IconButton`, `SectionHeading`, `Skeleton`), single-row Ops header, `≥44px`/`≥36px` hit targets, and `≥11px` type floor.
+  - Add post-trigger burst-polling (`2–3s` for up to `30s`, stopping as soon as `lastUpdated` advances with an in-progress `"Checking..."` state) for both `POST /api/v1/admin/updates/refresh` and `POST /api/v1/admin/actions/{id}` on top of Phase 10's fixed `usePollingQuery` / `TelemetryBar` loading states so host systemd outputs appear quickly instead of waiting for the 120s poll interval; evaluate optional whitelisted local webhook mode (`type: webhook` alongside `type: trigger_file`) for synchronous runner responses per `ADR-007`.
+  - Render HDD S.M.A.R.T. drive temps/health and iGPU/QSV utilization panels in `TelemetryBar.tsx` (gracefully hidden when `smartDisks`/`gpu` are null or absent), reusing Phase 10's shared `SectionHeading` / `Skeleton` primitives, type ramp, and neutral loading states.
   - Add sanitized fixture `fixtures/telemetry/host-metrics-extra.json`, update `scripts/check-invariants.sh` to register `context/integrations/admin-actions.md`, and add Go `-race` tests, Vitest tests, and Playwright E2E checks (`403` non-admin, `202`/`429` trigger creation, extended telemetry UI).
 - **Out of scope:**
   - Mounting `/dev/sd*`, `/dev/dri/*`, or adding `CAP_SYS_RAWIO` / `CAP_PERFMON` / shell execution.
-  - Host exporter scripts and systemd `.path`/`.service` recipe templates (Phase 11).
+  - Host exporter scripts and systemd `.path`/`.service` recipe templates (Phase 12).
   - Executing `git commit`, `git push`, or `git tag` (human-only).
 
 ## Documentation & Contract Updates
@@ -44,7 +46,7 @@
 - [ ] Update `context/integrations/service-updates.md` (reference generalized trigger framework while keeping `updates-refresh.trigger` compatible).
 - [ ] Update `context/integrations/host-telemetry-weather.md` (`CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH`, `smartDisks[]`, `gpu`).
 - [ ] Update `context/deployment-contract.md`, `context/design-system.md`, `context/product-brief.md`, `api/openapi.yaml`, `fixtures/CONTEXT.md`, `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, and `README.md`.
-- [ ] Write `work/reports/PHASE-10-report.md` and update `work/phase-log.md`.
+- [ ] Write `work/reports/PHASE-11-report.md` and update `work/phase-log.md`.
 
 ## Definition of Done
 

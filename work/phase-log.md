@@ -1,8 +1,8 @@
 # Clocktower — Cross-Phase Log & Hygiene Dashboard
 
-> **Purpose:** Central tracking dashboard across Phases 0–11 for phase status, verification metrics, `.gitignore` / `.dockerignore` hygiene monitoring, and lessons fed forward between phases.
+> **Purpose:** Central tracking dashboard across Phases 0–12 for phase status, verification metrics, `.gitignore` / `.dockerignore` hygiene monitoring, and lessons fed forward between phases.
 > **Policy:** Git commits, tags, and pushes are strictly human-only. Each phase ends with automated verification, a written `work/reports/PHASE-N-report.md`, and an update to this log before pausing for manual commit.
-> **Phases 7–11 Branching & Release Cadence:** Publish the planning docs via `docs/roadmap-phases-7-11` -> `main`, then execute trunk-based `phase/*` -> `main` PRs sequentially with human-cut release tags for live-server validation (`v0.3.0` after Phase 7, `v0.4.0` after Phase 9, `v0.5.0` after Phase 11).
+> **Phases 7–12 Branching & Release Cadence:** Publish the planning docs via `docs/roadmap-phases-7-11` -> `main`, then execute trunk-based `phase/*` -> `main` PRs sequentially with human-cut release tags for live-server validation (`v0.3.0` after Phase 7, `v0.4.0` after Phase 9, `v0.5.0` after Phase 10 `TASK-014`, `v0.6.0` after Phase 12 `TASK-013`).
 
 ## Cross-Phase Summary
 
@@ -18,8 +18,9 @@
 | **Phase 7** | `phase/7-mount-hardening-and-ux-personalization` | `work/tasks/TASK-009-mount-hardening-and-ux-personalization.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.3.0` (`ADR-006` dir mounts, `os.SameFile` reload, smart polling, Quick Launch, Privacy Mode, fuzzy `Cmd/Ctrl+K`, log links, URL routing); Go `-race` `11/11`, `golangci-lint` `0`, `govulncheck` `0`, Vitest `17/17` (`118` tests), E2E `4/4` PASS | `work/reports/PHASE-7-report.md` |
 | **Phase 8** | `phase/8-pluggable-widget-engine-backend` | `work/tasks/TASK-010-pluggable-widget-engine-backend.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.4.0` with Phase 9 (`ADR-005` `file`/`http` widgets, OpenAPI `/api/v1/widgets*`, RBAC intersection, hardened media proxy); Go `-race` `12/12`, `golangci-lint` `0`, `govulncheck` `0`, `typecheck` `0`, `invariants` `6/6`, Compose & `make build` PASS | `work/reports/PHASE-8-report.md` |
 | **Phase 9** | `phase/9-pluggable-widget-ui-and-e2e` | `work/tasks/TASK-011-pluggable-widget-ui-and-e2e.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.4.0` (5 tokenized widget templates, placements, card micro-badges, `sensitive` blur/reveal, `Cmd/Ctrl+K` widget items); Vitest `18/18` (`137` tests), E2E `6/6`, Go `-race` `12/12`, `make build` & `invariants` `6/6` PASS | `work/reports/PHASE-9-report.md` |
-| **Phase 10** | `phase/10-generalized-actions-and-extended-telemetry` | `work/tasks/TASK-012-generalized-actions-and-extended-telemetry.md` | Planned | Pending | Target: `v0.5.0` with Phase 11 (`ADR-007` `admin_only` trigger actions, optional S.M.A.R.T./GPU telemetry merge & UI) | `work/reports/PHASE-10-report.md` |
-| **Phase 11** | `phase/11-widget-recipes-exporters-and-release-audit` | `work/tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` | Planned | Pending | Target: `v0.5.0` (`docs/recipes/` presets/exporters/systemd units, hardening audit, container E2E, Walk Test) | `work/reports/PHASE-11-report.md` |
+| **Phase 10** | `phase/10-home-apps-shell-and-ui-ux-cleanup` | `work/tasks/TASK-014-home-apps-shell-and-ui-ux-cleanup.md` | Planned | Pending | Target: `v0.5.0` (`ADR-008` slim Left Tower rail, `Home` [Quick Launch + Widgets] / `Apps` / `Ops` split with auto-fallback, shared UI primitives, P0–P2 UI/UX cleanup) | `work/reports/PHASE-10-report.md` |
+| **Phase 11** | `phase/11-generalized-actions-and-extended-telemetry` | `work/tasks/TASK-012-generalized-actions-and-extended-telemetry.md` | Planned | Pending | Target: `v0.6.0` with Phase 12 (`ADR-007` `admin_only` trigger actions, optional S.M.A.R.T./GPU telemetry merge & UI) | `work/reports/PHASE-11-report.md` |
+| **Phase 12** | `phase/12-widget-recipes-exporters-and-release-audit` | `work/tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` | Planned | Pending | Target: `v0.6.0` (`docs/recipes/` presets/exporters/systemd units, hardening audit, container E2E, Walk Test) | `work/reports/PHASE-12-report.md` |
 
 ---
 

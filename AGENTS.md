@@ -7,7 +7,7 @@
 **Clocktower** is a custom, self-hosted server homepage web application designed to replace `gethomepage/homepage` with greater flexibility, richer observability, and tighter identity/RBAC integration.
 
 - **Development model:** Built and tested offsite; deployed to an Ubuntu Linux home server as a single Docker container image with pluggable authentication (native OIDC or generic reverse-proxy Forward Auth).
-- **Current stage:** `v0.2.1` (Phases 0–6, `TASK-001`–`TASK-008`) is merged on `main`. Phases 7–11 (`TASK-009`–`TASK-013`, guided by proposed `ADR-005`–`ADR-007`) are planned in `work/` and ready to execute sequentially (see `work/CONTEXT.md` and `work/phase-log.md`). Git commits, tags, and pushes are strictly human-only.
+- **Current stage:** `v0.4.0` (Phases 0–9, `TASK-001`–`TASK-011`) is merged on `main`. Phases 10–12 (`TASK-014`, `TASK-012`, `TASK-013`, guided by proposed `ADR-008` and `ADR-007`) are planned in `work/` and ready to execute sequentially (see `work/CONTEXT.md` and `work/phase-log.md`). Git commits, tags, and pushes are strictly human-only.
 
 ## Non-Negotiable Invariants (Quick Reference)
 
@@ -61,9 +61,9 @@ clocktower/
 │   └── integrations/          # [Shelf] Uniform external integration contracts
 ├── fixtures/                  # [Factory] Sanitized local dev & test mock data
 └── work/                      # [Product] Active ADRs, task queue & phase tracking
-    ├── decisions/             # Accepted & proposed ADRs (ADR-001 .. ADR-007)
-    ├── reports/               # Phase report template & PHASE-0..6-report.md
-    ├── tasks/                 # Scoped task briefs (TASK-001 .. TASK-013)
+    ├── decisions/             # Accepted & proposed ADRs (ADR-001 .. ADR-008)
+    ├── reports/               # Phase report template & PHASE-0..9-report.md
+    ├── tasks/                 # Scoped task briefs (TASK-001 .. TASK-014)
     └── phase-log.md           # Cross-phase metrics & hygiene dashboard
 ```
 

@@ -13,7 +13,7 @@ Any new agent session starting inside the devcontainer should read this section 
   - `decisions/ADR-004-widget-sidebar-and-ops-view.md` — Customizable Left Tower Personal Widget Rail, masthead View Switcher dropdown, unified tabular System & Ops workspace merging Host Vitals and Admin Operations, and server-side telemetry RBAC (`CLOCKTOWER_TELEMETRY_GROUPS`, admins-only by default).
   - `decisions/ADR-006-ux-personalization-and-smart-polling.md` — `:ro` directory mount standard (`/config`, `/status`) with inode-safe reload, `localStorage` Quick Launch favorites/collapse/Privacy Mode, fuzzy `Cmd/Ctrl+K`, templated admin container log links, and view/visibility-aware polling (deferring SSE and `ntfy` drawer).
   - `decisions/ADR-005-pluggable-widget-engine-and-media-proxy.md` — Two-tier declarative widget engine (`type: file` + `type: http` with `${ENV}` interpolation, TTL/`singleflight`, redirect safety) across 5 templates and hardened raster-only media proxy with byte-bounded LRU cache.
-- **Completed Tasks (Phases 0–7; see `work/phase-log.md` and `work/reports/PHASE-7-report.md`):**
+- **Completed Tasks (Phases 0–9, merged on `main` through `v0.4.0`; see `work/phase-log.md` and `work/reports/PHASE-9-report.md`):**
   - `tasks/TASK-001-devcontainer.md` (`Done`) — `.devcontainer/` verified with Go 1.26, Node 22, Playwright/Chromium, `oapi-codegen`, `golangci-lint`, `govulncheck`, `trivy`, `hadolint`, `actionlint`, Docker-outside-of-Docker, and `gh`.
   - `tasks/TASK-002-repo-hygiene-and-task-queue.md` (`Done`, Phase 0) — `.gitignore`, `.dockerignore`, `scripts/check-repo-hygiene.sh`, LF normalization, report templates, `phase-log.md`, and `TASK-002`–`TASK-008`.
   - `tasks/TASK-003-contracts-openapi-fixtures-ci.md` (`Done`, Phase 1) — 8 integration contracts (`services.yaml`, `TBD` host JSONs), CSS override contract (`--ct-*`, `custom.css`), OpenAPI 3.1 (`api/openapi.yaml`), `fixtures/`, `Makefile`, `scripts/check-invariants.sh`, and baseline CI.
@@ -25,17 +25,20 @@ Any new agent session starting inside the devcontainer should read this section 
   - `tasks/TASK-009-mount-hardening-and-ux-personalization.md` (`Done`, Phase 7 — target tag `v0.3.0`) — `:ro` directory mounts (`/config`, `/status`), inode-safe atomic `rename()` reloads, smart polling, Quick Launch favorites, persisted collapse, Privacy Mode, ranked fuzzy `Cmd/Ctrl+K` with extensible item hook, and templated admin container log links.
   - `tasks/TASK-010-pluggable-widget-engine-backend.md` (`Done`, Phase 8 — target tag `v0.4.0` with Phase 9) — `services.yaml` widget schema, OpenAPI `/api/v1/widgets*`, `file`/`http` widget providers, RBAC intersection, and hardened raster-only media proxy.
   - `tasks/TASK-011-pluggable-widget-ui-and-e2e.md` (`Done`, Phase 9 — target tag `v0.4.0`) — 5 tokenized widget templates, placements, card micro-badges, `sensitive` blur/reveal without attribute leakage, searchable `Cmd/Ctrl+K` widget items, and 6-scenario Playwright E2E suite.
-- **Proposed Decisions (Phases 10–11):**
-  - `decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` (`Proposed`) — Config-driven `admin_only` trigger actions (`actions:` under `/triggers/`) and optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` merge for S.M.A.R.T. disks and iGPU/QSV telemetry.
-- **Branching & Release Cadence (Phases 7–11):**
+- **Proposed Decisions (Phases 10–12):**
+  - `decisions/ADR-008-slim-tower-rail-home-apps-split-and-ui-primitives.md` (`Proposed`, Phase 10) — Slim Left Tower rail (`~248px`), hybrid `Home` (Quick Launch + Widgets) / `Apps` / `System & Ops` split with zero-widget auto-fallback, owned `frontend/src/components/ui/` primitives (no heavy styled kits), and P0–P2 UI/UX audit cleanup.
+  - `decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` (`Proposed`, Phase 11) — Config-driven `admin_only` trigger actions (`actions:` under `/triggers/`) and optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` merge for S.M.A.R.T. disks and iGPU/QSV telemetry.
+- **Branching & Release Cadence (Phases 7–12):**
   - Initial planning PR: `docs/roadmap-phases-7-11` -> `main` (publishes `ADR-005`–`ADR-007`, `TASK-009`–`TASK-013`, and tracking updates).
   - Sequential trunk-based `phase/*` -> `main` merges with human-cut incremental release tags for real-server validation (no long-lived `release/*` branch needed since `.github/workflows/release.yml` publishes on `v*.*.*` tags only):
-    - Phase 7 (`TASK-009`) -> tag **`v0.3.0`**
-    - Phases 8–9 (`TASK-010`, `TASK-011`) -> tag **`v0.4.0`** (Phase 8 merges additive backend first; tag after Phase 9 UI lands)
-    - Phases 10–11 (`TASK-012`, `TASK-013`) -> tag **`v0.5.0`** (tag after Phase 11 recipes & release audit land)
-- **Planned Tasks (Phases 10–11; see `work/phase-log.md`):**
-  - `tasks/TASK-012-generalized-actions-and-extended-telemetry.md` (`Planned`, Phase 10) — Generalized `admin_only` trigger actions and optional S.M.A.R.T./GPU telemetry JSON merge + UI.
-  - `tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` (`Planned`, Phase 11) — Decoupled `docs/recipes/` presets/exporters/systemd units, container hardening audit (`256 MB` / `0.50` CPU), container-backed E2E, and Walk Test.
+    - Phase 7 (`TASK-009`) -> tag **`v0.3.0`** *(Done)*
+    - Phases 8–9 (`TASK-010`, `TASK-011`) -> tag **`v0.4.0`** *(Done)*
+    - Phase 10 (`TASK-014`, `ADR-008`) -> `phase/10-home-apps-shell-and-ui-ux-cleanup` -> tag **`v0.5.0`** *(executes before `TASK-012` so Ops/Telemetry additions inherit the fixed shell, single-row Ops bar, type ramp, and shared UI primitives)*
+    - Phases 11–12 (`TASK-012`, `TASK-013`) -> tag **`v0.6.0`** (tag after Phase 12 recipes, hardening audit, container E2E, and Walk Test)
+- **Planned Tasks (Phases 10–12; see `work/phase-log.md`):**
+  - `tasks/TASK-014-home-apps-shell-and-ui-ux-cleanup.md` (`Planned`, Phase 10) — Slim Left Tower rail, hybrid `Home` / `Apps` / `Ops` split with auto-fallback, shared UI primitives, and P0–P2 UI/UX audit cleanup.
+  - `tasks/TASK-012-generalized-actions-and-extended-telemetry.md` (`Planned`, Phase 11) — Generalized `admin_only` trigger actions and optional S.M.A.R.T./GPU telemetry JSON merge + UI.
+  - `tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` (`Planned`, Phase 12) — Decoupled `docs/recipes/` presets/exporters/systemd units, container hardening audit (`256 MB` / `0.50` CPU), container-backed E2E, and Walk Test.
 - **Operating Policy:** Git commits, tags, and pushes are strictly human-only; every phase ends with automated verification, `work/reports/PHASE-N-report.md`, and a `work/phase-log.md` update before pausing for manual commit.
 
 ## Subfolders & Workspace Files
@@ -43,8 +46,8 @@ Any new agent session starting inside the devcontainer should read this section 
 | Path | Purpose | Template |
 | :--- | :--- | :--- |
 | `decisions/` | Architecture Decision Records (ADRs) capturing tech stack, telemetry strategy, and major design trade-offs. | `decisions/ADR-000-template.md` |
-| `tasks/` | Scoped phase/task briefs (`TASK-001` through `TASK-013`) with explicit context links and verification gates. | `tasks/TASK-000-template.md` |
-| `reports/` | Standardized phase verification reports (`PHASE-0-report.md` through `PHASE-6-report.md`; `PHASE-7`–`PHASE-11` as executed). | `reports/PHASE-REPORT-template.md` |
+| `tasks/` | Scoped phase/task briefs (`TASK-001` through `TASK-014`) with explicit context links and verification gates. | `tasks/TASK-000-template.md` |
+| `reports/` | Standardized phase verification reports (`PHASE-0-report.md` through `PHASE-9-report.md`; `PHASE-10`–`PHASE-12` as executed). | `reports/PHASE-REPORT-template.md` |
 | `phase-log.md` | Cross-phase dashboard tracking status, verification metrics, `.gitignore` hygiene, and lessons forward. | — |
 
 ## Lifecycle & Anti-Staleness Rules
