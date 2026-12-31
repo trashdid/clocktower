@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiGet,
+  apiPatch,
   apiPost,
   getAdminBackups,
   getAdminSecurity,
@@ -9,9 +10,11 @@ import {
   getAdminUpdates,
   getMe,
   getMediaHighlights,
+  getPreferences,
   getServices,
   getTelemetry,
   getWeather,
+  patchPreferences,
   triggerAdminUpdatesRefresh,
 } from '../api/client';
 import {
@@ -275,6 +278,45 @@ describe('api/client', () => {
       apiPost('/api/v1/admin/updates/refresh', { fetchImpl: fetch401, onUnauthorized }),
     ).rejects.toMatchObject({ status: 401 });
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches and patches user preferences via GET/PATCH /api/v1/preferences', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/v1/preferences' && init?.method === 'GET') {
+        return jsonResponse({
+          favorites: [],
+          collapsedGroups: {},
+          privacyMode: false,
+          landingPreference: 'auto',
+          updatedAt: null,
+        });
+      }
+      if (url === '/api/v1/preferences' && init?.method === 'PATCH') {
+        const headers = init.headers as Record<string, string>;
+        expect(headers['Content-Type']).toBe('application/json');
+        expect(JSON.parse(String(init.body))).toEqual({ favorites: ['jellyfin'] });
+        return jsonResponse({
+          favorites: ['jellyfin'],
+          collapsedGroups: {},
+          privacyMode: false,
+          landingPreference: 'auto',
+          updatedAt: '2026-12-31T18:00:00Z',
+        });
+      }
+      return jsonResponse({ code: 'not_found', message: 'not found' }, 404);
+    });
+
+    const initial = await getPreferences({ fetchImpl: fetchMock });
+    expect(initial.favorites).toEqual([]);
+    const updated = await patchPreferences({ favorites: ['jellyfin'] }, { fetchImpl: fetchMock });
+    expect(updated.favorites).toEqual(['jellyfin']);
+    const direct = await apiPatch<{ favorites: string[] }>(
+      '/api/v1/preferences',
+      { favorites: ['jellyfin'] },
+      { fetchImpl: fetchMock },
+    );
+    expect(direct.favorites).toEqual(['jellyfin']);
   });
 });
 

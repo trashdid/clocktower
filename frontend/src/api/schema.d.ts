@@ -72,6 +72,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get persisted user preferences for the authenticated caller */
+        get: operations["getPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Partially update persisted user preferences for the authenticated caller */
+        patch: operations["patchPreferences"];
+        trace?: never;
+    };
     "/api/v1/services": {
         parameters: {
             query?: never;
@@ -580,6 +598,34 @@ export interface components {
             progress: components["schemas"]["WidgetProgress"][];
             items: components["schemas"]["WidgetListItem"][];
         };
+        /** @enum {string} */
+        LandingPreference: "auto" | "home" | "apps";
+        UserPreferencesResponse: {
+            favorites: string[];
+            collapsedGroups: {
+                [key: string]: boolean;
+            };
+            privacyMode: boolean;
+            landingPreference: components["schemas"]["LandingPreference"];
+            widgetOrder?: string[];
+            enabledWidgets?: {
+                [key: string]: boolean;
+            };
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        UserPreferencesUpdateRequest: {
+            favorites?: string[];
+            collapsedGroups?: {
+                [key: string]: boolean;
+            };
+            privacyMode?: boolean;
+            landingPreference?: components["schemas"]["LandingPreference"];
+            widgetOrder?: string[];
+            enabledWidgets?: {
+                [key: string]: boolean;
+            };
+        };
         WidgetsResponse: {
             widgets: components["schemas"]["WidgetData"][];
             /** Format: date-time */
@@ -634,6 +680,15 @@ export interface components {
         };
         /** @description Internal server error */
         InternalServerError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Backing storage or upstream dependency unavailable */
+        ServiceUnavailableError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -758,6 +813,55 @@ export interface operations {
                 };
             };
             401: components["responses"]["UnauthorizedError"];
+        };
+    };
+    getPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user preferences (defaults returned when none saved yet) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesResponse"];
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    patchPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserPreferencesUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Merged and persisted user preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequestError"];
+            401: components["responses"]["UnauthorizedError"];
+            503: components["responses"]["ServiceUnavailableError"];
         };
     };
     getServices: {

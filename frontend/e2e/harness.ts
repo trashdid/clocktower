@@ -80,6 +80,7 @@ export interface StartClocktowerOptions {
   updatesStatusPath: string;
   updatesTriggerPath: string;
   updatesTriggerCooldown?: string;
+  prefsDir?: string;
   adminMetricsUrl?: string;
   adminLogsUrl?: string;
   adminGroup?: string;
@@ -163,13 +164,28 @@ function toDockerHostPath(localPath: string): string {
 function chmodRecursiveWorldReadable(targetPath: string): void {
   const stat = fs.statSync(targetPath);
   if (stat.isDirectory()) {
-    fs.chmodSync(targetPath, 0o755);
+    try {
+      fs.chmodSync(targetPath, 0o755);
+    } catch (err: unknown) {
+      if ((err as { code?: string }).code !== 'EPERM') {
+        throw err;
+      }
+      return;
+    }
     for (const entry of fs.readdirSync(targetPath)) {
       chmodRecursiveWorldReadable(path.join(targetPath, entry));
     }
     return;
   }
-  fs.chmodSync(targetPath, 0o644);
+  try {
+    fs.chmodSync(targetPath, 0o644);
+  } catch (err: unknown) {
+    // Files written atomically by the nonroot container (UID 65532, mode 0600),
+    // such as /triggers/* or /data/prefs/*.json, cannot be chmod'd by the test runner.
+    if ((err as { code?: string }).code !== 'EPERM') {
+      throw err;
+    }
+  }
 }
 
 export function readTriggerFile(server: ManagedServer, localPath: string): string {
@@ -595,6 +611,18 @@ async function startClocktowerContainer(
     `type=bind,source=${toDockerHostPath(triggerHostDir)},target=/triggers`,
   );
 
+  let containerPrefsDir: string | undefined;
+  if (opts.prefsDir) {
+    const prefsHostDir = path.resolve(opts.prefsDir);
+    fs.mkdirSync(prefsHostDir, { recursive: true });
+    fs.chmodSync(prefsHostDir, 0o777);
+    mountArgs.push(
+      '--mount',
+      `type=bind,source=${toDockerHostPath(prefsHostDir)},target=/data/prefs`,
+    );
+    containerPrefsDir = '/data/prefs';
+  }
+
   const containerServicesPath = mountRoFile(opts.servicesConfigPath);
   const containerIconsDir = mountRoDir(opts.iconsDir);
   const containerTelemetryPath = mountRoFile(opts.telemetryJsonPath);
@@ -629,6 +657,7 @@ async function startClocktowerContainer(
     CLOCKTOWER_UPDATES_STATUS_PATH: containerUpdatesPath,
     CLOCKTOWER_UPDATES_TRIGGER_PATH: containerTriggerPath,
     CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: opts.updatesTriggerCooldown ?? '60s',
+    ...(containerPrefsDir ? { CLOCKTOWER_PREFS_DIR: containerPrefsDir } : {}),
     CLOCKTOWER_ADMIN_METRICS_URL: opts.adminMetricsUrl ?? 'https://metrics.home.example.test',
     CLOCKTOWER_ADMIN_LOGS_URL: opts.adminLogsUrl ?? 'https://logs.home.example.test',
     ...(containerCustomCssPath !== undefined
@@ -764,6 +793,7 @@ export async function startClocktower(opts: StartClocktowerOptions): Promise<Man
     CLOCKTOWER_UPDATES_STATUS_PATH: opts.updatesStatusPath,
     CLOCKTOWER_UPDATES_TRIGGER_PATH: opts.updatesTriggerPath,
     CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: opts.updatesTriggerCooldown ?? '60s',
+    ...(opts.prefsDir ? { CLOCKTOWER_PREFS_DIR: opts.prefsDir } : {}),
     CLOCKTOWER_ADMIN_METRICS_URL: opts.adminMetricsUrl ?? 'https://metrics.home.example.test',
     CLOCKTOWER_ADMIN_LOGS_URL: opts.adminLogsUrl ?? 'https://logs.home.example.test',
     ...(opts.customCssPath !== undefined ? { CLOCKTOWER_CUSTOM_CSS_PATH: opts.customCssPath } : {}),

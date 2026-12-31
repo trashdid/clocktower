@@ -337,7 +337,7 @@ export function AdminSecurityPanel({
                   {security.jails.map((jail) => (
                     <div
                       key={jail.name}
-                      className="ct-admin-panel flex items-center justify-between gap-3 px-3.5 py-2.5"
+                      className="ct-admin-panel flex flex-col gap-1.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
@@ -352,7 +352,7 @@ export function AdminSecurityPanel({
                       <div
                         data-ct-mono=""
                         style={{ color: 'var(--ct-text-secondary)' }}
-                        className="flex shrink-0 items-center gap-3 text-[11px]"
+                        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]"
                       >
                         {jail.currentlyFailed != null && (
                           <span>

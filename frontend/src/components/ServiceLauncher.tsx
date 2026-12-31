@@ -298,14 +298,25 @@ export function ServiceLauncher({
     );
   }
 
+  const toggleAllLabel = allGroupsExpanded ? 'Collapse all groups' : 'Expand all groups';
+
   return (
     <div data-ct-apps-view="" className="flex flex-col gap-5">
+      <div
+        style={{ borderColor: 'var(--ct-border-subtle)' }}
+        className="flex items-center justify-between gap-3 border-b pb-3"
+      >
+        <SectionHeading as="h2" count={padTwo(totalServiceCount)}>
+          Apps
+        </SectionHeading>
+      </div>
+
       {/* Sticky Courtyard Workspace Control Bar (single-row at >=1024px) */}
       <div className="ct-courtyard-bar flex flex-col gap-2.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div
           role="group"
           aria-label="Filter by service group"
-          className="flex min-w-0 flex-nowrap items-center gap-x-4 overflow-x-auto"
+          className="ct-scroll-strip flex min-w-0 flex-nowrap items-center gap-x-4 overflow-x-auto"
         >
           <button
             type="button"
@@ -404,6 +415,8 @@ export function ServiceLauncher({
             variant="ghost"
             size="sm"
             onClick={allGroupsExpanded ? onCollapseAll : onExpandAll}
+            aria-label={toggleAllLabel}
+            title={toggleAllLabel}
             className="shrink-0"
           >
             {allGroupsExpanded ? (

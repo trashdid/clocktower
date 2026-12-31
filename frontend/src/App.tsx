@@ -1,4 +1,4 @@
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ServiceItem, WidgetData } from './api/types';
 import { AuthExpiredView } from './components/AuthExpiredView';
@@ -73,6 +73,8 @@ export function App() {
     authStatus,
     authResolution,
     me,
+    preferences,
+    updatePreferences,
     services,
     telemetry,
     weather,
@@ -95,6 +97,7 @@ export function App() {
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [revealedWidgets, setRevealedWidgets] = useState<Record<string, boolean>>({});
+  const [widgetSaveError, setWidgetSaveError] = useState<string | null>(null);
 
   const allWidgets = useMemo<WidgetData[]>(() => widgets.data?.widgets ?? [], [widgets.data]);
 
@@ -130,7 +133,13 @@ export function App() {
     toggleWidget,
     moveWidget,
     resetWidgets,
-  } = useWidgetPreferences(me.data?.username, dynamicHomeMeta);
+  } = useWidgetPreferences(me.data?.username, dynamicHomeMeta, {
+    remoteOrder: preferences.data?.widgetOrder,
+    remoteEnabled: preferences.data?.enabledWidgets,
+    remoteUpdatedAt: preferences.data?.updatedAt,
+    onSave: updatePreferences,
+    onError: setWidgetSaveError,
+  });
 
   const {
     favorites,
@@ -145,7 +154,18 @@ export function App() {
     setLandingPreference,
     lastKnownHasHomeWidgets,
     setLastKnownHasHomeWidgets,
-  } = useUserPreferences(me.data?.username);
+    saveError: prefsSaveError,
+    clearSaveError: clearPrefsSaveError,
+  } = useUserPreferences(me.data?.username, {
+    data: preferences.data,
+    onSave: updatePreferences,
+  });
+
+  const activeSaveError = prefsSaveError ?? widgetSaveError;
+  const dismissSaveError = useCallback(() => {
+    clearPrefsSaveError();
+    setWidgetSaveError(null);
+  }, [clearPrefsSaveError]);
 
   const prevPrivacyModeRef = useRef(privacyMode);
   useEffect(() => {
@@ -692,6 +712,29 @@ export function App() {
         {/* Fluid Right Workspace Canvas: Home, Apps, or System & Ops */}
         <main className="ct-courtyard">
           <div className="ct-courtyard-inner">
+            {activeSaveError && (
+              <div
+                role="alert"
+                className="ct-admin-alert ct-admin-alert-error flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <AlertCircle
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: 'var(--ct-status-error)' }}
+                    aria-hidden="true"
+                  />
+                  <span>{activeSaveError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={dismissSaveError}
+                  aria-label="Dismiss error"
+                  className="ct-btn-icon h-9 w-9 shrink-0 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
             {effectiveView === 'ops' && canAccessOps ? (
               <OpsWorkspace
                 isAdmin={me.data.isAdmin}

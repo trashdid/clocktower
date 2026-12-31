@@ -63,6 +63,9 @@ const (
 	DefaultUpdatesTriggerPath     = "/triggers/updates-refresh.trigger"
 	DefaultUpdatesTriggerCooldown = 60 * time.Second
 
+	// Optional per-user preferences directory (empty = in-memory fallback)
+	DefaultPrefsDir = ""
+
 	// Phase 8: Pluggable Widget Engine & Media Proxy defaults
 	DefaultWidgetsDir            = "/status/widgets"
 	DefaultWidgetStaleAfter      = 24 * time.Hour
@@ -153,6 +156,9 @@ type Config struct {
 	UpdatesTriggerPath     string
 	UpdatesTriggerCooldown time.Duration
 
+	// Optional per-user preferences directory (empty = in-memory fallback)
+	PrefsDir string
+
 	// Phase 8: Pluggable Widget Engine & Media Proxy
 	WidgetsDir              string
 	WidgetDefaultStaleAfter time.Duration
@@ -188,6 +194,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("services_config_path", c.ServicesConfigPath),
 		slog.String("icons_dir", c.IconsDir),
 		slog.String("custom_css_path", c.CustomCSSPath),
+		slog.String("prefs_dir", c.PrefsDir),
 		slog.String("widgets_dir", c.WidgetsDir),
 		slog.Duration("widget_default_stale_after", c.WidgetDefaultStaleAfter),
 		slog.Duration("widget_default_ttl", c.WidgetDefaultTTL),
@@ -385,6 +392,7 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		UpdatesStaleAfter:             updatesStaleAfter,
 		UpdatesTriggerPath:            stringOrDefault(lookup, "CLOCKTOWER_UPDATES_TRIGGER_PATH", DefaultUpdatesTriggerPath),
 		UpdatesTriggerCooldown:        updatesCooldown,
+		PrefsDir:                      stringOrDefault(lookup, "CLOCKTOWER_PREFS_DIR", DefaultPrefsDir),
 		WidgetsDir:                    stringOrDefault(lookup, "CLOCKTOWER_WIDGETS_DIR", DefaultWidgetsDir),
 		WidgetDefaultStaleAfter:       widgetDefaultStaleAfter,
 		WidgetDefaultTTL:              widgetDefaultTTL,

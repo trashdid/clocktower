@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { UserPreferencesResponse, UserPreferencesUpdateRequest } from '../api/types';
 
 export type WidgetId = string;
 
@@ -77,6 +78,13 @@ function normalizePrefs(raw: unknown): StoredWidgetPrefs {
   return { order, enabled };
 }
 
+function cloneStoredPrefs(prefs: StoredWidgetPrefs): StoredWidgetPrefs {
+  return {
+    order: [...prefs.order],
+    enabled: { ...prefs.enabled },
+  };
+}
+
 function mergeCatalog(dynamicWidgets?: readonly WidgetMeta[]): WidgetMeta[] {
   const seen = new Set<string>();
   const merged: WidgetMeta[] = [];
@@ -115,6 +123,14 @@ function writeWidgetPrefs(storageKey: string, prefs: StoredWidgetPrefs): void {
   }
 }
 
+export interface RemoteWidgetPreferencesSync {
+  remoteOrder?: string[];
+  remoteEnabled?: Record<string, boolean>;
+  remoteUpdatedAt?: string | null;
+  onSave?: (patch: UserPreferencesUpdateRequest) => Promise<UserPreferencesResponse>;
+  onError?: (message: string) => void;
+}
+
 export interface WidgetPreferencesResult {
   widgetOrder: WidgetId[];
   enabledWidgets: Record<WidgetId, boolean>;
@@ -127,15 +143,124 @@ export interface WidgetPreferencesResult {
 export function useWidgetPreferences(
   username: string | null | undefined,
   dynamicWidgets?: readonly WidgetMeta[],
+  remote?: RemoteWidgetPreferencesSync,
 ): WidgetPreferencesResult {
   const userKey = username?.trim() || 'default';
   const prefsKey = `clocktower:widgets:${userKey}`;
 
   const [prefs, setPrefs] = useState<StoredWidgetPrefs>(() => readWidgetPrefs(prefsKey));
 
+  const prefsKeyRef = useRef(prefsKey);
+  prefsKeyRef.current = prefsKey;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const lastConfirmedRef = useRef<StoredWidgetPrefs>(cloneStoredPrefs(prefs));
+  const saveSeqRef = useRef(0);
+  const remoteOnSaveRef = useRef(remote?.onSave);
+  remoteOnSaveRef.current = remote?.onSave;
+  const remoteOnErrorRef = useRef(remote?.onError);
+  remoteOnErrorRef.current = remote?.onError;
+
   useEffect(() => {
-    setPrefs(readWidgetPrefs(prefsKey));
+    const loaded = readWidgetPrefs(prefsKey);
+    prefsRef.current = loaded;
+    lastConfirmedRef.current = cloneStoredPrefs(loaded);
+    setPrefs(loaded);
   }, [prefsKey]);
+
+  // Cross-tab sync within the same browser
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== prefsKey || !event.newValue) {
+        return;
+      }
+      try {
+        const synced = normalizePrefs(JSON.parse(event.newValue));
+        prefsRef.current = synced;
+        lastConfirmedRef.current = cloneStoredPrefs(synced);
+        setPrefs(synced);
+      } catch {
+        // Ignore corrupt cross-tab writes
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [prefsKey]);
+
+  // Hydrate widget preferences from account state when present on the server
+  const remoteOrder = remote?.remoteOrder;
+  const remoteEnabled = remote?.remoteEnabled;
+  const remoteUpdatedAt = remote?.remoteUpdatedAt;
+  useEffect(() => {
+    if (!username?.trim() || remoteUpdatedAt == null) {
+      return;
+    }
+    if (remoteOrder === undefined && remoteEnabled === undefined) {
+      return;
+    }
+    const merged = normalizePrefs({
+      order: remoteOrder ?? prefsRef.current.order,
+      enabled: remoteEnabled ?? prefsRef.current.enabled,
+    });
+    prefsRef.current = merged;
+    lastConfirmedRef.current = cloneStoredPrefs(merged);
+    writeWidgetPrefs(prefsKey, merged);
+    setPrefs(merged);
+  }, [username, prefsKey, remoteOrder, remoteEnabled, remoteUpdatedAt]);
+
+  const commitWidgetPrefs = useCallback(
+    (updater: (prev: StoredWidgetPrefs) => StoredWidgetPrefs | null) => {
+      const prev = prefsRef.current;
+      const next = updater(prev);
+      if (next === null) {
+        return;
+      }
+
+      const activeKey = prefsKeyRef.current;
+      prefsRef.current = next;
+      writeWidgetPrefs(activeKey, next);
+      setPrefs(next);
+
+      const onSave = remoteOnSaveRef.current;
+      if (!onSave) {
+        lastConfirmedRef.current = cloneStoredPrefs(next);
+        return;
+      }
+
+      const seq = ++saveSeqRef.current;
+      const rollbackSnapshot = cloneStoredPrefs(lastConfirmedRef.current);
+      void onSave({
+        widgetOrder: next.order,
+        enabledWidgets: next.enabled,
+      })
+        .then((saved) => {
+          if (seq !== saveSeqRef.current || prefsKeyRef.current !== activeKey) {
+            return;
+          }
+          const confirmed = normalizePrefs({
+            order: saved.widgetOrder ?? next.order,
+            enabled: saved.enabledWidgets ?? next.enabled,
+          });
+          prefsRef.current = confirmed;
+          lastConfirmedRef.current = cloneStoredPrefs(confirmed);
+          writeWidgetPrefs(activeKey, confirmed);
+          setPrefs(confirmed);
+        })
+        .catch(() => {
+          if (seq !== saveSeqRef.current || prefsKeyRef.current !== activeKey) {
+            return;
+          }
+          const reverted = cloneStoredPrefs(rollbackSnapshot);
+          prefsRef.current = reverted;
+          writeWidgetPrefs(activeKey, reverted);
+          setPrefs(reverted);
+          remoteOnErrorRef.current?.('Unable to save widget preferences — changes were reverted.');
+        });
+    },
+    [],
+  );
 
   const catalog = useMemo(() => mergeCatalog(dynamicWidgets), [dynamicWidgets]);
   const catalogIds = useMemo(() => catalog.map((item) => item.id), [catalog]);
@@ -171,25 +296,23 @@ export function useWidgetPreferences(
 
   const toggleWidget = useCallback(
     (id: WidgetId) => {
-      setPrefs((prev) => {
+      commitWidgetPrefs((prev) => {
         const current = typeof prev.enabled[id] === 'boolean' ? prev.enabled[id] : true;
-        const next: StoredWidgetPrefs = {
+        return {
           order: prev.order.includes(id) ? prev.order : [...prev.order, id],
           enabled: {
             ...prev.enabled,
             [id]: !current,
           },
         };
-        writeWidgetPrefs(prefsKey, next);
-        return next;
       });
     },
-    [prefsKey],
+    [commitWidgetPrefs],
   );
 
   const moveWidget = useCallback(
     (id: WidgetId, direction: 'up' | 'down') => {
-      setPrefs((prev) => {
+      commitWidgetPrefs((prev) => {
         // Compute order over currently visible catalog items so up/down always swaps adjacent visible widgets.
         const activeSet = new Set(catalogIds);
         const visible: WidgetId[] = [];
@@ -215,36 +338,32 @@ export function useWidgetPreferences(
 
         const idx = visible.indexOf(id);
         if (idx === -1) {
-          return prev;
+          return null;
         }
         const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
         if (targetIdx < 0 || targetIdx >= visible.length) {
-          return prev;
+          return null;
         }
         const current = visible[idx];
         const swapped = visible[targetIdx];
         if (!current || !swapped) {
-          return prev;
+          return null;
         }
         visible[idx] = swapped;
         visible[targetIdx] = current;
 
-        const next: StoredWidgetPrefs = {
+        return {
           order: [...visible, ...hidden],
           enabled: prev.enabled,
         };
-        writeWidgetPrefs(prefsKey, next);
-        return next;
       });
     },
-    [prefsKey, catalogIds],
+    [commitWidgetPrefs, catalogIds],
   );
 
   const resetWidgets = useCallback(() => {
-    const next = normalizePrefs(null);
-    writeWidgetPrefs(prefsKey, next);
-    setPrefs(next);
-  }, [prefsKey]);
+    commitWidgetPrefs(() => normalizePrefs(null));
+  }, [commitWidgetPrefs]);
 
   return {
     widgetOrder,

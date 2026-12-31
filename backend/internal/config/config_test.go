@@ -60,6 +60,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.WidgetsDir != DefaultWidgetsDir {
 		t.Errorf("WidgetsDir = %q, want %q", cfg.WidgetsDir, DefaultWidgetsDir)
 	}
+	if cfg.PrefsDir != DefaultPrefsDir {
+		t.Errorf("PrefsDir = %q, want %q", cfg.PrefsDir, DefaultPrefsDir)
+	}
 	if cfg.WidgetDefaultStaleAfter != 24*time.Hour {
 		t.Errorf("WidgetDefaultStaleAfter = %v, want 24h", cfg.WidgetDefaultStaleAfter)
 	}
@@ -304,6 +307,7 @@ func TestLoadProcessEnv(t *testing.T) {
 	t.Setenv("CLOCKTOWER_ADDR", ":4123")
 	t.Setenv("CLOCKTOWER_OIDC_SESSION_TTL", "6h")
 	t.Setenv("CLOCKTOWER_TELEMETRY_GROUPS", "ops, monitoring | ops")
+	t.Setenv("CLOCKTOWER_PREFS_DIR", " /data/prefs ")
 
 	cfg, err := Load()
 	if err != nil {
@@ -311,6 +315,9 @@ func TestLoadProcessEnv(t *testing.T) {
 	}
 	if cfg.Addr != ":4123" || cfg.OIDCSessionTTL != 6*time.Hour {
 		t.Errorf("unexpected process env config: addr=%q ttl=%v", cfg.Addr, cfg.OIDCSessionTTL)
+	}
+	if cfg.PrefsDir != "/data/prefs" {
+		t.Errorf("PrefsDir = %q, want %q", cfg.PrefsDir, "/data/prefs")
 	}
 	wantTelemetryGroups := []string{"ops", "monitoring"}
 	if !slices.Equal(cfg.TelemetryGroups, wantTelemetryGroups) {

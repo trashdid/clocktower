@@ -22,6 +22,7 @@ import (
 	"github.com/clocktower/clocktower/internal/api"
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
+	"github.com/clocktower/clocktower/internal/prefs"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
@@ -226,6 +227,8 @@ func TestOpenAPIContractAcceptance(t *testing.T) {
 		{"me 401", http.MethodGet, "/api/v1/me", nil, http.StatusUnauthorized, "application/json"},
 		{"me alice 200", http.MethodGet, "/api/v1/me", aliceHdr, http.StatusOK, "application/json"},
 		{"me bob 200", http.MethodGet, "/api/v1/me", bobHdr, http.StatusOK, "application/json"},
+		{"preferences 401", http.MethodGet, "/api/v1/preferences", nil, http.StatusUnauthorized, "application/json"},
+		{"preferences alice 200", http.MethodGet, "/api/v1/preferences", aliceHdr, http.StatusOK, "application/json"},
 		{"services 401", http.MethodGet, "/api/v1/services", nil, http.StatusUnauthorized, "application/json"},
 		{"services alice 200", http.MethodGet, "/api/v1/services", aliceHdr, http.StatusOK, "application/json"},
 		{"services bob 200", http.MethodGet, "/api/v1/services", bobHdr, http.StatusOK, "application/json"},
@@ -733,5 +736,128 @@ func TestCompiledBinaryLiveHealthcheckAndSIGTERM(t *testing.T) {
 
 	if !strings.Contains(stdoutBuf.String(), "clocktower server stopped cleanly") {
 		t.Errorf("expected graceful shutdown log in stdout, got: %s", stdoutBuf.String())
+	}
+}
+
+func TestPreferencesEndpointContractAndPersistence(t *testing.T) {
+	prefsDir := filepath.Join(t.TempDir(), "prefs")
+	srv := httptest.NewServer(newTestRouter(t, func(d *Dependencies) {
+		d.Config.PrefsDir = prefsDir
+		d.Prefs = prefs.NewStore(prefs.Options{Dir: prefsDir})
+	}))
+	defer srv.Close()
+
+	aliceHdr := map[string]string{
+		config.DefaultAuthHeaderUser:   "alice",
+		config.DefaultAuthHeaderGroups: "admins",
+	}
+	bobHdr := map[string]string{
+		config.DefaultAuthHeaderUser:   "bob",
+		config.DefaultAuthHeaderGroups: "users",
+	}
+
+	doPatch := func(headers map[string]string, body string) httpResult {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPatch, srv.URL+"/api/v1/preferences", bytes.NewBufferString(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return httpResult{req: req, status: resp.StatusCode, header: resp.Header, body: raw}
+	}
+
+	// Unauthenticated PATCH fails closed with 401
+	if res := doPatch(nil, `{"favorites":["jellyfin"]}`); res.status != http.StatusUnauthorized {
+		t.Fatalf("unauth PATCH status = %d, want 401", res.status)
+	}
+
+	// Initial GET returns empty defaults with updatedAt=null
+	getRes := doHTTPRequest(t, srv.Client(), http.MethodGet, srv.URL+"/api/v1/preferences", aliceHdr)
+	if getRes.status != http.StatusOK {
+		t.Fatalf("GET /api/v1/preferences = %d %s", getRes.status, string(getRes.body))
+	}
+	var initial api.UserPreferencesResponse
+	if err := json.Unmarshal(getRes.body, &initial); err != nil {
+		t.Fatalf("unmarshal initial prefs: %v", err)
+	}
+	if len(initial.Favorites) != 0 || initial.UpdatedAt != nil || initial.LandingPreference != api.Auto {
+		t.Fatalf("unexpected initial prefs: %+v", initial)
+	}
+
+	// Valid PATCH merges favorites + privacyMode
+	patchRes := doPatch(aliceHdr, `{"favorites":["jellyfin","immich"],"privacyMode":true}`)
+	if patchRes.status != http.StatusOK {
+		t.Fatalf("PATCH #1 status = %d %s", patchRes.status, string(patchRes.body))
+	}
+
+	// Second partial PATCH preserves favorites and privacyMode
+	patchRes2 := doPatch(aliceHdr, `{"landingPreference":"apps","widgetOrder":["media","weather"]}`)
+	if patchRes2.status != http.StatusOK {
+		t.Fatalf("PATCH #2 status = %d %s", patchRes2.status, string(patchRes2.body))
+	}
+	var merged api.UserPreferencesResponse
+	if err := json.Unmarshal(patchRes2.body, &merged); err != nil {
+		t.Fatalf("unmarshal merged prefs: %v", err)
+	}
+	if len(merged.Favorites) != 2 || !merged.PrivacyMode || merged.LandingPreference != api.Apps || merged.UpdatedAt == nil {
+		t.Fatalf("partial PATCH did not merge properly: %+v", merged)
+	}
+
+	// Bob is completely isolated from Alice
+	bobRes := doHTTPRequest(t, srv.Client(), http.MethodGet, srv.URL+"/api/v1/preferences", bobHdr)
+	var bobPrefs api.UserPreferencesResponse
+	if err := json.Unmarshal(bobRes.body, &bobPrefs); err != nil {
+		t.Fatalf("unmarshal bob prefs: %v", err)
+	}
+	if len(bobPrefs.Favorites) != 0 || bobPrefs.UpdatedAt != nil {
+		t.Fatalf("bob leaked alice prefs: %+v", bobPrefs)
+	}
+
+	// Unknown JSON field rejected with 400
+	if res := doPatch(aliceHdr, `{"unknownField":true}`); res.status != http.StatusBadRequest {
+		t.Fatalf("unknown field PATCH status = %d, want 400", res.status)
+	}
+
+	// >8 favorites rejected with 400
+	if res := doPatch(aliceHdr, `{"favorites":["a","b","c","d","e","f","g","h","i"]}`); res.status != http.StatusBadRequest {
+		t.Fatalf(">8 favorites PATCH status = %d, want 400", res.status)
+	}
+
+	// Unwritable prefs path returns 503 Service Unavailable
+	notADir := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(notADir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badSrv := httptest.NewServer(newTestRouter(t, func(d *Dependencies) {
+		d.Config.PrefsDir = notADir
+		d.Prefs = prefs.NewStore(prefs.Options{Dir: notADir})
+	}))
+	defer badSrv.Close()
+	req, err := http.NewRequest(http.MethodPatch, badSrv.URL+"/api/v1/preferences", bytes.NewBufferString(`{"favorites":["jellyfin"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(config.DefaultAuthHeaderUser, "alice")
+	req.Header.Set(config.DefaultAuthHeaderGroups, "admins")
+	resp, err := badSrv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("unwritable prefs PATCH status = %d, want 503", resp.StatusCode)
 	}
 }

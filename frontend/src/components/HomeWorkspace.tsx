@@ -125,20 +125,56 @@ export function HomeWorkspace({
       {/* Responsive Multi-Column Widget Canvas */}
       {visibleWidgetIds.length > 0 && (
         <div data-ct-widget-canvas="" className="ct-widget-canvas">
-          {visibleWidgetIds.map((id) => {
-            const template = getWidgetTemplate(id);
-            const isFullWidth = template === 'media-row';
-            return (
-              <div
-                key={id}
-                data-ct-widget={id}
-                data-ct-canvas-span={isFullWidth ? 'full' : undefined}
-                className="min-w-0"
-              >
-                {renderWidget(id)}
-              </div>
-            );
-          })}
+          {(() => {
+            const segments: Array<
+              { kind: 'full'; id: WidgetId } | { kind: 'compact'; ids: WidgetId[] }
+            > = [];
+            for (const id of visibleWidgetIds) {
+              if (getWidgetTemplate(id) === 'media-row') {
+                segments.push({ kind: 'full', id });
+              } else {
+                const last = segments[segments.length - 1];
+                if (last && last.kind === 'compact') {
+                  last.ids.push(id);
+                } else {
+                  segments.push({ kind: 'compact', ids: [id] });
+                }
+              }
+            }
+            return segments.map((seg, idx) => {
+              if (seg.kind === 'full') {
+                return (
+                  <div
+                    key={seg.id}
+                    data-ct-widget={seg.id}
+                    data-ct-canvas-span="full"
+                    className="min-w-0"
+                  >
+                    {renderWidget(seg.id)}
+                  </div>
+                );
+              }
+              const rowMode =
+                seg.ids.length === 1
+                  ? '1'
+                  : seg.ids.length === 2 || seg.ids.length === 4
+                    ? '2'
+                    : 'auto';
+              return (
+                <div
+                  key={`compact-row-${idx}-${seg.ids[0] ?? 'empty'}`}
+                  className="ct-widget-row"
+                  data-ct-widget-row={rowMode}
+                >
+                  {seg.ids.map((id) => (
+                    <div key={id} data-ct-widget={id} className="min-w-0">
+                      {renderWidget(id)}
+                    </div>
+                  ))}
+                </div>
+              );
+            });
+          })()}
         </div>
       )}
     </section>

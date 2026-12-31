@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"github.com/clocktower/clocktower/internal/auth"
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
+	"github.com/clocktower/clocktower/internal/prefs"
 	"github.com/clocktower/clocktower/internal/widgets"
 )
 
@@ -31,6 +34,7 @@ type Handler struct {
 	security  adapters.SecurityAdapter
 	backup    adapters.BackupAdapter
 	updates   adapters.UpdatesAdapter
+	prefs     *prefs.Store
 	widgets   *widgets.Engine
 	now       func() time.Time
 }
@@ -54,6 +58,7 @@ func NewHandler(deps Dependencies) *Handler {
 		security:  deps.Security,
 		backup:    deps.Backup,
 		updates:   deps.Updates,
+		prefs:     deps.Prefs,
 		widgets:   deps.Widgets,
 		now:       deps.Now,
 	}
@@ -136,6 +141,79 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 		ProfileUrl:       profileURL,
 		SignOutUrl:       signOutURL,
 	})
+}
+
+// GetPreferences handles GET /api/v1/preferences.
+func (h *Handler) GetPreferences(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+	if h.prefs == nil {
+		auth.WriteError(w, http.StatusInternalServerError, "prefs_unavailable", "Preferences store is unavailable")
+		return
+	}
+
+	resp, err := h.prefs.Get(r.Context(), id.Username)
+	if err != nil {
+		if errors.Is(err, prefs.ErrInvalidUsername) {
+			auth.WriteError(w, http.StatusBadRequest, "invalid_username", "Invalid username for preferences")
+			return
+		}
+		auth.WriteError(w, http.StatusInternalServerError, "prefs_read_failed", "Failed to load user preferences")
+		return
+	}
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// PatchPreferences handles PATCH /api/v1/preferences.
+func (h *Handler) PatchPreferences(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+	if h.prefs == nil {
+		auth.WriteError(w, http.StatusServiceUnavailable, "prefs_write_failed", "Preferences store is unavailable")
+		return
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(r.Body, prefs.MaxBodyBytes+1))
+	if err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "Failed to read request body")
+		return
+	}
+	if len(raw) > prefs.MaxBodyBytes {
+		auth.WriteError(w, http.StatusBadRequest, "payload_too_large", "Preferences payload exceeds maximum size")
+		return
+	}
+
+	var req api.UserPreferencesUpdateRequest
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_json", "Invalid preferences JSON payload")
+		return
+	}
+	if dec.More() {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_json", "Unexpected trailing data in preferences JSON payload")
+		return
+	}
+
+	resp, err := h.prefs.Patch(r.Context(), id.Username, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, prefs.ErrInvalidUsername):
+			auth.WriteError(w, http.StatusBadRequest, "invalid_username", "Invalid username for preferences")
+		case errors.Is(err, prefs.ErrValidation):
+			auth.WriteError(w, http.StatusBadRequest, "invalid_preferences", err.Error())
+		case errors.Is(err, prefs.ErrStorageUnavailable):
+			auth.WriteError(w, http.StatusServiceUnavailable, "prefs_write_failed", "Unable to persist user preferences")
+		default:
+			auth.WriteError(w, http.StatusInternalServerError, "prefs_write_failed", "Failed to update user preferences")
+		}
+		return
+	}
+	writeJSON(w, r, http.StatusOK, resp)
 }
 
 // GetServices handles GET /api/v1/services.

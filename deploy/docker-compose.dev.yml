@@ -59,6 +59,7 @@ services:
     tmpfs:
       - /tmp:noexec,nosuid,size=16m
       - /triggers:rw,nosuid,nodev,noexec,uid=65532,gid=65532,mode=0700,size=4m
+      - /data:rw,nosuid,nodev,noexec,uid=65532,gid=65532,mode=0700,size=4m
     environment:
       CLOCKTOWER_ADDR: ":3000"
       CLOCKTOWER_AUTH_MODE: ${CLOCKTOWER_AUTH_MODE:-forward_auth}
@@ -96,6 +97,7 @@ services:
       CLOCKTOWER_UPDATES_STATUS_PATH: /status/degraded/updates-pending.json
       CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
       CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: 15s
+      CLOCKTOWER_PREFS_DIR: /data/prefs
       CLOCKTOWER_ADMIN_METRICS_URL: https://metrics.home.example.test
       CLOCKTOWER_ADMIN_LOGS_URL: https://logs.home.example.test
       CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE: https://logs.home.example.test/container/{container}

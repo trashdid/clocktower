@@ -310,7 +310,9 @@ describe('components/ServiceLauncher', () => {
     );
 
     expect(document.querySelector('[data-ct-quick-launch]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    const expandBtn = screen.getByRole('button', { name: 'Expand all groups' });
+    expect(expandBtn).toHaveAttribute('title', 'Expand all groups');
+    fireEvent.click(expandBtn);
     expect(onExpandAll).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -327,8 +329,11 @@ describe('components/ServiceLauncher', () => {
         onCollapseAll={onCollapseAll}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    const collapseBtn = screen.getByRole('button', { name: 'Collapse all groups' });
+    expect(collapseBtn).toHaveAttribute('title', 'Collapse all groups');
+    fireEvent.click(collapseBtn);
     expect(onCollapseAll).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { level: 2, name: 'Apps' })).toBeInTheDocument();
   });
 
   it('renders empty catalog and 503 catalog_unavailable error with Retry button', () => {

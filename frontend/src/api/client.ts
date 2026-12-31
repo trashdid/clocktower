@@ -9,6 +9,8 @@ import type {
   TelemetryResponse,
   UpdateRefreshResponse,
   UpdatesStatusResponse,
+  UserPreferencesResponse,
+  UserPreferencesUpdateRequest,
   WeatherResponse,
   WidgetData,
   WidgetsResponse,
@@ -32,6 +34,7 @@ export interface ApiRequestOptions {
   signal?: AbortSignal;
   onUnauthorized?: () => void;
   fetchImpl?: typeof fetch;
+  body?: unknown;
 }
 
 export interface WeatherRequestOptions extends ApiRequestOptions {
@@ -68,17 +71,23 @@ async function parseErrorBody(
 }
 
 async function apiRequest<T>(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH',
   path: string,
   options?: ApiRequestOptions,
 ): Promise<T> {
   const doFetch = options?.fetchImpl ?? fetch;
+  const hasBody = options?.body !== undefined;
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (hasBody) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await doFetch(path, {
     method,
     credentials: 'same-origin',
-    headers: {
-      Accept: 'application/json',
-    },
+    headers,
+    body: hasBody ? JSON.stringify(options.body) : undefined,
     signal: options?.signal,
   });
 
@@ -105,8 +114,27 @@ export async function apiPost<T>(path: string, options?: ApiRequestOptions): Pro
   return apiRequest<T>('POST', path, options);
 }
 
+export async function apiPatch<T>(
+  path: string,
+  body: unknown,
+  options?: Omit<ApiRequestOptions, 'body'>,
+): Promise<T> {
+  return apiRequest<T>('PATCH', path, { ...options, body });
+}
+
 export function getMe(options?: ApiRequestOptions): Promise<MeResponse> {
   return apiGet<MeResponse>('/api/v1/me', options);
+}
+
+export function getPreferences(options?: ApiRequestOptions): Promise<UserPreferencesResponse> {
+  return apiGet<UserPreferencesResponse>('/api/v1/preferences', options);
+}
+
+export function patchPreferences(
+  body: UserPreferencesUpdateRequest,
+  options?: Omit<ApiRequestOptions, 'body'>,
+): Promise<UserPreferencesResponse> {
+  return apiPatch<UserPreferencesResponse>('/api/v1/preferences', body, options);
 }
 
 export function getServices(options?: ApiRequestOptions): Promise<ServicesResponse> {
