@@ -245,7 +245,7 @@ describe('components/ServiceLauncher', () => {
     expect(onSearchChange).toHaveBeenCalledWith('');
   });
 
-  it('renders Swiss monogram SVG fallback on error, containerStatus dots (omitted for none), and blocks unsafe URLs', () => {
+  it('renders Swiss monogram SVG fallback on error, omits healthy badges while showing unhealthy status, and blocks unsafe URLs', () => {
     render(
       <ServiceLauncher
         servicesData={makeCatalog()}
@@ -265,7 +265,8 @@ describe('components/ServiceLauncher', () => {
     const jellyfinLink = jellyfinCard.querySelector('a') as HTMLAnchorElement;
     expect(jellyfinLink).not.toBeNull();
     expect(jellyfinLink).toHaveAttribute('href', 'https://jellyfin.example.com');
-    expect(jellyfinCard.querySelector('[data-ct-status="healthy"]')).not.toBeNull();
+    // Healthy cards omit status badge clutter
+    expect(jellyfinCard.querySelector('[data-ct-status]')).toBeNull();
 
     const jellyfinImg = jellyfinCard.querySelector('img') as HTMLImageElement;
     expect(jellyfinImg).toHaveAttribute('src', '/icons/jellyfin.svg');
@@ -285,6 +286,49 @@ describe('components/ServiceLauncher', () => {
       '[data-ct-service-card="artcraft-app-2"]',
     ) as HTMLElement;
     expect(app2Card.querySelector('[data-ct-status]')).toBeNull();
+  });
+
+  it('uses a single contextual Expand all / Collapse all toggle and supports showQuickLaunch=false', () => {
+    const onExpandAll = vi.fn();
+    const onCollapseAll = vi.fn();
+
+    const { rerender } = render(
+      <ServiceLauncher
+        servicesData={makeCatalog()}
+        isLoading={false}
+        error={null}
+        onRetry={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        expandedGroups={{}}
+        onToggleGroup={vi.fn()}
+        onExpandAll={onExpandAll}
+        onCollapseAll={onCollapseAll}
+        showQuickLaunch={false}
+        favorites={['jellyfin']}
+      />,
+    );
+
+    expect(document.querySelector('[data-ct-quick-launch]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(onExpandAll).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ServiceLauncher
+        servicesData={makeCatalog()}
+        isLoading={false}
+        error={null}
+        onRetry={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        expandedGroups={{ media: true, 'artcraft-creative-suite': true }}
+        onToggleGroup={vi.fn()}
+        onExpandAll={onExpandAll}
+        onCollapseAll={onCollapseAll}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(onCollapseAll).toHaveBeenCalledTimes(1);
   });
 
   it('renders empty catalog and 503 catalog_unavailable error with Retry button', () => {

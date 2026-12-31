@@ -218,6 +218,40 @@ describe('hooks/usePollingQuery', () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+
+  it('reports isLoading=true immediately on enabled false -> true transition (no 1-frame gap)', async () => {
+    let resolveFetch: ((val: string) => void) | null = null;
+    const fetcher = vi.fn<(signal: AbortSignal) => Promise<string>>().mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        usePollingQuery({
+          fetcher,
+          intervalMs: null,
+          enabled,
+        }),
+      { initialProps: { enabled: false } },
+    );
+
+    expect(result.current.isLoading).toBe(false);
+
+    rerender({ enabled: true });
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.data).toBeNull();
+
+    await act(async () => {
+      resolveFetch?.('ready');
+      await Promise.resolve();
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.data).toBe('ready');
+  });
 });
 
 describe('hooks/useDashboardData', () => {
@@ -338,8 +372,8 @@ describe('hooks/useDashboardData', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { result, rerender } = renderHook(
-      ({ activeView }: { activeView: 'dashboard' | 'ops' }) => useDashboardData({ activeView }),
-      { initialProps: { activeView: 'dashboard' } },
+      ({ activeView }: { activeView: 'home' | 'apps' | 'ops' }) => useDashboardData({ activeView }),
+      { initialProps: { activeView: 'home' } },
     );
 
     // Initial mount on dashboard: flush /api/v1/me -> triggers dependent + lightweight admin fetches,
@@ -473,8 +507,8 @@ describe('hooks/useDashboardData', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { result, rerender } = renderHook(
-      ({ activeView }: { activeView: 'dashboard' | 'ops' }) => useDashboardData({ activeView }),
-      { initialProps: { activeView: 'dashboard' } },
+      ({ activeView }: { activeView: 'home' | 'apps' | 'ops' }) => useDashboardData({ activeView }),
+      { initialProps: { activeView: 'home' } },
     );
 
     await act(async () => {

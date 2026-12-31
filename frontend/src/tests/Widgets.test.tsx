@@ -164,14 +164,15 @@ describe('Widget templates, degraded states & sensitive privacy reveal', () => {
     expect(document.querySelector('[data-ct-tone="error"]')).not.toBeNull();
   });
 
-  it('renders progress bars clamped to [0, 100] and trailing metrics', () => {
+  it('collapses multi-bar progress widgets by default and toggles categories while preserving blur', () => {
     const widget = makeWidget({
       id: 'homelab-storage',
       title: 'Storage Overview',
       template: 'progress',
+      sensitive: true,
       progress: [
         {
-          label: 'Media Array',
+          label: 'Overall',
           current: 13.6,
           max: 20,
           percent: 68,
@@ -188,23 +189,64 @@ describe('Widget templates, degraded states & sensitive privacy reveal', () => {
       ],
       metrics: [
         {
-          id: 'free',
-          label: 'Free',
-          value: '6.4 TB',
-          numericValue: 7036874417766,
-          format: 'bytes',
+          id: 'spent',
+          label: 'Spent',
+          value: '$500',
+          numericValue: 500,
+          format: 'currency',
+          currency: 'USD',
+          tone: 'neutral',
+        },
+        {
+          id: 'rem',
+          label: 'Remaining',
+          value: '$200',
+          numericValue: 200,
+          format: 'currency',
+          currency: 'USD',
           tone: 'ok',
+        },
+        {
+          id: 'extra',
+          label: 'Extra',
+          value: '$10',
+          numericValue: 10,
+          format: 'currency',
+          currency: 'USD',
+          tone: 'neutral',
         },
       ],
     });
 
-    render(<WidgetCard widget={widget} variant="sidebar" isBlurred={false} />);
-    const mediaBar = screen.getByRole('progressbar', { name: 'Media Array' });
-    expect(mediaBar).toHaveAttribute('aria-valuenow', '68');
-    const overflowBar = screen.getByRole('progressbar', { name: 'Overflow' });
-    expect(overflowBar).toHaveAttribute('aria-valuenow', '100');
-    expect(screen.getByText('13.6 / 20 TB')).toBeInTheDocument();
-    expect(screen.getByText('Free')).toBeInTheDocument();
+    const { rerender } = render(<WidgetCard widget={widget} variant="courtyard" isBlurred />);
+
+    const overallBar = screen.getByRole('progressbar', { name: 'Overall' });
+    expect(overallBar).not.toHaveAttribute('aria-valuenow');
+    expect(screen.queryByRole('progressbar', { name: 'Overflow' })).toBeNull();
+    expect(screen.queryByText('Extra')).toBeNull();
+
+    const toggleBtn = document.querySelector(
+      '[data-ct-progress-toggle="homelab-storage"]',
+    ) as HTMLButtonElement;
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveTextContent('Show categories (1)');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleBtn).toHaveTextContent('Hide categories');
+    const overflowBlurred = screen.getByRole('progressbar', { name: 'Overflow' });
+    expect(overflowBlurred).not.toHaveAttribute('aria-valuenow');
+    expect(screen.getByText('Extra')).toBeInTheDocument();
+
+    rerender(<WidgetCard widget={widget} variant="courtyard" isBlurred={false} />);
+    expect(screen.getByRole('progressbar', { name: 'Overall' })).toHaveAttribute(
+      'aria-valuenow',
+      '68',
+    );
+    expect(screen.getByRole('progressbar', { name: 'Overflow' })).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
   });
 
   it('renders list template with metadata and safe links', () => {
@@ -269,9 +311,32 @@ describe('Widget templates, degraded states & sensitive privacy reveal', () => {
       '58',
     );
 
-    // Fallback when proxied image errors
+    // Fallback poster renders when proxied image errors
     fireEvent.error(img);
     expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('[data-ct-media-fallback]')).not.toBeNull();
+    expect(screen.getByText('No artwork')).toBeInTheDocument();
+  });
+
+  it('renders dark-industrial fallback poster when image loads with naturalWidth === 0', () => {
+    const widget = makeWidget({
+      id: 'jellyfin-zero',
+      title: 'Continue Watching',
+      template: 'media-row',
+      items: [
+        {
+          id: 'broken-art',
+          title: 'Dune',
+          imageUrl: '/api/v1/widgets/jellyfin-zero/media?ref=zero-width',
+        },
+      ],
+    });
+
+    render(<WidgetCard widget={widget} variant="courtyard" isBlurred={false} />);
+    const img = document.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(img, 'naturalWidth', { value: 0, configurable: true });
+    fireEvent.load(img);
+    expect(document.querySelector('[data-ct-media-fallback]')).not.toBeNull();
   });
 
   it('blurs sensitive kv widget by default without leaking values in title/aria-label, and reveals on toggle', () => {

@@ -2,11 +2,13 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
+  ChevronDown,
   ExternalLink,
   HardDrive,
   Package,
   ScrollText,
   Shield,
+  Wrench,
 } from 'lucide-react';
 import type {
   AdminShortcut,
@@ -22,19 +24,21 @@ import {
   deriveUpdatesPillStatus,
   type AdminPillStatus,
 } from '../utils/adminStatus';
+import type { OpsTabId } from '../utils/routes';
 import { safeUrl } from '../utils/url';
 import { AdminBackupsPanel } from './AdminBackupsPanel';
 import { AdminSecurityPanel } from './AdminSecurityPanel';
 import { AdminUpdatesPanel } from './AdminUpdatesPanel';
 import { StatusBadge } from './StatusBadge';
 import { TelemetryBar } from './TelemetryBar';
-import type { OpsTabId } from './ViewSwitcher';
+import { Button, Menu, MenuContent, MenuItem, MenuTrigger } from './ui';
 
 export interface OpsWorkspaceProps {
   isAdmin: boolean;
   activeTab: OpsTabId;
   onSelectTab: (tab: OpsTabId) => void;
   onBackToDashboard: () => void;
+  backLabel?: string;
   telemetry: TelemetryResponse | null;
   telemetryLoading: boolean;
   telemetryStale?: boolean;
@@ -92,12 +96,12 @@ function formatUpdatesLabel(
 function ShortcutIcon({ id }: { id: string }) {
   const normalized = id.toLowerCase();
   if (normalized.includes('metric')) {
-    return <Activity className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    return <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
   }
   if (normalized.includes('log')) {
-    return <ScrollText className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    return <ScrollText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
   }
-  return <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  return <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
 }
 
 export function OpsWorkspace({
@@ -105,6 +109,7 @@ export function OpsWorkspace({
   activeTab,
   onSelectTab,
   onBackToDashboard,
+  backLabel = 'Back',
   telemetry,
   telemetryLoading,
   telemetryStale = false,
@@ -183,15 +188,26 @@ export function OpsWorkspace({
 
   return (
     <section data-ct-ops-view="" aria-label="System and Operations" className="flex flex-col gap-5">
-      {/* Unified Sticky Tabular Control Bar */}
+      {/* Single-Row Sticky Tabular Control Bar */}
       <div
         data-ct-admin-bar={isAdmin ? '' : undefined}
-        className="ct-courtyard-bar flex flex-col gap-3 py-3 xl:flex-row xl:items-center xl:justify-between"
+        className="ct-courtyard-bar flex flex-nowrap items-center justify-between gap-2 py-2 lg:gap-3"
       >
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onBackToDashboard}
+          aria-label={`Return to ${backLabel}`}
+          className="shrink-0"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">{backLabel}</span>
+        </Button>
+
         <div
           role="tablist"
           aria-label="Operations sections"
-          className="flex flex-wrap items-center gap-x-5 gap-y-2"
+          className="flex min-w-0 flex-1 flex-nowrap items-center gap-x-3 overflow-x-auto lg:gap-x-5"
         >
           <button
             type="button"
@@ -200,7 +216,7 @@ export function OpsWorkspace({
             aria-selected={effectiveTab === 'vitals'}
             aria-controls="ops-panel-vitals"
             onClick={() => onSelectTab('vitals')}
-            className="ct-filter-tab inline-flex cursor-pointer items-center gap-2 pb-1.5 text-[13px] font-medium"
+            className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
           >
             <Activity
               className="h-3.5 w-3.5 shrink-0"
@@ -222,7 +238,7 @@ export function OpsWorkspace({
                 aria-selected={effectiveTab === 'security'}
                 aria-controls="ops-panel-security"
                 onClick={() => onSelectTab('security')}
-                className="ct-filter-tab inline-flex cursor-pointer items-center gap-2 pb-1.5 text-[13px] font-medium"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <Shield
                   className="h-3.5 w-3.5 shrink-0"
@@ -245,7 +261,7 @@ export function OpsWorkspace({
                 aria-selected={effectiveTab === 'backups'}
                 aria-controls="ops-panel-backups"
                 onClick={() => onSelectTab('backups')}
-                className="ct-filter-tab inline-flex cursor-pointer items-center gap-2 pb-1.5 text-[13px] font-medium"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <HardDrive
                   className="h-3.5 w-3.5 shrink-0"
@@ -268,7 +284,7 @@ export function OpsWorkspace({
                 aria-selected={effectiveTab === 'updates'}
                 aria-controls="ops-panel-updates"
                 onClick={() => onSelectTab('updates')}
-                className="ct-filter-tab inline-flex cursor-pointer items-center gap-2 pb-1.5 text-[13px] font-medium"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <Package
                   className="h-3.5 w-3.5 shrink-0"
@@ -285,32 +301,67 @@ export function OpsWorkspace({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {validShortcuts.map((shortcut) => (
-            <a
-              key={shortcut.id}
-              href={shortcut.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={shortcut.description ?? shortcut.label}
-              data-ct-admin-shortcut={shortcut.id}
-              className="ct-link-mono inline-flex items-center gap-1 text-[11px] font-medium no-underline"
-            >
-              <ShortcutIcon id={shortcut.id} />
-              <span>{shortcut.label}</span>
-              <ArrowUpRight className="h-3 w-3 opacity-75" aria-hidden="true" />
-            </a>
-          ))}
+        {validShortcuts.length > 0 && (
+          <div className="flex shrink-0 items-center">
+            {/* Inline links strictly at >=1400px */}
+            <div className="ct-ops-shortcuts-inline items-center gap-1">
+              {validShortcuts.map((shortcut) => (
+                <a
+                  key={shortcut.id}
+                  href={shortcut.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={shortcut.description ?? shortcut.label}
+                  data-ct-admin-shortcut={shortcut.id}
+                  className="ct-link-mono inline-flex min-h-9 items-center gap-1.5 rounded-[var(--ct-radius-sm)] px-2.5 text-[11px] font-medium whitespace-nowrap no-underline"
+                >
+                  <ShortcutIcon id={shortcut.id} />
+                  <span>{shortcut.label}</span>
+                  <ArrowUpRight className="h-3 w-3 opacity-75" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
 
-          <button
-            type="button"
-            onClick={onBackToDashboard}
-            className="ct-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-medium"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Dashboard</span>
-          </button>
-        </div>
+            {/* Compact "Tools ▾" dropdown below 1400px */}
+            <div className="ct-ops-shortcuts-menu items-center">
+              <Menu>
+                <MenuTrigger asChild>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-ct-ops-tools-menu=""
+                    aria-label="External admin tools"
+                  >
+                    <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Tools</span>
+                    <ChevronDown className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+                  </Button>
+                </MenuTrigger>
+                <MenuContent align="end">
+                  {validShortcuts.map((shortcut) => (
+                    <MenuItem key={shortcut.id} asChild>
+                      <a
+                        href={shortcut.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={shortcut.description ?? shortcut.label}
+                        data-ct-admin-shortcut={shortcut.id}
+                        className="justify-between no-underline"
+                        style={{ color: 'var(--ct-text-primary)' }}
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-2">
+                          <ShortcutIcon id={shortcut.id} />
+                          <span className="truncate">{shortcut.label}</span>
+                        </span>
+                        <ArrowUpRight className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+                      </a>
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </Menu>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Active Tab Panel */}

@@ -56,6 +56,27 @@ describe('hooks/useUserPreferences', () => {
     expect(result.current.privacyMode).toBe(true);
   });
 
+  it('persists landingPreference and lastKnownHasHomeWidgets with safe fallback on invalid values', () => {
+    window.localStorage.setItem(
+      'clocktower_prefs_alice_v1',
+      JSON.stringify({ landingPreference: 'invalid-value', lastKnownHasHomeWidgets: 'nope' }),
+    );
+    const { result } = renderHook(() => useUserPreferences('alice'));
+    expect(result.current.landingPreference).toBe('auto');
+    expect(result.current.lastKnownHasHomeWidgets).toBeNull();
+
+    act(() => {
+      result.current.setLandingPreference('apps');
+      result.current.setLastKnownHasHomeWidgets(false);
+    });
+    expect(result.current.landingPreference).toBe('apps');
+    expect(result.current.lastKnownHasHomeWidgets).toBe(false);
+
+    const saved = JSON.parse(window.localStorage.getItem('clocktower_prefs_alice_v1') || '{}');
+    expect(saved.landingPreference).toBe('apps');
+    expect(saved.lastKnownHasHomeWidgets).toBe(false);
+  });
+
   it('recovers gracefully from corrupt localStorage JSON', () => {
     window.localStorage.setItem('clocktower_prefs_corrupt_v1', '{not-valid-json');
     const { result } = renderHook(() => useUserPreferences('corrupt'));

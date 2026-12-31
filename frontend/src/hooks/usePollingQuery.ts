@@ -186,7 +186,7 @@ export function usePollingQuery<T>(options: UsePollingQueryOptions<T>): UsePolli
     data,
     error,
     refreshError,
-    isLoading,
+    isLoading: isLoading || (enabled && data === null && error === null),
     isStale,
     lastUpdatedAt,
     refetch,

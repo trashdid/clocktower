@@ -278,7 +278,7 @@ describe('components/CommandPalette', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('option', { name: /Switch to Dashboard/i }));
+    fireEvent.click(screen.getByRole('option', { name: /Switch to Home/i }));
     expect(onSelectDashboard).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('option', { name: /Security & IPS Monitor/i }));

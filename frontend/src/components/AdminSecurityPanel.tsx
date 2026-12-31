@@ -144,7 +144,7 @@ export function AdminSecurityPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 Active Bans
               </span>
@@ -165,7 +165,7 @@ export function AdminSecurityPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 Bans (24h)
               </span>
@@ -183,7 +183,7 @@ export function AdminSecurityPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 Flagged Probes
               </span>
@@ -206,7 +206,7 @@ export function AdminSecurityPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 GeoIP2 Drops
               </span>
@@ -233,7 +233,7 @@ export function AdminSecurityPanel({
                   <span
                     data-ct-mono=""
                     style={{ color: 'var(--ct-text-muted)' }}
-                    className="text-[10px]"
+                    className="text-[11px]"
                   >
                     Allowed: {label}
                   </span>
@@ -251,7 +251,7 @@ export function AdminSecurityPanel({
                         color: 'var(--ct-text-secondary)',
                         borderRadius: 'var(--ct-radius-sm)',
                       }}
-                      className="inline-flex items-center gap-1 border px-1.5 py-0.5 text-[9.5px] leading-none uppercase"
+                      className="inline-flex items-center gap-1 border px-1.5 py-0.5 text-[11px] leading-none uppercase"
                     >
                       <span>{entry.country}</span>
                       {entry.count != null && (
@@ -270,7 +270,7 @@ export function AdminSecurityPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] font-medium tracking-[0.12em] uppercase"
+                className="text-[11px] font-medium tracking-[0.1em] uppercase"
               >
                 CrowdSec IPS
               </span>
@@ -321,7 +321,7 @@ export function AdminSecurityPanel({
               <h3
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
               >
                 Fail2Ban Jails ({security.jails.length})
               </h3>
@@ -395,7 +395,7 @@ export function AdminSecurityPanel({
               <h3
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
               >
                 Recent Events ({security.recentEvents.length})
               </h3>
@@ -422,7 +422,7 @@ export function AdminSecurityPanel({
                             color: 'var(--ct-accent-tertiary)',
                             borderRadius: 'var(--ct-radius-sm)',
                           }}
-                          className="shrink-0 border px-1.5 py-0.5 text-[10px] uppercase"
+                          className="shrink-0 border px-1.5 py-0.5 text-[11px] uppercase"
                         >
                           {event.source}
                         </span>

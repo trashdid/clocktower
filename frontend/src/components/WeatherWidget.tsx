@@ -74,10 +74,10 @@ function WeatherControls({
           title={
             isActiveBrowserLocation ? 'Using your location (click to refresh)' : 'Use your location'
           }
-          className="ct-btn-icon h-5 w-5 cursor-pointer"
+          className="ct-btn-icon h-11 w-11 cursor-pointer lg:h-9 lg:w-9"
         >
           <LocateFixed
-            className={`h-3 w-3 ${isLocating ? 'animate-pulse' : ''}`.trim()}
+            className={`h-3.5 w-3.5 ${isLocating ? 'animate-pulse' : ''}`.trim()}
             style={isActiveBrowserLocation ? { color: 'var(--ct-accent-primary)' } : undefined}
             aria-hidden="true"
           />
@@ -91,11 +91,11 @@ function WeatherControls({
           title={`Switch to °${unit === 'F' ? 'C' : 'F'}`}
           data-ct-mono=""
           style={{
-            color: 'var(--ct-text-muted)',
+            color: 'var(--ct-text-secondary)',
             borderColor: 'var(--ct-border-subtle)',
             borderRadius: 'var(--ct-radius-sm)',
           }}
-          className="cursor-pointer border px-1 py-0.5 text-[9.5px] leading-none font-medium hover:opacity-90"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center border px-2 text-[11px] leading-none font-medium hover:opacity-90 lg:min-h-9 lg:min-w-9"
         >
           °{unit}
         </button>
@@ -154,7 +154,7 @@ export function WeatherWidget({
       <section
         data-ct-weather-widget=""
         aria-label="Weather"
-        className="flex min-h-[48px] items-center justify-between gap-3 px-5 py-3"
+        className="flex min-h-[48px] items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2.5">
           <div className="ct-skeleton h-4 w-4" />
@@ -182,7 +182,7 @@ export function WeatherWidget({
       <section
         data-ct-weather-widget=""
         aria-label="Weather"
-        className="flex min-h-[48px] flex-col justify-center gap-1 px-5 py-2.5 text-xs"
+        className="flex min-h-[48px] flex-col justify-center gap-1 text-xs"
       >
         <div className="flex items-center justify-between gap-2">
           <span style={{ color: 'var(--ct-text-muted)' }}>Weather unavailable</span>
@@ -216,7 +216,7 @@ export function WeatherWidget({
       <section
         data-ct-weather-widget=""
         aria-label="Weather"
-        className="flex min-h-[48px] flex-col justify-center gap-1 px-5 py-2.5 text-xs"
+        className="flex min-h-[48px] flex-col justify-center gap-1 text-xs"
       >
         <div className="flex items-center justify-between gap-2">
           <span style={{ color: 'var(--ct-text-muted)' }} className="truncate">
@@ -237,11 +237,7 @@ export function WeatherWidget({
   }
 
   return (
-    <section
-      data-ct-weather-widget=""
-      aria-label="Weather"
-      className="flex flex-col gap-1 px-5 py-3"
-    >
+    <section data-ct-weather-widget="" aria-label="Weather" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <WeatherConditionIcon code={weather.conditionCode} isDay={weather.isDay} />

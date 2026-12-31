@@ -40,7 +40,7 @@
   --ct-radius-pill: 9999px;
 
   /* Derived Internal Layout & Tint Helpers (all inherit /custom.css overrides automatically) */
-  --ct-tower-width: 340px;
+  --ct-tower-width: 248px;
   --ct-courtyard-max: 1280px;
   --ct-accent-primary-soft: color-mix(in srgb, var(--ct-accent-primary) 12%, transparent);
   --ct-accent-secondary-soft: color-mix(in srgb, var(--ct-accent-secondary) 14%, transparent);

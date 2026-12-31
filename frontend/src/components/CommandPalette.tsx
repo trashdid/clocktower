@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   HardDrive,
+  Home,
   LayoutGrid,
   LogOut,
   Package,
@@ -17,10 +18,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminShortcut, MeResponse, ServiceGroup, ServiceItem } from '../api/types';
 import { bestFuzzyScore } from '../utils/fuzzySearch';
+import type { OpsTabId, WorkspaceView } from '../utils/routes';
 import { safeUrl } from '../utils/url';
 import { ServiceIconFallback } from './ServiceIconFallback';
 import { StatusBadge } from './StatusBadge';
-import type { OpsTabId, WorkspaceView } from './ViewSwitcher';
 
 /**
  * Extensible searchable item contract allowing future pluggable widgets
@@ -47,6 +48,9 @@ export interface CommandPaletteProps {
   onRefreshNow: () => void;
   adminShortcuts?: AdminShortcut[];
   activeView?: WorkspaceView;
+  showHomeNav?: boolean;
+  onSelectHome?: () => void;
+  onSelectApps?: () => void;
   onSelectDashboard?: () => void;
   onSelectOps?: (tab: OpsTabId) => void;
   privacyMode?: boolean;
@@ -84,7 +88,8 @@ type PaletteEntry =
         | 'privacy-off'
         | 'profile'
         | 'signout'
-        | 'dashboard'
+        | 'home'
+        | 'apps'
         | 'vitals'
         | 'security'
         | 'backups'
@@ -125,7 +130,10 @@ export function CommandPalette({
   onCollapseAll,
   onRefreshNow,
   adminShortcuts,
-  activeView = 'dashboard',
+  activeView = 'home',
+  showHomeNav = true,
+  onSelectHome,
+  onSelectApps,
   onSelectDashboard,
   onSelectOps,
   privacyMode = false,
@@ -266,19 +274,30 @@ export function CommandPalette({
       });
     }
 
+    const handleSelectHome = onSelectHome ?? onSelectDashboard;
+    if (showHomeNav && handleSelectHome && activeView !== 'home') {
+      actions.push({
+        key: 'action:view-home',
+        label: 'Switch to Home',
+        description: 'Open Quick Launch and personal widgets',
+        icon: 'home',
+        onSelect: handleSelectHome,
+      });
+    }
+
+    if (onSelectApps && activeView !== 'apps') {
+      actions.push({
+        key: 'action:view-apps',
+        label: 'Switch to Apps',
+        description: 'Browse the full categorized service catalog',
+        icon: 'apps',
+        onSelect: onSelectApps,
+      });
+    }
+
     const canViewOps = Boolean(me?.canViewTelemetry || me?.isAdmin);
 
     if (canViewOps && onSelectOps) {
-      if (activeView === 'ops' && onSelectDashboard) {
-        actions.push({
-          key: 'action:view-dashboard',
-          label: 'Switch to Dashboard',
-          description: 'Return to the Courtyard service launcher',
-          icon: 'dashboard',
-          onSelect: onSelectDashboard,
-        });
-      }
-
       actions.push({
         key: 'action:ops-vitals',
         label: 'Host Vitals Monitor',
@@ -352,6 +371,9 @@ export function CommandPalette({
     onRefreshNow,
     adminShortcuts,
     activeView,
+    showHomeNav,
+    onSelectHome,
+    onSelectApps,
     onSelectDashboard,
     onSelectOps,
     privacyMode,
@@ -487,7 +509,7 @@ export function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="ct-kbd cursor-pointer px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:border-[var(--ct-border-accent)] hover:text-[var(--ct-text-primary)]"
+            className="ct-kbd cursor-pointer px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:border-[var(--ct-border-accent)] hover:text-[var(--ct-text-primary)]"
           >
             ESC
           </button>
@@ -512,7 +534,7 @@ export function CommandPalette({
                     <div
                       data-ct-mono=""
                       style={{ color: 'var(--ct-text-muted)' }}
-                      className="px-3 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase"
+                      className="px-3 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.12em] uppercase"
                     >
                       SERVICES
                     </div>
@@ -524,7 +546,7 @@ export function CommandPalette({
                         color: 'var(--ct-text-muted)',
                         borderColor: 'var(--ct-border-subtle)',
                       }}
-                      className={`px-3 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase ${
+                      className={`px-3 pb-1 text-[11px] font-medium tracking-[0.12em] uppercase ${
                         firstServiceIdx !== -1 ? 'mt-2 border-t pt-2.5' : 'pt-1.5'
                       }`.trim()}
                     >
@@ -538,7 +560,7 @@ export function CommandPalette({
                         color: 'var(--ct-text-muted)',
                         borderColor: 'var(--ct-border-subtle)',
                       }}
-                      className={`px-3 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase ${
+                      className={`px-3 pb-1 text-[11px] font-medium tracking-[0.12em] uppercase ${
                         firstServiceIdx !== -1 || firstWidgetIdx !== -1
                           ? 'mt-2 border-t pt-2.5'
                           : 'pt-1.5'
@@ -578,7 +600,7 @@ export function CommandPalette({
                                 color: 'var(--ct-text-muted)',
                                 borderRadius: 'var(--ct-radius-sm)',
                               }}
-                              className="shrink-0 truncate border px-1.5 py-0.5 text-[10px] leading-none"
+                              className="shrink-0 truncate border px-1.5 py-0.5 text-[11px] leading-none"
                             >
                               {entry.groupName}
                             </span>
@@ -596,7 +618,7 @@ export function CommandPalette({
                         {isActive && (
                           <kbd
                             aria-hidden="true"
-                            className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none"
+                            className="ct-kbd px-1.5 py-0.5 text-[11px] leading-none"
                           >
                             ↵
                           </kbd>
@@ -638,7 +660,7 @@ export function CommandPalette({
                                 color: 'var(--ct-text-muted)',
                                 borderRadius: 'var(--ct-radius-sm)',
                               }}
-                              className="shrink-0 truncate border px-1.5 py-0.5 text-[10px] leading-none"
+                              className="shrink-0 truncate border px-1.5 py-0.5 text-[11px] leading-none"
                             >
                               {entry.item.category}
                             </span>
@@ -656,7 +678,7 @@ export function CommandPalette({
                       {isActive && (
                         <kbd
                           aria-hidden="true"
-                          className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none"
+                          className="ct-kbd px-1.5 py-0.5 text-[11px] leading-none"
                         >
                           ↵
                         </kbd>
@@ -700,7 +722,10 @@ export function CommandPalette({
                           {entry.icon === 'signout' && (
                             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
-                          {entry.icon === 'dashboard' && (
+                          {entry.icon === 'home' && (
+                            <Home className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'apps' && (
                             <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
                           {entry.icon === 'vitals' && (
@@ -737,7 +762,7 @@ export function CommandPalette({
                       {isActive && (
                         <kbd
                           aria-hidden="true"
-                          className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none"
+                          className="ct-kbd px-1.5 py-0.5 text-[11px] leading-none"
                         >
                           ↵
                         </kbd>
@@ -760,16 +785,16 @@ export function CommandPalette({
           className="flex items-center justify-between border-t px-4 py-2.5 text-[11px]"
         >
           <span className="inline-flex items-center gap-2">
-            <kbd className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none">↑↓</kbd>
+            <kbd className="ct-kbd px-1.5 py-0.5 text-[11px] leading-none">↑↓</kbd>
             <span>Navigate</span>
             <span aria-hidden="true" className="opacity-40">
               ·
             </span>
-            <kbd className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none">↵</kbd>
+            <kbd className="ct-kbd px-1.5 py-0.5 text-[11px] leading-none">↵</kbd>
             <span>Open</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none">ESC</kbd>
+            <kbd className="ct-kbd px-1.5 py-0.5 text-[11px] leading-none">ESC</kbd>
             <span>Close</span>
           </span>
         </div>

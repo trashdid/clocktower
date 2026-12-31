@@ -14,6 +14,7 @@ import { useMemo, useState, type ReactNode, type RefObject } from 'react';
 import type { ServiceGroup, ServiceItem, ServicesResponse, WidgetData } from '../api/types';
 import { ServiceCard, type CardDensity } from './ServiceCard';
 import { ServiceGroupSection } from './ServiceGroupSection';
+import { Button, IconButton, SectionHeading } from './ui';
 
 export interface ServiceLauncherProps {
   servicesData: ServicesResponse | null;
@@ -28,6 +29,7 @@ export interface ServiceLauncherProps {
   onToggleGroup: (groupId: string) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  showQuickLaunch?: boolean;
   favorites?: readonly string[];
   canPinMore?: boolean;
   onToggleFavorite?: (serviceId: string) => void;
@@ -85,6 +87,7 @@ export function ServiceLauncher({
   onToggleGroup,
   onExpandAll,
   onCollapseAll,
+  showQuickLaunch = true,
   favorites = [],
   canPinMore = true,
   onToggleFavorite,
@@ -131,6 +134,10 @@ export function ServiceLauncher({
   const totalServiceCount = useMemo(
     () => groups.reduce((acc, group) => acc + group.services.length, 0),
     [groups],
+  );
+  const allGroupsExpanded = useMemo(
+    () => groups.length > 0 && groups.every((g) => expandedGroups[g.id] ?? !g.collapsed),
+    [groups, expandedGroups],
   );
   const activeGroupId =
     selectedGroupId !== null && groups.some((g) => g.id === selectedGroupId)
@@ -292,19 +299,19 @@ export function ServiceLauncher({
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Sticky Courtyard Workspace Control Bar */}
-      <div className="ct-courtyard-bar flex flex-col gap-3 py-3 xl:flex-row xl:items-center xl:justify-between">
+    <div data-ct-apps-view="" className="flex flex-col gap-5">
+      {/* Sticky Courtyard Workspace Control Bar (single-row at >=1024px) */}
+      <div className="ct-courtyard-bar flex flex-col gap-2.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div
           role="group"
           aria-label="Filter by service group"
-          className="flex flex-wrap items-center gap-x-5 gap-y-1.5"
+          className="flex min-w-0 flex-nowrap items-center gap-x-4 overflow-x-auto"
         >
           <button
             type="button"
             aria-pressed={activeGroupId === null}
             onClick={() => setSelectedGroupId(null)}
-            className="ct-filter-tab inline-flex cursor-pointer items-baseline gap-1.5 pb-1.5 text-[13px] font-medium"
+            className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
           >
             <span>All</span>
             <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }} className="text-[11px]">
@@ -320,7 +327,7 @@ export function ServiceLauncher({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setSelectedGroupId(selected ? null : group.id)}
-                className="ct-filter-tab inline-flex cursor-pointer items-baseline gap-1.5 pb-1.5 text-[13px] font-medium"
+                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
               >
                 <span>{group.name}</span>
                 <span
@@ -335,8 +342,8 @@ export function ServiceLauncher({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="ct-search-field relative flex min-w-[200px] flex-1 items-center sm:w-60 sm:flex-initial">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
+          <div className="ct-search-field relative flex min-w-[180px] flex-1 items-center lg:w-52 lg:flex-initial">
             <Search
               className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0"
               style={{ color: 'var(--ct-text-muted)' }}
@@ -350,28 +357,27 @@ export function ServiceLauncher({
               aria-label="Filter services"
               placeholder="Filter services..."
               style={{ color: 'var(--ct-text-primary)' }}
-              className="w-full bg-transparent py-1.5 pr-8 pl-8 text-xs outline-none placeholder:text-[var(--ct-text-muted)]"
+              className="min-h-11 w-full bg-transparent py-1.5 pr-11 pl-8 text-xs outline-none placeholder:text-[var(--ct-text-muted)] lg:min-h-9 lg:pr-9"
             />
             {searchQuery ? (
-              <button
-                type="button"
+              <IconButton
                 onClick={() => onSearchChange('')}
                 aria-label="Clear search"
-                className="ct-btn-ghost absolute right-1 cursor-pointer p-1"
+                className="absolute right-0"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              </IconButton>
             ) : (
               <kbd
                 aria-hidden="true"
-                className="ct-kbd pointer-events-none absolute right-2 hidden px-1 py-0.5 text-[10px] leading-none sm:inline"
+                className="ct-kbd pointer-events-none absolute right-2 hidden px-1.5 py-0.5 text-[11px] leading-none sm:inline"
               >
                 /
               </kbd>
             )}
           </div>
 
-          <div role="group" aria-label="Card density" className="ct-density-toggle">
+          <div role="group" aria-label="Card density" className="ct-density-toggle shrink-0">
             <button
               type="button"
               aria-label="Standard view"
@@ -394,24 +400,24 @@ export function ServiceLauncher({
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onExpandAll}
-              className="ct-btn-ghost inline-flex cursor-pointer items-center gap-1 px-2 py-1.5 text-xs font-medium"
-            >
-              <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Expand All</span>
-            </button>
-            <button
-              type="button"
-              onClick={onCollapseAll}
-              className="ct-btn-ghost inline-flex cursor-pointer items-center gap-1 px-2 py-1.5 text-xs font-medium"
-            >
-              <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Collapse All</span>
-            </button>
-          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={allGroupsExpanded ? onCollapseAll : onExpandAll}
+            className="shrink-0"
+          >
+            {allGroupsExpanded ? (
+              <>
+                <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Collapse all</span>
+              </>
+            ) : (
+              <>
+                <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Expand all</span>
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
@@ -438,29 +444,19 @@ export function ServiceLauncher({
         </div>
       )}
 
-      {pinnedServices.length > 0 && !isSearching && activeGroupId === null && (
+      {showQuickLaunch && pinnedServices.length > 0 && !isSearching && activeGroupId === null && (
         <section data-ct-quick-launch="" aria-label="Quick Launch" className="flex flex-col gap-3">
           <div style={{ borderColor: 'var(--ct-border-subtle)' }} className="border-b pb-2">
-            <div className="flex items-center gap-2 px-1">
-              <Pin
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: 'var(--ct-accent-secondary)' }}
-                aria-hidden="true"
-              />
-              <h2
-                style={{ color: 'var(--ct-text-primary)' }}
-                className="text-[13px] font-semibold tracking-[0.04em] uppercase"
-              >
-                Quick Launch
-              </h2>
-              <span
-                data-ct-mono=""
-                style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[11px] font-medium"
-              >
-                {padTwo(pinnedServices.length)}
+            <SectionHeading as="h2" accent="secondary" count={padTwo(pinnedServices.length)}>
+              <span className="inline-flex items-center gap-2">
+                <Pin
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: 'var(--ct-accent-secondary)' }}
+                  aria-hidden="true"
+                />
+                <span>Quick Launch</span>
               </span>
-            </div>
+            </SectionHeading>
           </div>
 
           <div className={cardDensity === 'compact' ? 'ct-grid-compact' : 'ct-grid-standard'}>

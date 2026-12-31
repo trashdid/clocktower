@@ -2,6 +2,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import type { WidgetData } from '../../api/types';
 import { formatWidgetValue } from '../../utils/formatters';
 import { StatusBadge } from '../StatusBadge';
+import { IconButton } from '../ui';
 import { SensitiveValue } from './SensitiveValue';
 import { WidgetTemplateBody } from './WidgetTemplates';
 import { hasWidgetBodyData, resolveWidgetTone } from './widgetHelpers';
@@ -68,7 +69,7 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
           <h3
             data-ct-mono=""
             style={{ color: 'var(--ct-text-muted)' }}
-            className="truncate text-[10px] font-medium tracking-[0.14em] uppercase"
+            className="truncate text-[11.5px] font-medium tracking-[0.12em] uppercase"
           >
             {widget.title}
           </h3>
@@ -81,7 +82,7 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
           {widget.badge && !isHardDegraded && widget.template !== 'stat-badges' && (
             <span
               data-ct-tone={badgeTone}
-              className="ct-widget-pill ct-widget-tone-pill py-0.5 text-[10.5px]"
+              className="ct-widget-pill ct-widget-tone-pill py-0.5 text-[11px]"
             >
               <span style={{ color: 'var(--ct-text-muted)' }}>{widget.badge.label}</span>
               <SensitiveValue
@@ -95,8 +96,7 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
           )}
 
           {widget.sensitive && onToggleReveal && !isHardDegraded && (
-            <button
-              type="button"
+            <IconButton
               data-ct-widget-reveal={widget.id}
               aria-pressed={!isBlurred}
               aria-label={
@@ -106,16 +106,14 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
               }
               title={isBlurred ? 'Reveal sensitive values' : 'Hide sensitive values'}
               onClick={() => onToggleReveal(widget.id)}
-              className={`ct-btn-icon h-6 w-6 cursor-pointer ${
-                !isBlurred ? 'ct-widget-reveal-active' : ''
-              }`.trim()}
+              className={!isBlurred ? 'ct-widget-reveal-active' : ''}
             >
               {isBlurred ? (
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-            </button>
+            </IconButton>
           )}
         </div>
       </div>
@@ -134,7 +132,7 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
       )}
 
       {isStale && widget.degradedReason && (
-        <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[10.5px]">
+        <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[11px]">
           {widget.degradedReason}
         </p>
       )}

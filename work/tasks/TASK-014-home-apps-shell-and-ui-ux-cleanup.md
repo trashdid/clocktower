@@ -1,6 +1,6 @@
 # TASK-014: Slim Left Tower Rail, Home/Apps Split, Shared UI Primitives & UI/UX Cleanup (Phase 10)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** Human / AI Agent
 - **Related ADRs:** ADR-004, ADR-005, ADR-006, ADR-008
 - **Branch & Release Target:** `phase/10-home-apps-shell-and-ui-ux-cleanup` (off `main` after `v0.4.0`; PR -> `main`; human tags **`v0.5.0`** before Phase 11 `TASK-012`)
@@ -59,22 +59,22 @@
 
 ## Documentation & Contract Updates
 
-- [ ] Update `work/decisions/ADR-008-slim-tower-rail-home-apps-split-and-ui-primitives.md` status to `Accepted`.
-- [ ] Update `context/design-system.md` (slim Left Tower rail, Home/Apps/Ops hooks, owned UI primitives, type ramp, dark scrollbars, fallback posters).
-- [ ] Update `context/product-brief.md` (Hybrid Home/Apps split, auto-fallback rule, avatar menu).
-- [ ] Update `context/integrations/widgets.md` (document Home Widget Canvas mapping for `sidebar`/`top`/`above-groups`/`below-groups`).
-- [ ] Update `README.md`, `work/CONTEXT.md`, `work/phase-log.md`, and write `work/reports/PHASE-10-report.md`.
+- [x] Update `work/decisions/ADR-008-slim-tower-rail-home-apps-split-and-ui-primitives.md` status to `Accepted`.
+- [x] Update `context/design-system.md` (slim Left Tower rail, Home/Apps/Ops hooks, owned UI primitives, type ramp, dark scrollbars, fallback posters).
+- [x] Update `context/product-brief.md` (Hybrid Home/Apps split, auto-fallback rule, avatar menu).
+- [x] Update `context/integrations/widgets.md` (document Home Widget Canvas mapping for `sidebar`/`top`/`above-groups`/`below-groups`).
+- [x] Update `README.md`, `work/CONTEXT.md`, `work/phase-log.md`, and write `work/reports/PHASE-10-report.md`.
 
 ## Definition of Done
 
-- [ ] Slim Left Tower rail (`~248px` desktop, compact sticky top bar `<1024px`) with consolidated Avatar Account Menu and primary `Home` / `Apps` / `Ops` nav renders with `0px` horizontal overflow across `1440×900`, `1256×900`, and `390×844`.
-- [ ] Users with enabled widgets land on `/` (`Home`: Quick Launch + responsive Widget Canvas); users with zero enabled/visible widgets auto-fallback directly to `/apps` with empty `Home` nav hidden.
-- [ ] All visible interactive controls measure `≥44×44px` on mobile (`390×844`) and `≥36×36px` on desktop (`1256×900`, `1440×900`).
-- [ ] Ops bar stays single-row at `1440px` and `1256px` (`"Tools ▾"` dropdown below `1400px`) and horizontally scrolls (`flex-nowrap overflow-x-auto`) on `390×844`.
-- [ ] Healthy service cards omit `• running`/`• healthy` labels; desktop reveals `Logs`/`Pin`/`↗` on hover/focus (keeping alert log links visible); touch devices use a `⋮` menu; `1256px` renders 2 wide columns with zero title truncation.
-- [ ] Type ramp (`h1` `18–19px`, `h2` `15–16px`, `h3` `11.5–12px`, floor `≥11px`), collapsible `ProgressTemplate`, dark scrollbars, user-facing widget descriptions, neutral `/ops/vitals` loading state + baseline sparkline, `/ops/updates` count breakdown, `media-row` fallback posters, and per-route `document.title` all pass verification.
-- [ ] `themeContract.test.ts` passes with zero hex/rgb/`!important` violations in `index.css` and all 23 canonical tokens preserved in `tokens.css`.
-- [ ] Updated Vitest unit tests (`Hero`, `App`, `ServiceLauncher`, `Widgets`, `TelemetryAndWeather`, `AdminUI`, `routes`) and Playwright E2E scenarios (`1440×900`, `1256×900`, `390×844`, RBAC isolation for `bob`/`carol`/`alice`, zero-widget auto-fallback) pass alongside `make ci-local`.
+- [x] Slim Left Tower rail (`~248px` desktop, compact sticky top bar `<1024px`) with consolidated Avatar Account Menu and primary `Home` / `Apps` / `Ops` nav renders with `0px` horizontal overflow across `1440×900`, `1256×900`, and `390×844`.
+- [x] Users with enabled widgets land on `/` (`Home`: Quick Launch + responsive Widget Canvas); users with zero enabled/visible widgets auto-fallback directly to `/apps` with empty `Home` nav hidden.
+- [x] All visible interactive controls measure `≥44×44px` on mobile (`390×844`) and `≥36×36px` on desktop (`1256×900`, `1440×900`).
+- [x] Ops bar stays single-row at `1440px` and `1256px` (`"Tools ▾"` dropdown below `1400px`) and horizontally scrolls (`flex-nowrap overflow-x-auto`) on `390×844`.
+- [x] Healthy service cards omit `• running`/`• healthy` labels; desktop reveals `Logs`/`Pin`/`↗` on hover/focus (keeping alert log links visible); touch devices use a `⋮` menu; `1256px` renders 2 wide columns with zero title truncation.
+- [x] Type ramp (`h1` `18–19px`, `h2` `15–16px`, `h3` `11.5–12px`, floor `≥11px`), collapsible `ProgressTemplate`, dark scrollbars, user-facing widget descriptions, neutral `/ops/vitals` loading state + baseline sparkline, `/ops/updates` count breakdown, `media-row` fallback posters, and per-route `document.title` all pass verification.
+- [x] `themeContract.test.ts` passes with zero hex/rgb/`!important` violations in `index.css` and all 23 canonical tokens preserved in `tokens.css`.
+- [x] Updated Vitest unit tests (`Hero`, `App`, `ServiceLauncher`, `Widgets`, `TelemetryAndWeather`, `AdminUI`, `routes`) and Playwright E2E scenarios (`1440×900`, `1256×900`, `390×844`, RBAC isolation for `bob`/`carol`/`alice`, zero-widget auto-fallback) pass alongside `make ci-local`.
 
 ## Verification Check (Quality Gate)
 

@@ -1,9 +1,10 @@
-import { ArrowUpRight, Eye, EyeOff, Pin, ScrollText } from 'lucide-react';
+import { ArrowUpRight, Eye, EyeOff, MoreVertical, Pin, ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ServiceItem, WidgetData } from '../api/types';
 import { buildContainerLogsUrl, safeUrl } from '../utils/url';
 import { ServiceIconFallback } from './ServiceIconFallback';
 import { StatusBadge } from './StatusBadge';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui';
 import { ServiceWidgetMicroBadge } from './widgets/ServiceWidgetMicroBadge';
 
 export type CardDensity = 'standard' | 'compact';
@@ -30,6 +31,10 @@ function extractHostname(rawUrl: string | null): string {
   } catch {
     return '';
   }
+}
+
+function isAbnormalStatus(status: ServiceItem['containerStatus']): boolean {
+  return status !== 'none' && status !== 'healthy' && status !== 'running';
 }
 
 export function ServiceCard({
@@ -61,16 +66,17 @@ export function ServiceCard({
   const logsHref = buildContainerLogsUrl(containerLogsUrlTemplate, service.container);
   const isLogsAlert =
     service.containerStatus === 'unhealthy' || service.containerStatus === 'exited';
+  const showStatusBadge = isAbnormalStatus(service.containerStatus);
 
   const hasWidgetId = Boolean(service.widgetId);
   const showWidgetReveal = Boolean(widget?.sensitive && onToggleWidgetReveal);
   const hasActions = Boolean(onTogglePin || logsHref || showWidgetReveal);
   const pinDisabled = !isPinned && !canPin;
 
-  const actionControls = hasActions ? (
+  const desktopActions = hasActions ? (
     <div
-      className={`ct-card-actions flex shrink-0 items-center gap-0.5 ${
-        variant === 'compact' ? 'pr-2' : 'pt-2.5 pr-2.5'
+      className={`ct-card-actions ct-card-actions-desktop items-center gap-0.5 ${
+        variant === 'compact' ? 'pr-2' : 'pt-2 pr-2'
       }`.trim()}
     >
       {showWidgetReveal && widget && onToggleWidgetReveal && (
@@ -85,14 +91,14 @@ export function ServiceCard({
           }
           title={isWidgetBlurred ? 'Reveal sensitive values' : 'Hide sensitive values'}
           onClick={() => onToggleWidgetReveal(widget.id)}
-          className={`ct-card-action-btn inline-flex h-6 w-6 cursor-pointer items-center justify-center ${
+          className={`ct-card-action-btn ct-card-action-reveal inline-flex h-9 w-9 cursor-pointer items-center justify-center ${
             !isWidgetBlurred ? 'ct-widget-reveal-active' : ''
           }`.trim()}
         >
           {isWidgetBlurred ? (
-            <Eye className="h-3 w-3" aria-hidden="true" />
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
-            <EyeOff className="h-3 w-3" aria-hidden="true" />
+            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
           )}
         </button>
       )}
@@ -109,7 +115,9 @@ export function ServiceCard({
               ? `Inspect logs for ${service.container} (${service.containerStatus})`
               : `View logs for ${service.container}`
           }
-          className="ct-card-action-btn inline-flex h-6 w-6 items-center justify-center no-underline"
+          className={`ct-card-action-btn inline-flex h-9 w-9 items-center justify-center no-underline ${
+            isLogsAlert ? '' : 'ct-card-action-reveal'
+          }`.trim()}
         >
           <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
@@ -133,14 +141,97 @@ export function ServiceCard({
                 ? 'Quick Launch limit reached (8 max)'
                 : 'Pin to Quick Launch'
           }
-          className={`ct-card-action-btn inline-flex h-6 w-6 cursor-pointer items-center justify-center ${
+          className={`ct-card-action-btn ct-card-action-reveal inline-flex h-9 w-9 cursor-pointer items-center justify-center ${
             isPinned ? 'ct-card-pin-active' : ''
           }`.trim()}
         >
-          <Pin className="h-3 w-3" aria-hidden="true" />
+          <Pin className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
+  ) : null;
+
+  const touchActions = hasActions ? (
+    <div
+      className={`ct-card-actions-touch items-center gap-0.5 ${
+        variant === 'compact' ? 'pr-1' : 'pt-1.5 pr-1'
+      }`.trim()}
+    >
+      {isLogsAlert && logsHref && service.container && (
+        <a
+          href={logsHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-ct-container-logs={service.container}
+          data-ct-logs-alert="true"
+          aria-label={`View container logs for ${service.name}`}
+          title={`Inspect logs for ${service.container} (${service.containerStatus})`}
+          className="ct-card-action-btn inline-flex h-11 w-11 items-center justify-center no-underline"
+        >
+          <ScrollText className="h-4 w-4" aria-hidden="true" />
+        </a>
+      )}
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            data-ct-card-menu={service.id}
+            aria-label={`Actions for ${service.name}`}
+            className="ct-card-action-btn inline-flex h-11 w-11 cursor-pointer items-center justify-center"
+          >
+            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </MenuTrigger>
+        <MenuContent align="end">
+          {onTogglePin && (
+            <MenuItem disabled={pinDisabled} onSelect={() => onTogglePin(service.id)}>
+              <Pin
+                className={`h-3.5 w-3.5 shrink-0 ${isPinned ? 'ct-card-pin-active' : ''}`.trim()}
+                aria-hidden="true"
+              />
+              <span>
+                {isPinned
+                  ? 'Unpin from Quick Launch'
+                  : pinDisabled
+                    ? 'Quick Launch full (8 max)'
+                    : 'Pin to Quick Launch'}
+              </span>
+            </MenuItem>
+          )}
+          {showWidgetReveal && widget && onToggleWidgetReveal && (
+            <MenuItem onSelect={() => onToggleWidgetReveal(widget.id)}>
+              {isWidgetBlurred ? (
+                <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{isWidgetBlurred ? 'Reveal sensitive values' : 'Hide sensitive values'}</span>
+            </MenuItem>
+          )}
+          {logsHref && service.container && (
+            <MenuItem asChild>
+              <a
+                href={logsHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="no-underline"
+                style={{ color: isLogsAlert ? 'var(--ct-status-error)' : 'var(--ct-text-primary)' }}
+              >
+                <ScrollText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>View logs</span>
+              </a>
+            </MenuItem>
+          )}
+        </MenuContent>
+      </Menu>
+    </div>
+  ) : null;
+
+  const actionControls = hasActions ? (
+    <>
+      {desktopActions}
+      {touchActions}
+    </>
   ) : null;
 
   const cardBody =
@@ -186,12 +277,10 @@ export function ServiceCard({
             variant="compact"
             isBlurred={isWidgetBlurred}
           />
-          {service.containerStatus !== 'none' && (
-            <StatusBadge status={service.containerStatus} compact />
-          )}
+          {showStatusBadge && <StatusBadge status={service.containerStatus} compact />}
           {href && (
             <ArrowUpRight
-              className="ct-card-chevron h-3.5 w-3.5 shrink-0 opacity-45"
+              className="ct-card-chevron h-3.5 w-3.5 shrink-0"
               style={{ color: 'var(--ct-text-muted)' }}
               aria-hidden="true"
             />
@@ -226,10 +315,10 @@ export function ServiceCard({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {service.containerStatus !== 'none' && <StatusBadge status={service.containerStatus} />}
+            {showStatusBadge && <StatusBadge status={service.containerStatus} />}
             {href && (
               <ArrowUpRight
-                className="ct-card-chevron h-3.5 w-3.5 shrink-0 opacity-50"
+                className="ct-card-chevron h-3.5 w-3.5 shrink-0"
                 style={{ color: 'var(--ct-text-muted)' }}
                 aria-hidden="true"
               />
