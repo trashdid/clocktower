@@ -33,8 +33,8 @@ Two operational gaps surfaced after deploying Clocktower `v0.2.1` on an Ubuntu h
 ## Consequences & Contract Updates
 
 - **Positive:** Preserves Clocktower's strict container hardening (`cap_drop: [ALL]`, zero shell execution, zero Docker writes) while enabling arbitrary admin-safe systemd triggers and rich drive/GPU observability inside Host Vitals.
-- **Trade-offs / Risks:** Operators who want S.M.A.R.T. or iGPU telemetry must run a lightweight host exporter script/timer writing `/status/telemetry-extra.json` atomically (template provided in `docs/recipes/` during Phase 11).
-- **Files in `context/`, `api/`, `deploy/`, and `fixtures/` to update during Phase 10:**
+- **Trade-offs / Risks:** Operators who want S.M.A.R.T. or iGPU telemetry must run a lightweight host exporter script/timer writing `/status/telemetry-extra.json` atomically (template provided in `docs/recipes/` during Phase 12).
+- **Files in `context/`, `api/`, `deploy/`, and `fixtures/` to update during Phase 11:**
   - `api/openapi.yaml` (`GET /api/v1/admin/actions`, `POST /api/v1/admin/actions/{id}`, optional `smartDisks[]` and `gpu` on `TelemetryResponse`)
   - `context/integrations/admin-actions.md` (new shelf contract)
   - `context/integrations/service-updates.md` (cross-reference generalized trigger framework)
