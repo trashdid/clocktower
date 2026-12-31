@@ -506,6 +506,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(bobPalette).not.toContainText('Host Vitals Monitor');
       await expect(bobPalette).not.toContainText('Security & IPS Monitor');
       await bobPage.keyboard.press('Escape');
+      await expect(bobPalette).toBeHidden();
 
       // Refresh via Avatar Account Menu
       const refreshPromise = bobPage.waitForResponse(
@@ -937,6 +938,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await palette.getByRole('textbox', { name: /search services and actions/i }).fill('Andor');
       await expect(palette.getByRole('option', { name: /Andor/i })).toBeVisible();
       await alicePage.keyboard.press('Escape');
+      await expect(palette).toBeHidden();
 
       // Service card micro-badges remain on /apps in both standard & compact densities
       await alicePage.locator('[data-ct-nav-item="apps"]').click();

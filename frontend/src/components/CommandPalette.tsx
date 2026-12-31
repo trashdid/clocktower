@@ -154,9 +154,13 @@ export function CommandPalette({
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setQuery('');
       setActiveIndex(0);
-      window.setTimeout(() => {
-        inputRef.current?.focus();
-      }, 0);
+      if (inputRef.current) {
+        inputRef.current.focus();
+      } else {
+        window.setTimeout(() => {
+          inputRef.current?.focus();
+        }, 0);
+      }
     } else if (!isOpen && wasOpenRef.current) {
       const target = previousFocusRef.current;
       previousFocusRef.current = null;
@@ -166,6 +170,22 @@ export function CommandPalette({
     }
     wasOpenRef.current = isOpen;
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const handleWindowEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleWindowEscape);
+    return () => {
+      window.removeEventListener('keydown', handleWindowEscape);
+    };
+  }, [isOpen, onClose]);
 
   const trimmedQuery = query.trim();
 
