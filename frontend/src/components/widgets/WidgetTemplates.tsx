@@ -1,8 +1,9 @@
-import { ArrowUpRight, Film } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, Film } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { WidgetData, WidgetListItem, WidgetMetric } from '../../api/types';
 import { formatWidgetProgressSummary, formatWidgetValue } from '../../utils/formatters';
 import { safeUrl } from '../../utils/url';
+import { Button } from '../ui';
 import { SensitiveValue } from './SensitiveValue';
 import { clampPercent, resolveWidgetTone } from './widgetHelpers';
 
@@ -116,9 +117,17 @@ function StatBadgesTemplate({ widget, isBlurred }: WidgetTemplateProps) {
 }
 
 function ProgressTemplate({ widget, isBlurred }: WidgetTemplateProps) {
+  const [showCategories, setShowCategories] = useState(false);
+  const canCollapse = widget.progress.length > 1;
+  const visibleProgress =
+    canCollapse && !showCategories ? widget.progress.slice(0, 1) : widget.progress;
+  const visibleMetrics =
+    canCollapse && !showCategories ? widget.metrics.slice(0, 2) : widget.metrics;
+  const hiddenCount = widget.progress.length - 1;
+
   return (
     <div className="flex flex-col gap-3">
-      {widget.progress.map((entry, idx) => {
+      {visibleProgress.map((entry, idx) => {
         const tone = resolveWidgetTone(entry.tone);
         const pct = clampPercent(entry.percent);
         const summary = formatWidgetProgressSummary(entry);
@@ -158,9 +167,9 @@ function ProgressTemplate({ widget, isBlurred }: WidgetTemplateProps) {
         );
       })}
 
-      {widget.metrics.length > 0 && (
+      {visibleMetrics.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          {widget.metrics.map((metric, idx) => (
+          {visibleMetrics.map((metric, idx) => (
             <MetricPill
               key={metric.id ?? `${metric.label}-${idx}`}
               metric={metric}
@@ -168,6 +177,31 @@ function ProgressTemplate({ widget, isBlurred }: WidgetTemplateProps) {
               isBlurred={isBlurred}
             />
           ))}
+        </div>
+      )}
+
+      {canCollapse && (
+        <div className="pt-0.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            data-ct-progress-toggle={widget.id}
+            aria-expanded={showCategories}
+            onClick={() => setShowCategories((prev) => !prev)}
+            className="-ml-2"
+          >
+            {showCategories ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hide categories</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Show categories ({hiddenCount})</span>
+              </>
+            )}
+          </Button>
         </div>
       )}
     </div>
@@ -334,9 +368,11 @@ function MediaPosterCard({
   sidebar: boolean;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
+    setImgLoaded(false);
   }, [item.imageUrl]);
 
   const tone = resolveWidgetTone(item.tone);
@@ -353,20 +389,48 @@ function MediaPosterCard({
         className={`ct-media-poster-frame ${sidebar ? 'ct-media-poster-frame-sidebar' : ''}`.trim()}
       >
         {showImage && imageSrc ? (
-          <img
-            src={imageSrc}
-            alt=""
-            loading="lazy"
-            onError={() => setImgFailed(true)}
-            className={`h-full w-full object-cover ${sensitive && isBlurred ? 'blur-md' : ''}`.trim()}
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <Film
-              className="h-5 w-5 opacity-45"
-              style={{ color: 'var(--ct-text-muted)' }}
-              aria-hidden="true"
+          <>
+            {!imgLoaded && (
+              <div aria-hidden="true" className="ct-skeleton absolute inset-0 rounded-none" />
+            )}
+            <img
+              src={imageSrc}
+              alt=""
+              loading="lazy"
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth === 0) {
+                  setImgFailed(true);
+                  return;
+                }
+                setImgLoaded(true);
+              }}
+              onError={() => setImgFailed(true)}
+              className={`h-full w-full object-cover transition-opacity duration-200 ${
+                imgLoaded ? 'opacity-100' : 'opacity-0'
+              } ${sensitive && isBlurred ? 'blur-md' : ''}`.trim()}
             />
+          </>
+        ) : (
+          <div
+            data-ct-media-fallback=""
+            className="ct-media-fallback-poster flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center"
+          >
+            <span className="ct-icon-pedestal flex h-8 w-8 items-center justify-center">
+              <Film
+                className="h-4 w-4"
+                style={{ color: 'var(--ct-accent-tertiary)' }}
+                aria-hidden="true"
+              />
+            </span>
+            {!sidebar && !(sensitive && isBlurred) && (
+              <span
+                data-ct-mono=""
+                style={{ color: 'var(--ct-text-muted)' }}
+                className="line-clamp-1 max-w-full text-[11px] font-medium tracking-[0.04em] uppercase"
+              >
+                No artwork
+              </span>
+            )}
           </div>
         )}
         {hasProgress && !(sensitive && isBlurred) && (
@@ -413,7 +477,7 @@ function MediaPosterCard({
           <SensitiveValue
             sensitive={sensitive}
             blurred={isBlurred}
-            className="mt-0.5 block truncate text-[10.5px]"
+            className="mt-0.5 block truncate text-[11px]"
           >
             <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }}>
               {item.meta}

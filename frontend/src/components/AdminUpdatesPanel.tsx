@@ -6,6 +6,7 @@ import { deriveUpdatesPillStatus } from '../utils/adminStatus';
 import { formatDateTime } from '../utils/formatters';
 import { safeUrl } from '../utils/url';
 import { StatusBadge } from './StatusBadge';
+import { Button } from './ui';
 
 export interface AdminUpdatesPanelProps {
   updates: UpdatesStatusResponse | null;
@@ -130,20 +131,20 @@ export function AdminUpdatesPanel({
               ? `Updated ${formatDateTime(updates.lastUpdated)}`
               : 'Timestamp unavailable'}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             data-ct-updates-refresh=""
             onClick={() => void handleRefreshNow()}
             disabled={isTriggering}
             aria-busy={isTriggering}
-            className="ct-btn-primary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isTriggering ? 'animate-spin' : ''}`.trim()}
               aria-hidden="true"
             />
             <span>{isTriggering ? 'Checking…' : 'Refresh Now'}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -230,28 +231,53 @@ export function AdminUpdatesPanel({
             </div>
           )}
 
-          {(updates.totalChecked != null || updates.upToDateCount != null) && (
-            <div
-              data-ct-mono=""
-              style={{ color: 'var(--ct-text-secondary)' }}
-              className="ct-admin-panel flex flex-wrap items-center gap-4 px-4 py-2.5 text-xs"
-            >
-              {updates.upToDateCount != null && (
-                <span>
-                  Up to date:{' '}
-                  <strong style={{ color: 'var(--ct-status-ok)' }}>{updates.upToDateCount}</strong>
-                </span>
-              )}
-              {updates.totalChecked != null && (
-                <span>
-                  Total checked:{' '}
-                  <strong style={{ color: 'var(--ct-text-primary)' }}>
-                    {updates.totalChecked}
-                  </strong>
-                </span>
-              )}
-            </div>
-          )}
+          {(updates.totalChecked != null || updates.upToDateCount != null) &&
+            (() => {
+              const unpinnedOrSkipped =
+                updates.totalChecked != null && updates.upToDateCount != null
+                  ? Math.max(0, updates.totalChecked - updates.upToDateCount - updates.pendingCount)
+                  : null;
+              return (
+                <div
+                  data-ct-mono=""
+                  style={{ color: 'var(--ct-text-secondary)' }}
+                  className="ct-admin-panel flex flex-wrap items-center gap-4 px-4 py-2.5 text-xs"
+                >
+                  {updates.upToDateCount != null && (
+                    <span>
+                      Up to date:{' '}
+                      <strong style={{ color: 'var(--ct-status-ok)' }}>
+                        {updates.upToDateCount}
+                      </strong>
+                    </span>
+                  )}
+                  {updates.pendingCount > 0 && (
+                    <span>
+                      Pending:{' '}
+                      <strong style={{ color: 'var(--ct-status-warn)' }}>
+                        {updates.pendingCount}
+                      </strong>
+                    </span>
+                  )}
+                  {unpinnedOrSkipped != null && unpinnedOrSkipped > 0 && (
+                    <span>
+                      Unpinned / skipped:{' '}
+                      <strong style={{ color: 'var(--ct-text-primary)' }}>
+                        {unpinnedOrSkipped}
+                      </strong>
+                    </span>
+                  )}
+                  {updates.totalChecked != null && (
+                    <span>
+                      Total checked:{' '}
+                      <strong style={{ color: 'var(--ct-text-primary)' }}>
+                        {updates.totalChecked}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
 
           {updates.items.length === 0 ? (
             <div className="ct-admin-panel flex items-center gap-2.5 p-4 text-xs">
@@ -271,7 +297,7 @@ export function AdminUpdatesPanel({
               <h3
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
               >
                 Pending &amp; Flagged Services ({updates.items.length})
               </h3>
@@ -313,7 +339,7 @@ export function AdminUpdatesPanel({
                                 : 'var(--ct-accent-primary)',
                               borderRadius: 'var(--ct-radius-sm)',
                             }}
-                            className="shrink-0 px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                            className="shrink-0 px-1.5 py-0.5 text-[11px] font-medium uppercase"
                           >
                             {pinBadgeLabel}
                           </span>
@@ -337,7 +363,7 @@ export function AdminUpdatesPanel({
                                         : 'var(--ct-text-secondary)',
                                   borderRadius: 'var(--ct-radius-sm)',
                                 }}
-                                className="shrink-0 border px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                                className="shrink-0 border px-1.5 py-0.5 text-[11px] font-medium uppercase"
                               >
                                 {item.severity}
                               </span>
@@ -361,7 +387,7 @@ export function AdminUpdatesPanel({
                               href={releaseHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="ct-link-mono inline-flex items-center gap-0.5 text-[11px] font-medium no-underline"
+                              className="ct-link-mono inline-flex min-h-11 items-center gap-1 px-2 text-[11px] font-medium no-underline lg:min-h-9"
                             >
                               Release
                               <ArrowUpRight className="h-3 w-3 opacity-75" aria-hidden="true" />

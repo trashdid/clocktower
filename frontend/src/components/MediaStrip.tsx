@@ -16,7 +16,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
       <section
         data-ct-media-strip=""
         aria-label="Media highlights"
-        className="flex flex-col gap-2.5 px-5 py-3.5"
+        className="flex flex-col gap-2.5"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="ct-skeleton h-2.5 w-24" />
@@ -46,7 +46,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
       <section
         data-ct-media-strip=""
         aria-label="Media highlights"
-        className="flex items-center justify-between gap-2 px-5 py-2.5 text-xs"
+        className="flex items-center justify-between gap-2 text-xs"
       >
         <span style={{ color: 'var(--ct-text-muted)' }}>
           Media highlights currently unavailable
@@ -72,7 +72,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
       <section
         data-ct-media-strip=""
         aria-label="Media highlights"
-        className="flex items-center justify-between gap-2 px-5 py-2.5 text-xs"
+        className="flex items-center justify-between gap-2 text-xs"
       >
         <span style={{ color: 'var(--ct-text-secondary)' }} className="truncate">
           {media.degradedReason ?? `Media highlights unavailable for ${media.username}`}
@@ -107,11 +107,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
   }
 
   return (
-    <section
-      data-ct-media-strip=""
-      aria-label="Media highlights"
-      className="flex flex-col gap-2.5 px-5 py-3.5"
-    >
+    <section data-ct-media-strip="" aria-label="Media highlights" className="flex flex-col gap-2.5">
       {/* Header Row: Kicker + Quick Links */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -120,24 +116,24 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
             style={{ backgroundColor: 'var(--ct-accent-secondary)' }}
             className="inline-block h-2.5 w-0.5 shrink-0 rounded-full"
           />
-          <span
+          <h3
             data-ct-mono=""
             style={{ color: 'var(--ct-text-muted)' }}
-            className="text-[10px] font-medium tracking-[0.14em] uppercase"
+            className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
           >
             PERSONAL MEDIA
-          </span>
+          </h3>
           {effectiveState !== 'ok' && <StatusBadge status={effectiveState} />}
         </div>
 
         {(statsHref || wrappedHref) && (
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1">
             {statsHref && (
               <a
                 href={statsHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="ct-link-mono inline-flex items-center gap-0.5 text-[11px] font-medium no-underline"
+                className="ct-link-mono inline-flex min-h-11 items-center gap-1 px-2 text-[11px] font-medium no-underline lg:min-h-9"
               >
                 Stats
                 <ArrowUpRight className="h-3 w-3 opacity-75" aria-hidden="true" />
@@ -148,7 +144,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
                 href={wrappedHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="ct-link-mono inline-flex items-center gap-0.5 text-[11px] font-medium no-underline"
+                className="ct-link-mono inline-flex min-h-11 items-center gap-1 px-2 text-[11px] font-medium no-underline lg:min-h-9"
               >
                 Wrapped
                 <ArrowUpRight className="h-3 w-3 opacity-75" aria-hidden="true" />
@@ -207,7 +203,7 @@ export function MediaStrip({ media, isLoading, isStale = false, error = null }: 
                   <span
                     data-ct-mono=""
                     style={{ color: 'var(--ct-text-muted)' }}
-                    className="text-[9.5px] tracking-[0.08em] uppercase"
+                    className="text-[11px] tracking-[0.06em] uppercase"
                   >
                     {item.label}
                   </span>

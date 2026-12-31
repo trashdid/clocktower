@@ -1,10 +1,10 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Activity, Check, ChevronDown, HardDrive, LayoutGrid, Package, Shield } from 'lucide-react';
+import type { OpsTabId, WorkspaceView } from '../utils/routes';
 import type { AdminPillStatus } from '../utils/adminStatus';
 import { ClocktowerMark } from './ClocktowerMark';
 
-export type WorkspaceView = 'dashboard' | 'ops';
-export type OpsTabId = 'vitals' | 'security' | 'backups' | 'updates';
+export type { OpsTabId, WorkspaceView };
 
 export interface ViewSwitcherProps {
   activeView: WorkspaceView;
@@ -51,7 +51,7 @@ export function ViewSwitcher({
           <span
             data-ct-mono=""
             style={{ color: 'var(--ct-text-primary)' }}
-            className="truncate text-[10px] font-semibold tracking-[0.16em] uppercase"
+            className="truncate text-[11px] font-semibold tracking-[0.14em] uppercase"
           >
             {activeView === 'ops' ? 'SYSTEM & OPS' : 'CLOCKTOWER'}
           </span>
@@ -80,14 +80,14 @@ export function ViewSwitcher({
           <div
             data-ct-mono=""
             style={{ color: 'var(--ct-text-muted)' }}
-            className="px-2.5 pt-1 pb-1.5 text-[9.5px] font-medium tracking-[0.14em] uppercase"
+            className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium tracking-[0.12em] uppercase"
           >
             WORKSPACE VIEW
           </div>
 
           <DropdownMenu.Item
             onSelect={onSelectDashboard}
-            data-ct-view-option="dashboard"
+            data-ct-view-option="home"
             className="ct-dropdown-item flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2 text-xs outline-none"
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -98,14 +98,14 @@ export function ViewSwitcher({
               />
               <span className="flex min-w-0 flex-col">
                 <span style={{ color: 'var(--ct-text-primary)' }} className="font-medium">
-                  Dashboard
+                  Home
                 </span>
                 <span style={{ color: 'var(--ct-text-muted)' }} className="text-[11px]">
-                  Services &amp; personal widgets
+                  Quick Launch &amp; personal widgets
                 </span>
               </span>
             </span>
-            {activeView === 'dashboard' && (
+            {activeView === 'home' && (
               <Check
                 className="h-3.5 w-3.5 shrink-0"
                 style={{ color: 'var(--ct-accent-primary)' }}
@@ -122,7 +122,7 @@ export function ViewSwitcher({
           <div
             data-ct-mono=""
             style={{ color: 'var(--ct-text-muted)' }}
-            className="px-2.5 pt-1 pb-1.5 text-[9.5px] font-medium tracking-[0.14em] uppercase"
+            className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium tracking-[0.12em] uppercase"
           >
             {isAdmin ? 'SYSTEM & OPERATIONS' : 'SYSTEM TELEMETRY'}
           </div>

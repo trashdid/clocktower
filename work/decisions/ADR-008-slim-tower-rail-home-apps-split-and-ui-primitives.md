@@ -1,6 +1,6 @@
 # ADR-008: Slim Left Tower Rail, Hybrid Home/Apps Split & Shared UI Primitives
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-31
 
 ## Context

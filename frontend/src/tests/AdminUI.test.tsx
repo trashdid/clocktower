@@ -205,7 +205,7 @@ describe('components/OpsWorkspace', () => {
     );
     expect(screen.queryByRole('link', { name: /Blocked JS Link/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Dashboard/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Return to Back/i }));
     expect(onBackToDashboard).toHaveBeenCalledTimes(1);
   });
 
@@ -549,15 +549,15 @@ describe('components/AdminUpdatesPanel', () => {
     expect(onTriggerRefresh).toHaveBeenCalledTimes(3);
   });
 
-  it('renders calm up-to-date state when pendingCount is 0 and ok', () => {
+  it('renders calm up-to-date state and derived Unpinned / skipped breakdown when counts differ', () => {
     render(
       <AdminUpdatesPanel
         updates={{
           sourceState: 'ok',
           lastUpdated: '2026-12-29T05:00:00Z',
           pendingCount: 0,
-          totalChecked: 55,
-          upToDateCount: 50,
+          totalChecked: 57,
+          upToDateCount: 54,
           items: [],
         }}
         isLoading={false}
@@ -566,8 +566,9 @@ describe('components/AdminUpdatesPanel', () => {
     );
 
     expect(screen.getByText('All pinned services are up to date.')).toBeInTheDocument();
-    expect(screen.getByText('50')).toBeInTheDocument();
-    expect(screen.getByText('55')).toBeInTheDocument();
+    expect(screen.getByText('54')).toBeInTheDocument();
+    expect(screen.getByText(/Unpinned \/ skipped:/)).toHaveTextContent('Unpinned / skipped: 3');
+    expect(screen.getByText('57')).toBeInTheDocument();
   });
 
   it('renders Unpinned (latest) badge cleanly without duplicate severity pill while preserving pinned severity pills', () => {

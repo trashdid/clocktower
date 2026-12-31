@@ -1,17 +1,17 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { WidgetData } from './api/types';
+import type { ServiceItem, WidgetData } from './api/types';
 import { AuthExpiredView } from './components/AuthExpiredView';
 import { CommandPalette, type CommandPaletteItem } from './components/CommandPalette';
 import { Hero } from './components/Hero';
+import { HomeWorkspace } from './components/HomeWorkspace';
 import { MediaStrip } from './components/MediaStrip';
 import { OpsWorkspace } from './components/OpsWorkspace';
 import { ServiceLauncher } from './components/ServiceLauncher';
-import { ViewSwitcher, type OpsTabId, type WorkspaceView } from './components/ViewSwitcher';
 import { WeatherWidget } from './components/WeatherWidget';
-import { WidgetRail } from './components/WidgetRail';
+import { WidgetCustomizeModal } from './components/WidgetCustomizeModal';
 import { WidgetCard } from './components/widgets/WidgetCard';
-import { WidgetRegion } from './components/widgets/WidgetRegion';
+import { Button, Skeleton } from './components/ui';
 import { useDashboardData } from './hooks/useDashboardData';
 import { useUserPreferences } from './hooks/useUserPreferences';
 import { useWeatherPreferences } from './hooks/useWeatherPreferences';
@@ -22,7 +22,14 @@ import {
   deriveSecurityPillStatus,
   deriveUpdatesPillStatus,
 } from './utils/adminStatus';
-import { buildRoutePath, parseRoute } from './utils/routes';
+import {
+  buildRoutePath,
+  formatDocumentTitle,
+  parseRoute,
+  type LandingPreference,
+  type OpsTabId,
+  type WorkspaceView,
+} from './utils/routes';
 import { safeUrl } from './utils/url';
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -33,6 +40,23 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+function describeWidgetTemplate(template: WidgetData['template']): string {
+  switch (template) {
+    case 'stat-badges':
+      return 'Live status metrics and quick counters.';
+    case 'progress':
+      return 'Capacity, quota, and progress bars.';
+    case 'kv':
+      return 'Key-value snapshot metrics.';
+    case 'list':
+      return 'Recent items and activity feed.';
+    case 'media-row':
+      return 'Media shelf with thumbnails and playback progress.';
+    default:
+      return 'App insight widget.';
+  }
+}
+
 export function App() {
   const weatherPrefs = useWeatherPreferences();
   const [activeView, setActiveView] = useState<WorkspaceView>(
@@ -40,6 +64,9 @@ export function App() {
   );
   const [activeOpsTab, setActiveOpsTab] = useState<OpsTabId>(
     () => parseRoute(window.location.pathname).opsTab,
+  );
+  const [hasExplicitNav, setHasExplicitNav] = useState<boolean>(
+    () => window.location.pathname.replace(/\/+$/, '') !== '' && window.location.pathname !== '/',
   );
 
   const {
@@ -65,57 +92,33 @@ export function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [revealedWidgets, setRevealedWidgets] = useState<Record<string, boolean>>({});
 
   const allWidgets = useMemo<WidgetData[]>(() => widgets.data?.widgets ?? [], [widgets.data]);
 
-  const {
-    sidebarWidgetsById,
-    dynamicSidebarMeta,
-    topWidgets,
-    aboveGroupsWidgets,
-    belowGroupsWidgets,
-    serviceWidgetsById,
-  } = useMemo(() => {
-    const sidebarById = new Map<string, WidgetData>();
-    const sidebarMeta: WidgetMeta[] = [];
-    const top: WidgetData[] = [];
-    const above: WidgetData[] = [];
-    const below: WidgetData[] = [];
+  const { homeWidgetsById, dynamicHomeMeta, serviceWidgetsById } = useMemo(() => {
+    const homeById = new Map<string, WidgetData>();
+    const homeMeta: WidgetMeta[] = [];
     const byServiceWidgetId = new Map<string, WidgetData>();
 
     for (const w of allWidgets) {
-      switch (w.placement) {
-        case 'sidebar':
-          sidebarById.set(w.id, w);
-          sidebarMeta.push({
-            id: w.id,
-            label: w.title,
-            description: `Pluggable ${w.template} widget`,
-          });
-          break;
-        case 'top':
-          top.push(w);
-          break;
-        case 'above-groups':
-          above.push(w);
-          break;
-        case 'below-groups':
-          below.push(w);
-          break;
-        case 'service-card':
-          byServiceWidgetId.set(w.id, w);
-          break;
+      if (w.placement === 'service-card') {
+        byServiceWidgetId.set(w.id, w);
+        continue;
       }
+      homeById.set(w.id, w);
+      homeMeta.push({
+        id: w.id,
+        label: w.title,
+        description: describeWidgetTemplate(w.template),
+      });
     }
 
     return {
-      sidebarWidgetsById: sidebarById,
-      dynamicSidebarMeta: sidebarMeta,
-      topWidgets: top,
-      aboveGroupsWidgets: above,
-      belowGroupsWidgets: below,
+      homeWidgetsById: homeById,
+      dynamicHomeMeta: homeMeta,
       serviceWidgetsById: byServiceWidgetId,
     };
   }, [allWidgets]);
@@ -127,7 +130,7 @@ export function App() {
     toggleWidget,
     moveWidget,
     resetWidgets,
-  } = useWidgetPreferences(me.data?.username, dynamicSidebarMeta);
+  } = useWidgetPreferences(me.data?.username, dynamicHomeMeta);
 
   const {
     favorites,
@@ -138,6 +141,10 @@ export function App() {
     setAllGroupsCollapsed,
     privacyMode,
     togglePrivacyMode,
+    landingPreference,
+    setLandingPreference,
+    lastKnownHasHomeWidgets,
+    setLastKnownHasHomeWidgets,
   } = useUserPreferences(me.data?.username);
 
   const prevPrivacyModeRef = useRef(privacyMode);
@@ -162,13 +169,83 @@ export function App() {
     }));
   }, []);
 
+  // Compute visible Home widgets (quietly excluding missing/unconfigured widgets).
+  const visibleHomeWidgetIds = useMemo<WidgetId[]>(() => {
+    return widgetOrder.filter((id) => {
+      if (!enabledWidgets[id]) {
+        return false;
+      }
+      if (id === 'weather') {
+        if (weather.data != null) {
+          return weather.data.sourceState !== 'missing';
+        }
+        return Boolean(weather.error);
+      }
+      if (id === 'media') {
+        return mediaHighlights.data != null && mediaHighlights.data.sourceState !== 'missing';
+      }
+      const w = homeWidgetsById.get(id);
+      if (!w) {
+        return false;
+      }
+      return w.sourceState !== 'missing' && w.sourceState !== 'unconfigured';
+    });
+  }, [
+    widgetOrder,
+    enabledWidgets,
+    weather.data,
+    weather.error,
+    mediaHighlights.data,
+    homeWidgetsById,
+  ]);
+
+  const widgetsHydrated =
+    authStatus === 'authenticated' &&
+    !widgets.isLoading &&
+    !weather.isLoading &&
+    !mediaHighlights.isLoading;
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      return;
+    }
+    if (widgetsHydrated || visibleHomeWidgetIds.length > 0) {
+      setLastKnownHasHomeWidgets(visibleHomeWidgetIds.length > 0);
+    }
+  }, [authStatus, widgetsHydrated, visibleHomeWidgetIds.length, setLastKnownHasHomeWidgets]);
+
+  const hasHomeWidgets =
+    visibleHomeWidgetIds.length > 0 || (!widgetsHydrated && lastKnownHasHomeWidgets !== false);
+  const showHomeNav = hasHomeWidgets;
+
+  // RBAC-pruned pinned favorites (used on Home Quick Launch, and on Apps during zero-widget fallback).
+  const pinnedServices = useMemo<ServiceItem[]>(() => {
+    const groups = services.data?.groups ?? [];
+    if (favorites.length === 0 || groups.length === 0) {
+      return [];
+    }
+    const byId = new Map<string, ServiceItem>();
+    for (const group of groups) {
+      for (const service of group.services) {
+        byId.set(service.id, service);
+      }
+    }
+    const result: ServiceItem[] = [];
+    for (const favId of favorites) {
+      const matched = byId.get(favId);
+      if (matched) {
+        result.push(matched);
+      }
+    }
+    return result;
+  }, [favorites, services.data?.groups]);
+
   const widgetPaletteItems = useMemo<CommandPaletteItem[]>(() => {
     const items: CommandPaletteItem[] = [];
     for (const w of allWidgets) {
       if (w.sourceState !== 'ok' && w.sourceState !== 'stale') {
         continue;
       }
-      // Omit sensitive widget items while blurred so hidden values never leak in search.
       if (w.sensitive && !revealedWidgets[w.id]) {
         continue;
       }
@@ -205,6 +282,33 @@ export function App() {
   const isPaletteOpenRef = useRef(isPaletteOpen);
   isPaletteOpenRef.current = isPaletteOpen;
 
+  const navigateTo = useCallback((view: WorkspaceView, opsTab: OpsTabId = 'vitals') => {
+    setHasExplicitNav(true);
+    setActiveView(view);
+    if (view === 'ops') {
+      setActiveOpsTab(opsTab);
+    }
+    const nextPath = buildRoutePath(view, opsTab);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
+  }, []);
+
+  const handleSelectHome = useCallback(() => {
+    navigateTo('home');
+  }, [navigateTo]);
+
+  const handleSelectApps = useCallback(() => {
+    navigateTo('apps');
+  }, [navigateTo]);
+
+  const handleSelectOps = useCallback(
+    (tab: OpsTabId) => {
+      navigateTo('ops', tab);
+    },
+    [navigateTo],
+  );
+
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -221,9 +325,14 @@ export function App() {
         !isPaletteOpenRef.current &&
         !isEditableElement(e.target)
       ) {
+        e.preventDefault();
         if (searchInputRef.current) {
-          e.preventDefault();
           searchInputRef.current.focus();
+        } else {
+          navigateTo('apps');
+          window.setTimeout(() => {
+            searchInputRef.current?.focus();
+          }, 0);
         }
       }
     };
@@ -232,7 +341,7 @@ export function App() {
     return () => {
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
-  }, []);
+  }, [navigateTo]);
 
   const handleToggleGroup = useCallback(
     (groupId: string) => {
@@ -249,7 +358,10 @@ export function App() {
       groups.map((g) => g.id),
       false,
     );
-  }, [services.data, setAllGroupsCollapsed]);
+    if (activeView !== 'apps') {
+      navigateTo('apps');
+    }
+  }, [services.data, setAllGroupsCollapsed, activeView, navigateTo]);
 
   const handleCollapseAll = useCallback(() => {
     const groups = services.data?.groups ?? [];
@@ -257,7 +369,10 @@ export function App() {
       groups.map((g) => g.id),
       true,
     );
-  }, [services.data, setAllGroupsCollapsed]);
+    if (activeView !== 'apps') {
+      navigateTo('apps');
+    }
+  }, [services.data, setAllGroupsCollapsed, activeView, navigateTo]);
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -266,9 +381,17 @@ export function App() {
     });
   }, [refreshAll]);
 
+  const handleLandingChange = useCallback(
+    (next: LandingPreference) => {
+      setLandingPreference(next);
+    },
+    [setLandingPreference],
+  );
+
   useEffect(() => {
     const handlePopState = () => {
       const next = parseRoute(window.location.pathname);
+      setHasExplicitNav(true);
       setActiveView(next.view);
       setActiveOpsTab(next.opsTab);
     };
@@ -284,7 +407,7 @@ export function App() {
     }
     const userCanAccessOps = me.data.canViewTelemetry === true || me.data.isAdmin === true;
     if (!userCanAccessOps && activeView === 'ops') {
-      setActiveView('dashboard');
+      setActiveView('home');
       setActiveOpsTab('vitals');
       if (window.location.pathname !== '/') {
         window.history.replaceState(null, '', '/');
@@ -300,22 +423,29 @@ export function App() {
     }
   }, [authStatus, me.data, activeView, activeOpsTab]);
 
-  const handleSelectDashboard = useCallback(() => {
-    setActiveView('dashboard');
-    const nextPath = buildRoutePath('dashboard', 'vitals');
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState(null, '', nextPath);
+  const canAccessOps = me.data?.canViewTelemetry === true || me.data?.isAdmin === true;
+  const effectiveView: WorkspaceView = useMemo(() => {
+    if (activeView === 'ops') {
+      return canAccessOps ? 'ops' : hasHomeWidgets ? 'home' : 'apps';
     }
-  }, []);
+    if (activeView === 'apps') {
+      return 'apps';
+    }
+    // activeView === 'home'
+    if (!hasHomeWidgets) {
+      return 'apps';
+    }
+    if (!hasExplicitNav && landingPreference === 'apps') {
+      return 'apps';
+    }
+    return 'home';
+  }, [activeView, canAccessOps, hasHomeWidgets, hasExplicitNav, landingPreference]);
 
-  const handleSelectOps = useCallback((tab: OpsTabId) => {
-    setActiveOpsTab(tab);
-    setActiveView('ops');
-    const nextPath = buildRoutePath('ops', tab);
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState(null, '', nextPath);
-    }
-  }, []);
+  const effectiveOpsTab: OpsTabId = me.data?.isAdmin ? activeOpsTab : 'vitals';
+
+  useEffect(() => {
+    document.title = formatDocumentTitle(services.data?.title, effectiveView, effectiveOpsTab);
+  }, [services.data?.title, effectiveView, effectiveOpsTab]);
 
   const overallOpsStatus = useMemo(() => {
     if (!me.data?.isAdmin) {
@@ -367,7 +497,10 @@ export function App() {
                 style={{ color: 'var(--ct-status-error)' }}
                 aria-hidden="true"
               />
-              <h1 style={{ color: 'var(--ct-text-primary)' }} className="text-base font-semibold">
+              <h1
+                style={{ color: 'var(--ct-text-primary)' }}
+                className="text-[18.5px] font-semibold"
+              >
                 Unable to reach Clocktower API
               </h1>
             </div>
@@ -375,14 +508,10 @@ export function App() {
               {authError.message || 'An unexpected error occurred while loading your session.'}
             </p>
             <div>
-              <button
-                type="button"
-                onClick={() => void retryAuth()}
-                className="ct-btn-primary inline-flex cursor-pointer items-center gap-2 px-4 py-2 text-sm"
-              >
+              <Button variant="primary" size="md" onClick={() => void retryAuth()}>
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 Retry
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -392,42 +521,35 @@ export function App() {
     return (
       <div data-ct-shell="" aria-busy="true" aria-label="Loading Clocktower">
         <div className="ct-layout-grid">
-          {/* Tower Loading Skeleton */}
           <aside className="ct-tower" aria-hidden="true">
-            <div className="flex items-center justify-between border-b border-[var(--ct-border-subtle)] px-5 py-3">
-              <div className="ct-skeleton h-4 w-24" />
-              <div className="ct-skeleton h-7 w-7" />
+            <div className="flex items-center justify-between border-b border-[var(--ct-border-subtle)] px-4 py-3">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9 w-9" />
             </div>
-            <div className="flex items-center gap-4 px-5 py-4">
-              <div
-                style={{ borderColor: 'var(--ct-border-subtle)' }}
-                className="h-[76px] w-[76px] shrink-0 rounded-full border"
-              />
-              <div className="flex flex-1 flex-col gap-2">
-                <div className="ct-skeleton h-8 w-28" />
-                <div className="ct-skeleton h-3 w-24" />
-                <div className="ct-skeleton h-3.5 w-32" />
+            <div className="hidden flex-col gap-3 px-4 py-4 lg:flex">
+              <div className="flex items-center gap-3">
+                <div
+                  style={{ borderColor: 'var(--ct-border-subtle)' }}
+                  className="h-[60px] w-[60px] shrink-0 rounded-full border"
+                />
+                <div className="flex flex-1 flex-col gap-2">
+                  <Skeleton className="h-7 w-24" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
               </div>
+              <Skeleton className="h-5 w-36" />
             </div>
-            <div className="border-t border-[var(--ct-border-subtle)] px-5 py-3">
-              <div className="ct-skeleton h-6 w-full" />
-            </div>
-            <div className="flex flex-col gap-3.5 border-t border-[var(--ct-border-subtle)] px-5 py-4">
-              <div className="ct-skeleton h-7 w-full" />
-              <div className="ct-skeleton h-6 w-full" />
-              <div className="ct-skeleton h-3 w-full" />
+            <div className="flex gap-2 px-3 py-2 lg:flex-col">
+              <Skeleton className="h-9 w-20 lg:w-full" />
+              <Skeleton className="h-9 w-20 lg:w-full" />
             </div>
           </aside>
 
-          {/* Courtyard Loading Skeleton */}
           <main className="ct-courtyard" aria-hidden="true">
             <div className="ct-courtyard-inner">
               <div className="flex items-center justify-between border-b border-[var(--ct-border-subtle)] pb-3">
-                <div className="flex gap-3">
-                  <div className="ct-skeleton h-5 w-16" />
-                  <div className="ct-skeleton h-5 w-24" />
-                </div>
-                <div className="ct-skeleton h-8 w-52" />
+                <Skeleton className="h-6 w-24" />
+                <Skeleton className="h-9 w-28" />
               </div>
               <div className="ct-grid-standard">
                 {Array.from({ length: 6 }, (_, idx) => (
@@ -441,11 +563,11 @@ export function App() {
                     className="flex flex-col gap-2.5 border p-3.5"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="ct-skeleton h-9 w-9 shrink-0" />
-                      <div className="ct-skeleton h-4 w-28" />
+                      <Skeleton className="h-9 w-9 shrink-0" />
+                      <Skeleton className="h-4 w-28" />
                     </div>
-                    <div className="ct-skeleton h-3 w-full" />
-                    <div className="ct-skeleton h-3 w-2/3" />
+                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="h-3 w-2/3" />
                   </div>
                 ))}
               </div>
@@ -460,38 +582,46 @@ export function App() {
     return null;
   }
 
-  const canAccessOps = me.data.canViewTelemetry === true || me.data.isAdmin === true;
-  const effectiveView: WorkspaceView = canAccessOps ? activeView : 'dashboard';
+  const getWidgetTemplate = (id: WidgetId): WidgetData['template'] | undefined => {
+    if (id === 'weather' || id === 'media') {
+      return undefined;
+    }
+    return homeWidgetsById.get(id)?.template;
+  };
 
-  const renderSidebarWidget = (id: WidgetId) => {
+  const renderHomeWidget = (id: WidgetId) => {
     switch (id) {
       case 'weather':
         return (
-          <WeatherWidget
-            weather={weather.data}
-            isLoading={weather.isLoading}
-            isStale={weather.isStale}
-            error={weather.error}
-            unit={weatherPrefs.unit}
-            onToggleUnit={weatherPrefs.toggleUnit}
-            locationMode={weatherPrefs.locationMode}
-            hasBrowserCoords={weatherPrefs.hasBrowserCoords}
-            isLocating={weatherPrefs.isLocating}
-            locationError={weatherPrefs.locationError}
-            onRequestBrowserLocation={weatherPrefs.requestBrowserLocation}
-          />
+          <div className="ct-widget-card-courtyard h-full">
+            <WeatherWidget
+              weather={weather.data}
+              isLoading={weather.isLoading}
+              isStale={weather.isStale}
+              error={weather.error}
+              unit={weatherPrefs.unit}
+              onToggleUnit={weatherPrefs.toggleUnit}
+              locationMode={weatherPrefs.locationMode}
+              hasBrowserCoords={weatherPrefs.hasBrowserCoords}
+              isLocating={weatherPrefs.isLocating}
+              locationError={weatherPrefs.locationError}
+              onRequestBrowserLocation={weatherPrefs.requestBrowserLocation}
+            />
+          </div>
         );
       case 'media':
         return (
-          <MediaStrip
-            media={mediaHighlights.data}
-            isLoading={mediaHighlights.isLoading}
-            isStale={mediaHighlights.isStale}
-            error={mediaHighlights.error}
-          />
+          <div className="ct-widget-card-courtyard h-full">
+            <MediaStrip
+              media={mediaHighlights.data}
+              isLoading={mediaHighlights.isLoading}
+              isStale={mediaHighlights.isStale}
+              error={mediaHighlights.error}
+            />
+          </div>
         );
       default: {
-        const customWidget = sidebarWidgetsById.get(id);
+        const customWidget = homeWidgetsById.get(id);
         if (!customWidget) {
           return null;
         }
@@ -499,7 +629,7 @@ export function App() {
         return (
           <WidgetCard
             widget={customWidget}
-            variant="sidebar"
+            variant="courtyard"
             isBlurred={isBlurred}
             onToggleReveal={handleToggleWidgetReveal}
           />
@@ -511,82 +641,64 @@ export function App() {
   return (
     <div data-ct-shell="" data-ct-privacy-mode={privacyMode ? 'true' : 'false'}>
       <div className="ct-layout-grid">
-        {/* Left Architectural Column — Clock & Modular Personal Widget Rail */}
-        <aside className="ct-tower" aria-label="Clocktower Widgets">
-          <div className="ct-tower-body">
-            <div className="flex flex-col">
-              <Hero
-                me={me.data}
-                dashboardTitle={services.data?.title}
-                onOpenCommandPalette={() => setIsPaletteOpen(true)}
-                onRefresh={handleRefresh}
-                isRefreshing={isRefreshing}
-                privacyMode={privacyMode}
-                onTogglePrivacyMode={handleTogglePrivacyMode}
-                viewSwitcher={
-                  canAccessOps ? (
-                    <ViewSwitcher
-                      activeView={effectiveView}
-                      activeOpsTab={activeOpsTab}
-                      isAdmin={me.data.isAdmin}
-                      opsStatus={overallOpsStatus}
-                      onSelectDashboard={handleSelectDashboard}
-                      onSelectOps={handleSelectOps}
-                    />
-                  ) : undefined
-                }
-              />
+        {/* Slim Persistent Left Tower Rail (compact sticky top bar on <1024px) */}
+        <aside className="ct-tower" aria-label="Clocktower Navigation">
+          <Hero
+            me={me.data}
+            activeView={effectiveView}
+            showHomeNav={showHomeNav}
+            canAccessOps={canAccessOps}
+            opsStatus={overallOpsStatus}
+            onSelectHome={handleSelectHome}
+            onSelectApps={handleSelectApps}
+            onSelectOps={() => handleSelectOps('vitals')}
+            onOpenCommandPalette={() => setIsPaletteOpen(true)}
+            onRefresh={handleRefresh}
+            isRefreshing={isRefreshing}
+            privacyMode={privacyMode}
+            onTogglePrivacyMode={handleTogglePrivacyMode}
+            onOpenCustomizeWidgets={() => setIsCustomizeOpen(true)}
+            landingPreference={landingPreference}
+            onChangeLandingPreference={handleLandingChange}
+          />
 
-              {/* Recessed Command Palette Trigger Bar */}
-              <div
-                style={{ borderColor: 'var(--ct-border-subtle)' }}
-                className="hidden border-t px-5 py-3 md:block"
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsPaletteOpen(true)}
-                  aria-label="Open command palette"
-                  className="ct-command-trigger flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs"
+          {/* Recessed Command Palette Trigger Bar (desktop rail) */}
+          <div
+            style={{ borderColor: 'var(--ct-border-subtle)' }}
+            className="mt-auto hidden border-t px-3 py-3 lg:block"
+          >
+            <button
+              type="button"
+              onClick={() => setIsPaletteOpen(true)}
+              aria-label="Open command palette"
+              className="ct-command-trigger flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs"
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <span
+                  data-ct-mono=""
+                  aria-hidden="true"
+                  style={{ color: 'var(--ct-accent-primary)' }}
+                  className="font-semibold"
                 >
-                  <span className="inline-flex min-w-0 items-center gap-2">
-                    <span
-                      data-ct-mono=""
-                      aria-hidden="true"
-                      style={{ color: 'var(--ct-accent-primary)' }}
-                      className="font-semibold"
-                    >
-                      &gt;
-                    </span>
-                    <span className="truncate">Command palette...</span>
-                  </span>
-                  <kbd className="ct-kbd shrink-0 px-1.5 py-0.5 text-[10px] leading-none">⌘K</kbd>
-                </button>
-              </div>
-            </div>
-
-            <div className="ct-tower-widgets-col">
-              <WidgetRail
-                widgetOrder={widgetOrder}
-                enabledWidgets={enabledWidgets}
-                catalog={widgetCatalog}
-                onToggleWidget={toggleWidget}
-                onMoveWidget={moveWidget}
-                onResetWidgets={resetWidgets}
-                renderWidget={renderSidebarWidget}
-              />
-            </div>
+                  &gt;
+                </span>
+                <span className="truncate">Search...</span>
+              </span>
+              <kbd className="ct-kbd shrink-0 px-1.5 py-0.5 text-[11px] leading-none">⌘K</kbd>
+            </button>
           </div>
         </aside>
 
-        {/* Right Fluid Workspace Canvas — Dashboard Services or Unified System & Ops Hub */}
+        {/* Fluid Right Workspace Canvas: Home, Apps, or System & Ops */}
         <main className="ct-courtyard">
           <div className="ct-courtyard-inner">
             {effectiveView === 'ops' && canAccessOps ? (
               <OpsWorkspace
                 isAdmin={me.data.isAdmin}
-                activeTab={activeOpsTab}
+                activeTab={effectiveOpsTab}
                 onSelectTab={handleSelectOps}
-                onBackToDashboard={handleSelectDashboard}
+                onBackToDashboard={showHomeNav ? handleSelectHome : handleSelectApps}
+                backLabel={showHomeNav ? 'Home' : 'Apps'}
                 telemetry={telemetry.data}
                 telemetryLoading={telemetry.isLoading}
                 telemetryStale={telemetry.isStale}
@@ -606,59 +718,65 @@ export function App() {
                 shortcuts={adminShortcuts.data?.shortcuts ?? []}
                 onTriggerUpdatesRefresh={triggerUpdatesRefresh}
               />
+            ) : effectiveView === 'home' ? (
+              <HomeWorkspace
+                pinnedServices={pinnedServices}
+                canPinMore={canPinMore}
+                onToggleFavorite={toggleFavorite}
+                containerLogsUrlTemplate={
+                  me.data.isAdmin ? adminShortcuts.data?.containerLogsUrlTemplate : undefined
+                }
+                serviceWidgetsById={serviceWidgetsById}
+                widgetsLoading={widgets.isLoading}
+                revealedWidgets={revealedWidgets}
+                onToggleWidgetReveal={handleToggleWidgetReveal}
+                visibleWidgetIds={visibleHomeWidgetIds}
+                getWidgetTemplate={getWidgetTemplate}
+                renderWidget={renderHomeWidget}
+                onOpenCustomize={() => setIsCustomizeOpen(true)}
+                onNavigateApps={handleSelectApps}
+              />
             ) : (
-              <>
-                <WidgetRegion
-                  placement="top"
-                  widgets={topWidgets}
-                  revealedWidgets={revealedWidgets}
-                  onToggleReveal={handleToggleWidgetReveal}
-                />
-                <ServiceLauncher
-                  servicesData={services.data}
-                  isLoading={services.isLoading}
-                  isStale={services.isStale}
-                  error={services.error}
-                  onRetry={() => void services.refetch()}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  searchInputRef={searchInputRef}
-                  expandedGroups={expandedGroups}
-                  onToggleGroup={handleToggleGroup}
-                  onExpandAll={handleExpandAll}
-                  onCollapseAll={handleCollapseAll}
-                  favorites={favorites}
-                  canPinMore={canPinMore}
-                  onToggleFavorite={toggleFavorite}
-                  containerLogsUrlTemplate={
-                    me.data.isAdmin ? adminShortcuts.data?.containerLogsUrlTemplate : undefined
-                  }
-                  serviceWidgetsById={serviceWidgetsById}
-                  widgetsLoading={widgets.isLoading}
-                  revealedWidgets={revealedWidgets}
-                  onToggleWidgetReveal={handleToggleWidgetReveal}
-                  aboveGroupsSlot={
-                    <WidgetRegion
-                      placement="above-groups"
-                      widgets={aboveGroupsWidgets}
-                      revealedWidgets={revealedWidgets}
-                      onToggleReveal={handleToggleWidgetReveal}
-                    />
-                  }
-                  belowGroupsSlot={
-                    <WidgetRegion
-                      placement="below-groups"
-                      widgets={belowGroupsWidgets}
-                      revealedWidgets={revealedWidgets}
-                      onToggleReveal={handleToggleWidgetReveal}
-                    />
-                  }
-                />
-              </>
+              <ServiceLauncher
+                servicesData={services.data}
+                isLoading={services.isLoading}
+                isStale={services.isStale}
+                error={services.error}
+                onRetry={() => void services.refetch()}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchInputRef={searchInputRef}
+                expandedGroups={expandedGroups}
+                onToggleGroup={handleToggleGroup}
+                onExpandAll={handleExpandAll}
+                onCollapseAll={handleCollapseAll}
+                showQuickLaunch={!showHomeNav}
+                favorites={favorites}
+                canPinMore={canPinMore}
+                onToggleFavorite={toggleFavorite}
+                containerLogsUrlTemplate={
+                  me.data.isAdmin ? adminShortcuts.data?.containerLogsUrlTemplate : undefined
+                }
+                serviceWidgetsById={serviceWidgetsById}
+                widgetsLoading={widgets.isLoading}
+                revealedWidgets={revealedWidgets}
+                onToggleWidgetReveal={handleToggleWidgetReveal}
+              />
             )}
           </div>
         </main>
       </div>
+
+      <WidgetCustomizeModal
+        open={isCustomizeOpen}
+        onOpenChange={setIsCustomizeOpen}
+        widgetOrder={widgetOrder}
+        enabledWidgets={enabledWidgets}
+        catalog={widgetCatalog}
+        onToggleWidget={toggleWidget}
+        onMoveWidget={moveWidget}
+        onResetWidgets={resetWidgets}
+      />
 
       <CommandPalette
         isOpen={isPaletteOpen}
@@ -670,7 +788,9 @@ export function App() {
         onRefreshNow={handleRefresh}
         adminShortcuts={me.data.isAdmin ? (adminShortcuts.data?.shortcuts ?? []) : undefined}
         activeView={effectiveView}
-        onSelectDashboard={canAccessOps ? handleSelectDashboard : undefined}
+        showHomeNav={showHomeNav}
+        onSelectHome={handleSelectHome}
+        onSelectApps={handleSelectApps}
         onSelectOps={canAccessOps ? handleSelectOps : undefined}
         privacyMode={privacyMode}
         onTogglePrivacyMode={handleTogglePrivacyMode}

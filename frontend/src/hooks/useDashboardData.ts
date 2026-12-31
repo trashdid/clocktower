@@ -27,6 +27,7 @@ import type {
   WidgetsResponse,
 } from '../api/types';
 import { clearAuthLoopGuard, handleUnauthorized, type AuthResolution } from '../auth/authSession';
+import type { WorkspaceView } from '../utils/routes';
 import { usePollingQuery, type UsePollingQueryResult } from './usePollingQuery';
 
 export const SERVICES_POLL_INTERVAL_MS = 15_000;
@@ -61,7 +62,7 @@ export interface DashboardDataResult {
 
 export interface UseDashboardDataOptions {
   weatherCoords?: { lat: number; lon: number } | null;
-  activeView?: 'dashboard' | 'ops';
+  activeView?: WorkspaceView;
 }
 
 export function useDashboardData(options?: UseDashboardDataOptions): DashboardDataResult {

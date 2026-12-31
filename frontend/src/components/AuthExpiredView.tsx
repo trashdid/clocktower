@@ -48,7 +48,7 @@ export function AuthExpiredView({ resolution, onRetry, isRetrying = false }: Aut
             <p
               data-ct-mono=""
               style={{ color: 'var(--ct-accent-primary)' }}
-              className="text-[10px] font-medium tracking-[0.16em] uppercase"
+              className="text-[11px] font-medium tracking-[0.14em] uppercase"
             >
               {kicker}
             </p>

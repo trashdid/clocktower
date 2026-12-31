@@ -120,7 +120,7 @@ export function AdminBackupsPanel({
               <h3
                 data-ct-mono=""
                 style={{ color: 'var(--ct-status-error)' }}
-                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
               >
                 Backup Errors ({backups.errors.length})
               </h3>
@@ -155,7 +155,7 @@ export function AdminBackupsPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 Nightly Restic
               </span>
@@ -166,7 +166,7 @@ export function AdminBackupsPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 Last Run
               </span>
@@ -194,7 +194,7 @@ export function AdminBackupsPanel({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] tracking-[0.08em] uppercase"
+                className="text-[11px] tracking-[0.06em] uppercase"
               >
                 Weekly Verify Drill
               </span>
@@ -220,7 +220,7 @@ export function AdminBackupsPanel({
               <h3
                 data-ct-mono=""
                 style={{ color: 'var(--ct-status-error)' }}
-                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
               >
                 Backup Errors ({backups.errors.length})
               </h3>
@@ -257,7 +257,7 @@ export function AdminBackupsPanel({
                   <h3
                     data-ct-mono=""
                     style={{ color: 'var(--ct-text-muted)' }}
-                    className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                    className="text-[11.5px] font-medium tracking-[0.12em] uppercase"
                   >
                     Repositories ({backups.repositories.length})
                   </h3>
@@ -316,7 +316,7 @@ export function AdminBackupsPanel({
                             color: 'var(--ct-accent-tertiary)',
                             borderRadius: 'var(--ct-radius-sm)',
                           }}
-                          className="shrink-0 border px-1.5 py-0.5 text-[10px] uppercase"
+                          className="shrink-0 border px-1.5 py-0.5 text-[11px] uppercase"
                         >
                           {repo.tier}
                         </span>
@@ -355,7 +355,7 @@ export function AdminBackupsPanel({
                         </span>
                         <span
                           style={{ color: 'var(--ct-text-muted)' }}
-                          className="text-[10px] uppercase"
+                          className="text-[11px] uppercase"
                         >
                           Size
                         </span>
@@ -367,7 +367,7 @@ export function AdminBackupsPanel({
                           </span>
                           <span
                             style={{ color: 'var(--ct-text-muted)' }}
-                            className="text-[10px] uppercase"
+                            className="text-[11px] uppercase"
                           >
                             Snapshots
                           </span>

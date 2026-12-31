@@ -141,6 +141,32 @@ describe('components/CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
+  it('closes on window Escape when focus is outside the dialog without double-calling onClose', () => {
+    const onClose = vi.fn();
+
+    render(
+      <CommandPalette
+        isOpen
+        onClose={onClose}
+        groups={GROUPS}
+        me={ME}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        onRefreshNow={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Command palette' });
+
+    // Inside dialog: called exactly once (window listener respects defaultPrevented)
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Outside dialog on window: closes reliably even before focus moves inside
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it('executes dashboard quick actions and restores focus to previous element on close', () => {
     vi.useFakeTimers();
     const onExpandAll = vi.fn();
@@ -278,7 +304,7 @@ describe('components/CommandPalette', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('option', { name: /Switch to Dashboard/i }));
+    fireEvent.click(screen.getByRole('option', { name: /Switch to Home/i }));
     expect(onSelectDashboard).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('option', { name: /Security & IPS Monitor/i }));

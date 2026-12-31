@@ -25,11 +25,11 @@ describe('components/Hero', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders masthead, chronometer dial, greeting, displayName, username, email, and sets document.title', () => {
+  it('renders slim masthead, chronometer dial, greeting h1, username, and avatar menu trigger', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 4, 10, 9, 15, 0));
 
-    const { rerender } = render(<Hero me={makeMe()} dashboardTitle="Homelab" />);
+    const { rerender } = render(<Hero me={makeMe()} />);
 
     const hero = document.querySelector('[data-ct-hero]');
     expect(hero).not.toBeNull();
@@ -41,13 +41,10 @@ describe('components/Hero', () => {
       'Good morning, Alex Mercer',
     );
     expect(screen.getByText('@alex')).toBeInTheDocument();
-    expect(screen.getByText('alex@example.com')).toBeInTheDocument();
-    expect(document.title).toBe('Homelab — Dashboard');
+    expect(document.querySelector('[data-ct-account-menu]')).not.toBeNull();
 
-    rerender(<Hero me={makeMe({ displayName: '', email: null })} dashboardTitle="" />);
-
+    rerender(<Hero me={makeMe({ displayName: '', email: null })} />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Good morning, alex');
-    expect(document.title).toBe('Clocktower');
   });
 
   it('renders avatar img and falls back to initials badge on image error with ok status dot', () => {
@@ -85,16 +82,38 @@ describe('components/Hero', () => {
     expect(clearIntervalSpy).toHaveBeenCalled();
   });
 
-  it('renders provider-agnostic profileUrl/signOutUrl and omits null or XSS-unsafe URLs', () => {
-    const { rerender } = render(<Hero me={makeMe()} />);
+  it('exposes Refresh, Privacy Mode, Customize Widgets, Profile, and Sign out inside Avatar Account Menu with safe URL checks', () => {
+    const onRefresh = vi.fn();
+    const onTogglePrivacyMode = vi.fn();
+    const onOpenCustomizeWidgets = vi.fn();
 
-    const profileLink = screen.getByRole('link', { name: 'Profile' });
+    const { rerender } = render(
+      <Hero
+        me={makeMe()}
+        onRefresh={onRefresh}
+        onTogglePrivacyMode={onTogglePrivacyMode}
+        onOpenCustomizeWidgets={onOpenCustomizeWidgets}
+      />,
+    );
+
+    // Open Radix dropdown menu via pointerDown/keyDown
+    const trigger = screen.getByRole('button', { name: 'Account menu for Alex Mercer' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+
+    const profileLink = screen.getByRole('menuitem', { name: 'Profile' });
     expect(profileLink).toHaveAttribute('href', 'https://idp.example.com/user');
     expect(profileLink).toHaveAttribute('target', '_blank');
     expect(profileLink).toHaveAttribute('rel', 'noopener noreferrer');
 
-    const signOutLink = screen.getByRole('link', { name: 'Sign out' });
+    const signOutLink = screen.getByRole('menuitem', { name: 'Sign out' });
     expect(signOutLink).toHaveAttribute('href', '/auth/logout');
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Refresh dashboard' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Customize Widgets' }));
+    expect(onOpenCustomizeWidgets).toHaveBeenCalledTimes(1);
 
     rerender(
       <Hero
@@ -108,22 +127,63 @@ describe('components/Hero', () => {
 
     expect(screen.queryByRole('img', { name: 'Alex Mercer' })).toBeNull();
     expect(screen.getByText('AM')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Profile' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Sign out' })).toBeNull();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Account menu for Alex Mercer' }), {
+      key: 'Enter',
+    });
+    expect(screen.queryByRole('menuitem', { name: 'Profile' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
   });
 
-  it('wires refresh button and mobile command palette trigger', () => {
-    const onRefresh = vi.fn();
+  it('renders RBAC-gated primary navigation (Home / Apps / System & Ops) and mobile command trigger', () => {
+    const onSelectHome = vi.fn();
+    const onSelectApps = vi.fn();
+    const onSelectOps = vi.fn();
     const onOpenCommandPalette = vi.fn();
 
-    render(
-      <Hero me={makeMe()} onRefresh={onRefresh} onOpenCommandPalette={onOpenCommandPalette} />,
+    const { rerender } = render(
+      <Hero
+        me={makeMe()}
+        activeView="home"
+        showHomeNav
+        canAccessOps={false}
+        onSelectHome={onSelectHome}
+        onSelectApps={onSelectApps}
+        onSelectOps={onSelectOps}
+        onOpenCommandPalette={onOpenCommandPalette}
+      />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh dashboard' }));
-    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-ct-nav-item="home"]')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(document.querySelector('[data-ct-nav-item="apps"]')).not.toBeNull();
+    expect(document.querySelector('[data-ct-nav-item="ops"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apps' }));
+    expect(onSelectApps).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open command palette' }));
     expect(onOpenCommandPalette).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Hero
+        me={makeMe({ isAdmin: true, canViewTelemetry: true })}
+        activeView="ops"
+        showHomeNav={false}
+        canAccessOps
+        opsStatus="warn"
+        onSelectHome={onSelectHome}
+        onSelectApps={onSelectApps}
+        onSelectOps={onSelectOps}
+      />,
+    );
+
+    expect(document.querySelector('[data-ct-nav-item="home"]')).toBeNull();
+    expect(document.querySelector('[data-ct-nav-item="ops"]')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 });

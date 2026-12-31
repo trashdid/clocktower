@@ -62,8 +62,19 @@ function attachErrorTracker(page: Page): ErrorTracker {
 }
 
 interface BrowserCssGlobals {
-  document: { documentElement: unknown };
-  getComputedStyle: (el: unknown) => { getPropertyValue: (prop: string) => string };
+  document: {
+    documentElement: { scrollWidth: number };
+    querySelectorAll: (selector: string) => Iterable<unknown>;
+  };
+  innerWidth: number;
+  getComputedStyle: (el: unknown) => {
+    getPropertyValue: (prop: string) => string;
+    display: string;
+    visibility: string;
+    opacity: string;
+    colorScheme: string;
+    gridTemplateColumns: string;
+  };
 }
 
 async function readRootCssVariable(page: Page, variableName: string): Promise<string> {
@@ -75,6 +86,71 @@ async function readRootCssVariable(page: Page, variableName: string): Promise<st
       .trim()
       .toLowerCase();
   }, variableName);
+}
+
+async function assertNoHorizontalOverflow(page: Page, contextLabel: string): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const g = globalThis as unknown as BrowserCssGlobals;
+    return {
+      scrollWidth: g.document.documentElement.scrollWidth,
+      innerWidth: g.innerWidth,
+    };
+  });
+  expect(
+    metrics.scrollWidth,
+    `Horizontal overflow on ${contextLabel}: scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`,
+  ).toBeLessThanOrEqual(metrics.innerWidth);
+}
+
+async function auditHitTargets(page: Page, minSize: number, contextLabel: string): Promise<void> {
+  const offenders = await page.evaluate((threshold) => {
+    const g = globalThis as unknown as BrowserCssGlobals;
+    const bad: Array<{ tag: string; label: string; w: number; h: number }> = [];
+    const nodes = g.document.querySelectorAll(
+      'button, a[href], input:not([type="checkbox"]), [role="tab"]',
+    );
+    for (const rawNode of nodes) {
+      const el = rawNode as {
+        tagName: string;
+        getBoundingClientRect: () => { width: number; height: number };
+        getAttribute: (name: string) => string | null;
+        textContent: string | null;
+        closest: (sel: string) => unknown;
+      };
+      // Skip sr-only, hidden, or unrendered controls
+      if (el.closest('[hidden]') || el.closest('.sr-only')) {
+        continue;
+      }
+      const style = g.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        continue;
+      }
+      if (rect.width < threshold - 0.5 || rect.height < threshold - 0.5) {
+        const label = (
+          el.getAttribute('aria-label') ||
+          el.textContent?.trim() ||
+          el.getAttribute('title') ||
+          ''
+        ).slice(0, 40);
+        bad.push({
+          tag: el.tagName.toLowerCase(),
+          label,
+          w: Math.round(rect.width * 10) / 10,
+          h: Math.round(rect.height * 10) / 10,
+        });
+      }
+    }
+    return bad;
+  }, minSize);
+
+  expect(
+    offenders,
+    `Undersized interactive targets (<${minSize}px) on ${contextLabel}: ${JSON.stringify(offenders)}`,
+  ).toEqual([]);
 }
 
 test.describe.serial('Clocktower End-to-End Verification', () => {
@@ -113,7 +189,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     }
   });
 
-  test('Scenario 1 — Admin Persona (alice): widget sidebar, pinning, masthead dropdown & merged System/Ops tabs + refresh cooldown', async ({
+  test('Scenario 1 — Admin Persona (alice): slim rail, Home/Apps split, pinning, avatar menu & System/Ops tabs + refresh cooldown', async ({
     browser,
   }) => {
     if (!mockServer) {
@@ -145,7 +221,10 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       },
     });
 
-    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const context = await browser.newContext({
+      extraHTTPHeaders: ALICE_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const page = await context.newPage();
     const errors = attachErrorTracker(page);
     const aliceRequests: string[] = [];
@@ -154,10 +233,11 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     try {
       await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
 
-      // Smart polling: zero /api/v1/telemetry requests while on Dashboard
+      // Smart polling: zero /api/v1/telemetry requests while on Home
       expect(aliceRequests.filter((u) => u.includes('/api/v1/telemetry'))).toEqual([]);
+      await expect(page).toHaveTitle(/— Home$/);
 
-      // Tower Hero, Chronometer SVG & Personal Widget Rail (Weather, Personal Media, Pinned)
+      // Slim Left Tower Hero, Chronometer SVG & Home Workspace
       const shell = page.locator('[data-ct-shell]');
       await expect(shell).toBeVisible();
       await expect(shell).toHaveAttribute('data-ct-privacy-mode', 'false');
@@ -170,7 +250,8 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.locator('[data-ct-privacy-toggle]').click();
       await expect(shell).toHaveAttribute('data-ct-privacy-mode', 'true');
 
-      await expect(page.locator('[data-ct-widget-rail]')).toBeVisible();
+      await expect(page.locator('[data-ct-home-view]')).toBeVisible();
+      await expect(page.locator('[data-ct-widget-canvas]')).toBeVisible();
 
       const weather = page.locator('[data-ct-weather-widget]');
       await expect(weather).toBeVisible();
@@ -180,8 +261,8 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(mediaStrip).toBeVisible();
       await expect(mediaStrip).toContainText('42.5h');
 
-      // Customize sidebar widgets (hide Weather, then reset defaults)
-      await page.getByRole('button', { name: 'Customize sidebar widgets' }).click();
+      // Customize widgets (hide Weather, then reset defaults)
+      await page.getByRole('button', { name: 'Customize widgets' }).click();
       const customizeModal = page.locator('[data-ct-widget-customize-modal]');
       await expect(customizeModal).toBeVisible();
       await customizeModal.getByRole('checkbox', { name: 'Show Weather widget' }).click();
@@ -191,13 +272,19 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await customizeModal.getByRole('button', { name: 'Done' }).click();
       await expect(customizeModal).toBeHidden();
 
-      // Unified service groups (Media + Cloud & Storage including admin-only restic-browser)
+      // Navigate to Apps catalog via primary rail nav
+      await page.locator('[data-ct-nav-item="apps"]').click();
+      await expect(page).toHaveURL(/\/apps$/);
+      await expect(page).toHaveTitle(/— Apps$/);
+
       await expect(page.locator('[data-ct-service-groups]')).toBeVisible();
       const jellyfinCard = page.locator(
         '[data-ct-service-groups] [data-ct-service-card="jellyfin"]',
       );
       await expect(jellyfinCard).toBeVisible();
       await expect(jellyfinCard).toHaveAttribute('data-ct-card-density', 'standard');
+      // Healthy cards omit status badge clutter
+      await expect(jellyfinCard.locator('[data-ct-status]')).toHaveCount(0);
       await expect(page.locator('[data-ct-service-card="restic-browser"]')).toBeVisible();
 
       // Templated admin container log deep-link renders on cards with container field
@@ -209,14 +296,12 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
         'https://logs.home.example.test/container/jellyfin',
       );
 
-      // Pin Jellyfin to Quick Launch favorites row
+      // Pin Jellyfin -> appears on Home Quick Launch
+      await jellyfinCard.hover();
       await page
         .locator('[data-ct-service-groups] [data-ct-pin-service="jellyfin"]')
         .first()
         .click();
-      const quickLaunch = page.locator('[data-ct-quick-launch]');
-      await expect(quickLaunch).toBeVisible();
-      await expect(quickLaunch.locator('[data-ct-service-card="jellyfin"]')).toBeVisible();
 
       // Standard / Compact card density toggle
       const densityGroup = page.getByRole('group', { name: /card density/i });
@@ -232,15 +317,19 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await artcraftGroup.locator('button[aria-expanded="false"]').click();
       await expect(artcraftGroup.locator('[data-ct-service-card]')).toHaveCount(16);
 
-      // Reload verifies Quick Launch, expanded ArtCraft collapse override, and Privacy Mode persist
+      // Reload verifies Privacy Mode & ArtCraft collapse override persist on /apps
       await page.reload({ waitUntil: 'networkidle' });
       await expect(page.locator('[data-ct-shell]')).toHaveAttribute('data-ct-privacy-mode', 'true');
       await expect(
-        page.locator('[data-ct-quick-launch] [data-ct-service-card="jellyfin"]'),
-      ).toBeVisible();
-      await expect(
         page.locator('[data-ct-group="artcraft-creative-suite"] [data-ct-service-card]'),
       ).toHaveCount(16);
+
+      // Go to Home -> Quick Launch shows pinned Jellyfin
+      await page.locator('[data-ct-nav-item="home"]').click();
+      await expect(
+        page.locator('[data-ct-quick-launch] [data-ct-service-card="jellyfin"]'),
+      ).toBeVisible();
+
       // Turn Privacy Mode back off
       await page.locator('[data-ct-privacy-toggle]').click();
       await expect(page.locator('[data-ct-shell]')).toHaveAttribute(
@@ -260,34 +349,33 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.keyboard.press('Escape');
       await expect(palette).toBeHidden();
 
-      // Switch to unified System & Ops view via Clocktower masthead dropdown -> starts telemetry fetch
+      // Switch to unified System & Ops view via primary nav -> starts telemetry fetch
       const telemetryPromise = page.waitForResponse(
         (res) => res.url().endsWith('/api/v1/telemetry') && res.status() === 200,
       );
-      const viewSwitcher = page.locator('[data-ct-view-switcher]');
-      await expect(viewSwitcher).toBeVisible();
-      await viewSwitcher.click();
-      await page.locator('[data-ct-view-option="ops-vitals"]').click();
+      await page.locator('[data-ct-nav-item="ops"]').click();
       await telemetryPromise;
       await expect(page).toHaveURL(/\/ops\/vitals$/);
+      await expect(page).toHaveTitle(/— Host Vitals$/);
 
       const opsView = page.locator('[data-ct-ops-view]');
       await expect(opsView).toBeVisible();
       await expect(opsView.locator('[data-ct-telemetry-bar]')).toBeVisible();
 
-      // Admin summary strip + external admin tool shortcuts
+      // Admin summary strip + inline external admin shortcuts at 1440px
       const adminBar = opsView.locator('[data-ct-admin-bar]');
       await expect(adminBar).toBeVisible();
-      await expect(opsView.locator('[data-ct-admin-shortcut="metrics"]')).toContainText(
-        'Host Metrics',
-      );
-      await expect(opsView.locator('[data-ct-admin-shortcut="logs"]')).toContainText(
-        'Container Logs',
-      );
+      await expect(
+        opsView.locator('.ct-ops-shortcuts-inline [data-ct-admin-shortcut="metrics"]'),
+      ).toContainText('Host Metrics');
+      await expect(
+        opsView.locator('.ct-ops-shortcuts-inline [data-ct-admin-shortcut="logs"]'),
+      ).toContainText('Container Logs');
 
       // Security & IPS tab
       await adminBar.locator('[data-ct-admin-pill="security"]').click();
       await expect(page).toHaveURL(/\/ops\/security$/);
+      await expect(page).toHaveTitle(/— Security & IPS$/);
       const securityPanel = opsView.locator('[data-ct-admin-panel="security"]');
       await expect(securityPanel).toBeVisible();
       await expect(securityPanel).toContainText('sshd');
@@ -298,6 +386,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       // Backup & DR tab
       await adminBar.locator('[data-ct-admin-pill="backups"]').click();
       await expect(page).toHaveURL(/\/ops\/backups$/);
+      await expect(page).toHaveTitle(/— Backup & DR$/);
       const backupsPanel = opsView.locator('[data-ct-admin-panel="backups"]');
       await expect(backupsPanel).toBeVisible();
       await expect(backupsPanel).toContainText('hdd-archive');
@@ -310,6 +399,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(page).toHaveURL(/\/ops\/updates$/);
       await page.reload({ waitUntil: 'networkidle' });
       await expect(page).toHaveURL(/\/ops\/updates$/);
+      await expect(page).toHaveTitle(/— Service Updates$/);
       const updatesPanel = page.locator('[data-ct-ops-view] [data-ct-admin-panel="updates"]');
       await expect(updatesPanel).toBeVisible();
       await expect(updatesPanel).toContainText('jellyfin');
@@ -323,7 +413,6 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       expect(fs.existsSync(triggerFile)).toBe(true);
       expect(readTriggerFile(ct, triggerFile)).toContain('"requestedBy":"alice"');
 
-      // Zero errors through full dashboard render, widget customization, Ops tabs & 202 refresh
       expect(errors.pageErrors).toEqual([]);
       expect(errors.consoleErrors).toEqual([]);
 
@@ -373,31 +462,39 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       },
     });
 
-    const bobContext = await browser.newContext({ extraHTTPHeaders: BOB_HEADERS });
+    const bobContext = await browser.newContext({
+      extraHTTPHeaders: BOB_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const bobPage = await bobContext.newPage();
     const bobErrors = attachErrorTracker(bobPage);
     const bobUrls: string[] = [];
     bobPage.on('request', (req) => bobUrls.push(req.url()));
 
-    const carolContext = await browser.newContext({ extraHTTPHeaders: CAROL_OPS_HEADERS });
+    const carolContext = await browser.newContext({
+      extraHTTPHeaders: CAROL_OPS_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const carolPage = await carolContext.newPage();
     const carolErrors = attachErrorTracker(carolPage);
     const carolUrls: string[] = [];
     carolPage.on('request', (req) => carolUrls.push(req.url()));
 
     try {
-      // 1) Standard user (bob): navigating directly to /ops/security normalizes to / with zero switcher/telemetry/admin DOM & traffic
+      // 1) Standard user (bob): navigating directly to /ops/security normalizes to / with zero ops nav/telemetry/admin DOM & traffic
       await bobPage.goto(`${ct.baseUrl}/ops/security`, { waitUntil: 'networkidle' });
       await expect(bobPage).toHaveURL(/\/$/);
 
       await expect(bobPage.locator('[data-ct-hero]')).toContainText('Bob');
-      await expect(bobPage.locator('[data-ct-widget-rail]')).toBeVisible();
+      await expect(bobPage.locator('[data-ct-home-view]')).toBeVisible();
+      await expect(bobPage.locator('[data-ct-media-strip]')).toHaveCount(0);
+
+      await bobPage.locator('[data-ct-nav-item="apps"]').click();
       await expect(bobPage.locator('[data-ct-service-card]')).toHaveCount(8);
       await expect(bobPage.locator('[data-ct-group="artcraft-creative-suite"]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-service-card="restic-browser"]')).toHaveCount(0);
-      await expect(bobPage.locator('[data-ct-media-strip]')).toBeHidden();
 
-      await expect(bobPage.locator('[data-ct-view-switcher]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-nav-item="ops"]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-ops-view]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-telemetry-bar]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
@@ -409,11 +506,14 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(bobPalette).not.toContainText('Host Vitals Monitor');
       await expect(bobPalette).not.toContainText('Security & IPS Monitor');
       await bobPage.keyboard.press('Escape');
+      await expect(bobPalette).toBeHidden();
 
+      // Refresh via Avatar Account Menu
       const refreshPromise = bobPage.waitForResponse(
         (res) => res.url().endsWith('/api/v1/services') && res.status() === 200,
       );
-      await bobPage.getByRole('button', { name: /refresh dashboard/i }).click();
+      await bobPage.locator('[data-ct-account-menu]').click();
+      await bobPage.getByRole('menuitem', { name: 'Refresh dashboard' }).click();
       await refreshPromise;
 
       expect(bobUrls.filter((u) => u.includes('/api/v1/telemetry'))).toEqual([]);
@@ -441,15 +541,13 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
       // 2) Optional telemetry group member (carol in "ops"): sees Host Vitals only, zero admin access
       await carolPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
-      await expect(carolPage.locator('[data-ct-view-switcher]')).toBeVisible();
-      await carolPage.locator('[data-ct-view-switcher]').click();
-      await expect(carolPage.locator('[data-ct-view-option="ops-vitals"]')).toBeVisible();
-      await expect(carolPage.locator('[data-ct-view-option="ops-security"]')).toHaveCount(0);
-      await carolPage.locator('[data-ct-view-option="ops-vitals"]').click();
+      await expect(carolPage.locator('[data-ct-nav-item="ops"]')).toBeVisible();
+      await carolPage.locator('[data-ct-nav-item="ops"]').click();
 
       await expect(carolPage.locator('[data-ct-ops-view]')).toBeVisible();
       await expect(carolPage.locator('[data-ct-telemetry-bar]')).toBeVisible();
       await expect(carolPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
+      await expect(carolPage.locator('[data-ct-admin-pill="security"]')).toHaveCount(0);
 
       expect(carolUrls.filter((u) => u.includes('/api/v1/admin/'))).toEqual([]);
       expect(carolErrors.pageErrors).toEqual([]);
@@ -497,7 +595,10 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       updatesTriggerPath: triggerFile,
     });
 
-    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const context = await browser.newContext({
+      extraHTTPHeaders: ALICE_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const page = await context.newPage();
     const errors = attachErrorTracker(page);
 
@@ -505,19 +606,18 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
 
       // Missing per-user media collapses calmly; unreachable weather degrades calmly
-      await expect(page.locator('[data-ct-media-strip]')).toBeHidden();
+      await expect(page.locator('[data-ct-media-strip]')).toHaveCount(0);
       const weather = page.locator('[data-ct-weather-widget]');
       await expect(weather).toBeVisible();
       await expect(weather.locator('[data-ct-status]')).toBeVisible();
 
-      // Open unified System & Ops view via masthead dropdown
-      await page.locator('[data-ct-view-switcher]').click();
-      await page.locator('[data-ct-view-option="ops-backups"]').click();
-
+      // Open unified System & Ops view via primary nav
+      await page.locator('[data-ct-nav-item="ops"]').click();
       const opsView = page.locator('[data-ct-ops-view]');
       await expect(opsView).toBeVisible();
 
       const backupsPill = opsView.locator('[data-ct-admin-pill="backups"]');
+      await backupsPill.click();
       await expect(backupsPill).toHaveAttribute('data-ct-status', 'stale');
       const backupsPanel = opsView.locator('[data-ct-admin-panel="backups"]');
       await expect(backupsPanel.getByRole('status')).toContainText(/stale/i);
@@ -539,9 +639,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       const bumpedTime = new Date(Date.now() + 2_000);
       fs.utimesSync(mutableSecurityPath, bumpedTime, bumpedTime);
 
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.locator('[data-ct-view-switcher]').click();
-      await page.locator('[data-ct-view-option="ops-security"]').click();
+      await page.goto(`${ct.baseUrl}/ops/security`, { waitUntil: 'networkidle' });
 
       await expect(page.locator('[data-ct-admin-pill="security"]')).toHaveAttribute(
         'data-ct-status',
@@ -592,12 +690,15 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       updatesTriggerPath: triggerFile,
     });
 
-    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const context = await browser.newContext({
+      extraHTTPHeaders: ALICE_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const page = await context.newPage();
     const errors = attachErrorTracker(page);
 
     try {
-      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+      await page.goto(`${ct.baseUrl}/apps`, { waitUntil: 'networkidle' });
 
       const initialAccent = await readRootCssVariable(page, '--ct-accent-primary');
       expect(initialAccent).toBe('#7eb39a');
@@ -687,7 +788,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     }
   });
 
-  test('Scenario 5 — Pluggable Widgets: RBAC isolation, per-user file widgets, HTTP micro-badge, proxied raster PNG media, sensitive blur/reveal & Cmd/Ctrl+K', async ({
+  test('Scenario 5 — Pluggable Widgets: Home Widget Canvas, RBAC isolation, HTTP micro-badge, proxied PNG media, sensitive blur/reveal & Cmd/Ctrl+K', async ({
     browser,
   }) => {
     if (!mockServer) {
@@ -717,61 +818,47 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       },
     });
 
-    const aliceContext = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const aliceContext = await browser.newContext({
+      extraHTTPHeaders: ALICE_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const alicePage = await aliceContext.newPage();
     const aliceErrors = attachErrorTracker(alicePage);
 
-    const bobContext = await browser.newContext({ extraHTTPHeaders: BOB_HEADERS });
+    const bobContext = await browser.newContext({
+      extraHTTPHeaders: BOB_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const bobPage = await bobContext.newPage();
     const bobErrors = attachErrorTracker(bobPage);
 
     try {
-      // 1) Admin (alice): all 5 templates, placements, proxied media & sensitive reveal
+      // 1) Admin (alice): all standalone widget placements consolidated onto Home Widget Canvas
       await alicePage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
 
-      // Sidebar progress widget
-      const storageWidget = alicePage.locator('[data-ct-widget-card="homelab-storage"]');
+      const canvas = alicePage.locator('[data-ct-widget-canvas]');
+      await expect(canvas).toBeVisible();
+
+      const storageWidget = canvas.locator('[data-ct-widget-card="homelab-storage"]');
       await expect(storageWidget).toBeVisible();
       await expect(storageWidget).toHaveAttribute('data-ct-widget-template', 'progress');
       await expect(storageWidget).toContainText('13.6 / 20 TB');
 
-      // Below-groups admin-only list widget
-      const adminQueue = alicePage.locator(
-        '[data-ct-widget-region="below-groups"] [data-ct-widget-card="admin-ops-queue"]',
-      );
+      // Expand multi-bar progress widget if collapsible toggle is rendered
+      const progressToggle = storageWidget.locator('[data-ct-progress-toggle="homelab-storage"]');
+      if ((await progressToggle.count()) > 0) {
+        await expect(progressToggle).toHaveAttribute('aria-expanded', 'false');
+        await progressToggle.click();
+        await expect(progressToggle).toHaveAttribute('aria-expanded', 'true');
+      }
+
+      const adminQueue = canvas.locator('[data-ct-widget-card="admin-ops-queue"]');
       await expect(adminQueue).toBeVisible();
       await expect(adminQueue).toHaveAttribute('data-ct-widget-template', 'list');
       await expect(adminQueue).toContainText('Verify Offsite Restic Repo');
 
-      // Service card HTTP cached micro-badge (paperless) in standard & compact densities
-      const paperlessCard = alicePage.locator(
-        '[data-ct-service-groups] [data-ct-service-card="paperless"]',
-      );
-      await expect(
-        paperlessCard.locator('[data-ct-service-widget="paperless-inbox"]'),
-      ).toBeVisible();
-      await expect(paperlessCard).toContainText('Inbox');
-      await expect(paperlessCard).toContainText('4');
-
-      const densityGroup = alicePage.getByRole('group', { name: /card density/i });
-      await densityGroup.getByRole('button', { name: /compact/i }).click();
-      await expect(
-        paperlessCard.locator('[data-ct-service-widget="paperless-inbox"]'),
-      ).toBeVisible();
-      await densityGroup.getByRole('button', { name: /standard/i }).click();
-
-      // Service card admin-only file micro-badge (restic-browser)
-      const resticCard = alicePage.locator(
-        '[data-ct-service-groups] [data-ct-service-card="restic-browser"]',
-      );
-      await expect(resticCard.locator('[data-ct-service-widget="restic-summary"]')).toBeVisible();
-      await expect(resticCard).toContainText('Snapshots');
-      await expect(resticCard).toContainText('42');
-
-      // Above-groups per-user media-row widget with proxied raster PNG thumbnails
-      const continueWidget = alicePage.locator(
-        '[data-ct-widget-region="above-groups"] [data-ct-widget-card="jellyfin-continue"]',
-      );
+      // Per-user media-row widget on Home Canvas with proxied raster PNG thumbnails
+      const continueWidget = canvas.locator('[data-ct-widget-card="jellyfin-continue"]');
       await expect(continueWidget).toBeVisible();
       await expect(continueWidget).toHaveAttribute('data-ct-widget-template', 'media-row');
       await expect(continueWidget).toContainText('Andor');
@@ -797,7 +884,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       }
 
       // Sensitive kv widget (finance-snapshot): default blur, zero attribute leakage, reveal, global Privacy Mode re-blur
-      const financeCard = alicePage.locator('[data-ct-widget-card="finance-snapshot"]');
+      const financeCard = canvas.locator('[data-ct-widget-card="finance-snapshot"]');
       await expect(financeCard).toBeVisible();
       await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
       const sensitiveSpan = financeCard.locator('[data-ct-sensitive="hidden"]').first();
@@ -809,7 +896,6 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       });
       expect(blurredFilter).toMatch(/blur\(/);
 
-      // Verify zero unmasked sensitive values leak via title or aria-label while blurred
       const leakedAttrs = await financeCard.evaluate((root) => {
         const bad: string[] = [];
         const nodes = root.querySelectorAll('*');
@@ -824,7 +910,6 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       });
       expect(leakedAttrs).toEqual([]);
 
-      // Per-widget reveal toggle unblurs (poll past the 160ms CSS filter transition)
       await alicePage.locator('[data-ct-widget-reveal="finance-snapshot"]').click();
       await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'false');
       await expect
@@ -841,43 +926,62 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
         )
         .toBe('none');
 
-      // Enabling global Privacy Mode re-blurs sensitive widget; disabling leaves it safely blurred
       await alicePage.locator('[data-ct-privacy-toggle]').click();
       await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
       await alicePage.locator('[data-ct-privacy-toggle]').click();
       await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
 
-      // Cmd/Ctrl+K fuzzy search surfaces widget items (Andor from Continue Watching)
+      // Cmd/Ctrl+K fuzzy search surfaces widget items (Andor)
       await alicePage.keyboard.press('Control+k');
       const palette = alicePage.locator('[data-ct-command-palette]');
       await expect(palette).toBeVisible();
       await palette.getByRole('textbox', { name: /search services and actions/i }).fill('Andor');
       await expect(palette.getByRole('option', { name: /Andor/i })).toBeVisible();
       await alicePage.keyboard.press('Escape');
+      await expect(palette).toBeHidden();
+
+      // Service card micro-badges remain on /apps in both standard & compact densities
+      await alicePage.locator('[data-ct-nav-item="apps"]').click();
+      const paperlessCard = alicePage.locator(
+        '[data-ct-service-groups] [data-ct-service-card="paperless"]',
+      );
+      await expect(
+        paperlessCard.locator('[data-ct-service-widget="paperless-inbox"]'),
+      ).toBeVisible();
+      await expect(paperlessCard).toContainText('Inbox');
+      await expect(paperlessCard).toContainText('4');
+
+      const densityGroup = alicePage.getByRole('group', { name: /card density/i });
+      await densityGroup.getByRole('button', { name: /compact/i }).click();
+      await expect(
+        paperlessCard.locator('[data-ct-service-widget="paperless-inbox"]'),
+      ).toBeVisible();
+      await densityGroup.getByRole('button', { name: /standard/i }).click();
+
+      const resticCard = alicePage.locator(
+        '[data-ct-service-groups] [data-ct-service-card="restic-browser"]',
+      );
+      await expect(resticCard.locator('[data-ct-service-widget="restic-summary"]')).toBeVisible();
+      await expect(resticCard).toContainText('Snapshots');
+      await expect(resticCard).toContainText('42');
 
       expect(aliceErrors.pageErrors).toEqual([]);
       expect(aliceErrors.consoleErrors).toEqual([]);
 
-      // 2) Standard user (bob): RBAC isolation + missing per-user widget + HTTP widget visibility
+      // 2) Standard user (bob): RBAC isolation + quietly collapsed missing per-user widget + HTTP widget on /apps
       await bobPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
 
       await expect(bobPage.locator('[data-ct-widget-card="admin-ops-queue"]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-widget-card="jellyfin-continue"]')).toHaveCount(0);
+
+      await bobPage.locator('[data-ct-nav-item="apps"]').click();
       await expect(bobPage.locator('[data-ct-service-widget="restic-summary"]')).toHaveCount(0);
-
-      const bobContinue = bobPage.locator('[data-ct-widget-card="jellyfin-continue"]');
-      await expect(bobContinue).toBeVisible();
-      await expect(bobContinue).toHaveAttribute('data-ct-status', 'missing');
-      await expect(bobContinue).not.toContainText('Andor');
-      await expect(bobContinue).not.toContainText('Severance');
-
-      // HTTP cached micro-badge IS allowed on paperless for bob
       await expect(
         bobPage.locator(
           '[data-ct-service-card="paperless"] [data-ct-service-widget="paperless-inbox"]',
         ),
       ).toBeVisible();
 
-      // Direct API RBAC verification for bob
       const bobListRes = await bobPage.request.get(`${ct.baseUrl}/api/v1/widgets`, {
         headers: BOB_HEADERS,
       });
@@ -954,7 +1058,10 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       },
     });
 
-    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const context = await browser.newContext({
+      extraHTTPHeaders: ALICE_HEADERS,
+      viewport: { width: 1440, height: 900 },
+    });
     const page = await context.newPage();
     const errors = attachErrorTracker(page);
 
@@ -962,7 +1069,6 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
       await expect(page.locator('[data-ct-widget-card="live-e2e-kpi"]')).toHaveCount(0);
 
-      // Drop a new JSON widget payload under /status/widgets/
       fs.writeFileSync(
         path.join(liveWidgetsDir, 'live-e2e-kpi.json'),
         JSON.stringify(
@@ -986,7 +1092,6 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
         'utf8',
       );
 
-      // Edit services.yaml to register the new top widget and apply custom.css override
       const originalYaml = fs.readFileSync(liveServicesPath, 'utf8');
       const newWidgetYaml = [
         '  - id: "live-e2e-kpi"',
@@ -1012,7 +1117,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.reload({ waitUntil: 'networkidle' });
 
       const liveWidget = page.locator(
-        '[data-ct-widget-region="top"] [data-ct-widget-card="live-e2e-kpi"]',
+        '[data-ct-widget-canvas] [data-ct-widget-card="live-e2e-kpi"]',
       );
       await expect(liveWidget).toBeVisible();
       await expect(liveWidget).toHaveAttribute('data-ct-widget-template', 'stat-badges');
@@ -1024,6 +1129,191 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
       expect(errors.pageErrors).toEqual([]);
       expect(errors.consoleErrors).toEqual([]);
+    } finally {
+      await context.close();
+      await ct.stop();
+    }
+  });
+
+  test('Scenario 7 — Phase 10 UI/UX Audit Gate: 1440×900, 1256×900, 390×844 overflow, hit targets, 2/3-col grid, Tools menu, auto-fallback & P2 polish', async ({
+    browser,
+  }) => {
+    if (!mockServer) {
+      throw new Error('mockserver was not started');
+    }
+
+    const ctPort = await allocatePort();
+    const triggerFile = path.join(tmpDir, 'triggers-s7', 'updates-refresh.trigger');
+
+    // Create a mutable widgets dir with a broken 404 image ref in jellyfin-continue
+    const s7WidgetsDir = path.join(tmpDir, 'widgets-s7');
+    fs.cpSync(fixtures.widgetsDir, s7WidgetsDir, { recursive: true });
+    const aliceContinuePath = path.join(s7WidgetsDir, 'jellyfin-continue', 'alice.json');
+    const aliceContinue = JSON.parse(fs.readFileSync(aliceContinuePath, 'utf8')) as {
+      items: Array<{ imageUrl?: string }>;
+    };
+    if (aliceContinue.items[0]) {
+      aliceContinue.items[0].imageUrl = `${mockServer.containerBaseUrl}/mock/widgets/does-not-exist-404.png`;
+    }
+    fs.writeFileSync(aliceContinuePath, JSON.stringify(aliceContinue, null, 2), 'utf8');
+
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: fixtures.servicesYamlPath,
+      iconsDir: fixtures.iconsDir,
+      dockerProxyUrl: mockServer.containerBaseUrl,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
+      mediaHighlightsDir: fixtures.mediaDir,
+      widgetsDir: s7WidgetsDir,
+      securityStatusPath: fixtures.securityOkPath,
+      backupStatusPath: fixtures.backupsOkPath,
+      updatesStatusPath: fixtures.updatesOkPath,
+      updatesTriggerPath: triggerFile,
+      extraEnv: {
+        CLOCKTOWER_MOCK_WIDGET_BASE_URL: mockServer.containerBaseUrl,
+        CLOCKTOWER_MOCK_WIDGET_TOKEN: 'e2e-widget-secret',
+      },
+    });
+
+    const context = await browser.newContext({
+      extraHTTPHeaders: ALICE_HEADERS,
+      viewport: { width: 1256, height: 900 },
+    });
+    const page = await context.newPage();
+
+    try {
+      // 1) Check 1256×900: slim rail, 2-col Apps grid with zero title truncation, Tools menu on Ops, zero overflow & >=36px hit targets
+      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+      await assertNoHorizontalOverflow(page, '1256 Home');
+      await auditHitTargets(page, 36, '1256 Home');
+
+      const colorScheme = await page.evaluate(() => {
+        const g = globalThis as unknown as BrowserCssGlobals;
+        return g.getComputedStyle(g.document.documentElement).colorScheme;
+      });
+      expect(colorScheme).toContain('dark');
+
+      // 404 image inside media-row renders dark-industrial fallback poster
+      await expect(page.locator('[data-ct-media-fallback]').first()).toBeVisible();
+
+      // /apps at 1256×900 -> 2 columns with zero service card title truncation
+      await page.locator('[data-ct-nav-item="apps"]').click();
+      await expect(page).toHaveURL(/\/apps$/);
+      await assertNoHorizontalOverflow(page, '1256 Apps');
+      await auditHitTargets(page, 36, '1256 Apps');
+      const layout1256 = await page.evaluate(() => {
+        const g = globalThis as unknown as BrowserCssGlobals;
+        const grids = Array.from(g.document.querySelectorAll('.ct-grid-standard')) as Element[];
+        const grid = grids[0];
+        const cols = grid
+          ? g.getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length
+          : 0;
+        const truncated: string[] = [];
+        for (const card of Array.from(g.document.querySelectorAll('[data-ct-service-card]'))) {
+          const titleEl = card.querySelector('a > div > div > div > span.truncate') as {
+            scrollWidth: number;
+            clientWidth: number;
+            textContent: string | null;
+          } | null;
+          if (titleEl && titleEl.scrollWidth > titleEl.clientWidth + 1) {
+            truncated.push(titleEl.textContent?.trim() ?? 'unknown');
+          }
+        }
+        return { cols, truncated };
+      });
+      expect(layout1256.cols).toBe(2);
+      expect(layout1256.truncated).toEqual([]);
+
+      // /ops/* at 1256×900 -> single-row Ops bar (<=64px), Tools dropdown visible, zero overflow & >=36px targets
+      await page.locator('[data-ct-nav-item="ops"]').click();
+      await expect(page).toHaveURL(/\/ops\/vitals$/);
+      await assertNoHorizontalOverflow(page, '1256 Ops Vitals');
+      await auditHitTargets(page, 36, '1256 Ops Vitals');
+      await expect(page.locator('[data-ct-ops-tools-menu]')).toBeVisible();
+      const opsBarHeight1256 = await page.locator('[data-ct-admin-bar]').evaluate((el) => {
+        return (el as { getBoundingClientRect: () => { height: number } }).getBoundingClientRect()
+          .height;
+      });
+      expect(opsBarHeight1256).toBeLessThanOrEqual(64);
+
+      for (const tab of ['security', 'backups', 'updates'] as const) {
+        await page.locator(`[data-ct-admin-pill="${tab}"]`).click();
+        await assertNoHorizontalOverflow(page, `1256 Ops ${tab}`);
+      }
+
+      // 2) Check 1440×900: 3-col Apps grid, inline Ops shortcuts, zero overflow
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('[data-ct-nav-item="apps"]').click();
+      await assertNoHorizontalOverflow(page, '1440 Apps');
+      await auditHitTargets(page, 36, '1440 Apps');
+      const cols1440 = await page.evaluate(() => {
+        const g = globalThis as unknown as BrowserCssGlobals;
+        const grids = Array.from(g.document.querySelectorAll('.ct-grid-standard')) as Element[];
+        const grid = grids[0];
+        if (!grid) return 0;
+        return g.getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
+      });
+      expect(cols1440).toBe(3);
+
+      await page.locator('[data-ct-nav-item="ops"]').click();
+      await assertNoHorizontalOverflow(page, '1440 Ops Vitals');
+      await expect(page.locator('.ct-ops-shortcuts-inline')).toBeVisible();
+      const opsBarHeight1440 = await page.locator('[data-ct-admin-bar]').evaluate((el) => {
+        return (el as { getBoundingClientRect: () => { height: number } }).getBoundingClientRect()
+          .height;
+      });
+      expect(opsBarHeight1440).toBeLessThanOrEqual(64);
+
+      // 3) Check 390×844 mobile: compact sticky top bar, zero overflow, >=44px hit targets, touch card menu
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('[data-ct-nav-item="home"]').click();
+      await assertNoHorizontalOverflow(page, '390 Home');
+      await auditHitTargets(page, 44, '390 Home');
+
+      const homeTopY = await page.locator('[data-ct-home-view]').evaluate((el) => {
+        return (el as { getBoundingClientRect: () => { top: number } }).getBoundingClientRect().top;
+      });
+      expect(homeTopY).toBeLessThan(260);
+
+      await page.locator('[data-ct-nav-item="apps"]').click();
+      await assertNoHorizontalOverflow(page, '390 Apps');
+      await auditHitTargets(page, 44, '390 Apps');
+      await expect(page.locator('[data-ct-card-menu="jellyfin"]').first()).toBeVisible();
+
+      await page.locator('[data-ct-nav-item="ops"]').click();
+      await assertNoHorizontalOverflow(page, '390 Ops Vitals');
+      await auditHitTargets(page, 44, '390 Ops Vitals');
+
+      // 4) Zero-widget auto-fallback: disable all widgets -> / renders Apps & hides empty Home nav
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('[data-ct-account-menu]').click();
+      await page.getByRole('menuitem', { name: 'Customize Widgets' }).click();
+      const modal = page.locator('[data-ct-widget-customize-modal]');
+      await expect(modal).toBeVisible();
+      const checkboxes = modal.getByRole('checkbox');
+      const count = await checkboxes.count();
+      for (let i = 0; i < count; i++) {
+        const cb = checkboxes.nth(i);
+        if (await cb.isChecked()) {
+          await cb.click();
+        }
+      }
+      await modal.getByRole('button', { name: 'Done' }).click();
+
+      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+      await expect(page.locator('[data-ct-nav-item="home"]')).toHaveCount(0);
+      await expect(page.locator('[data-ct-home-view]')).toHaveCount(0);
+      await expect(page.locator('[data-ct-apps-view]')).toBeVisible();
+      await expect(page).toHaveTitle(/— Apps$/);
+
+      // Re-enable widgets via Avatar Menu -> Customize Widgets
+      await page.locator('[data-ct-account-menu]').click();
+      await page.getByRole('menuitem', { name: 'Customize Widgets' }).click();
+      await page.getByRole('button', { name: /Reset defaults/i }).click();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await expect(page.locator('[data-ct-nav-item="home"]')).toBeVisible();
     } finally {
       await context.close();
       await ct.stop();

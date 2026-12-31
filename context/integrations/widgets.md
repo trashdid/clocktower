@@ -86,6 +86,7 @@ Returned by `GET /api/v1/widgets` (wrapped in `{ widgets, updatedAt }`) and `GET
 - `type`: `"file" | "http"`
 - `template`: `"stat-badges" | "progress" | "kv" | "list" | "media-row"`
 - `placement`: `"sidebar" | "top" | "above-groups" | "below-groups" | "service-card"`
+  - **UI mapping (`ADR-008`):** With zero breaking changes to `services.yaml` or `/api/v1/widgets`, standalone placements (`sidebar`, `top`, `above-groups`, `below-groups`) all consolidate onto the responsive **Home Widget Canvas** (`/`), ordered and toggled per user in **Customize Widgets**. `service-card` micro-badges render directly on `/apps` (and pinned **Quick Launch** cards on `/`). `media-row` widgets span the full canvas width and render a dark-industrial fallback poster if artwork fails or returns 404.
 - `sourceState`: `"ok" | "stale" | "missing" | "error" | "unconfigured"`
 - `sensitive`: `boolean`
 - `updatedAt`: RFC3339 nullable timestamp

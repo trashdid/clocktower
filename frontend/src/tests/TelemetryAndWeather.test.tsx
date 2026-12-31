@@ -69,11 +69,14 @@ describe('components/TelemetryBar & WeatherWidget', () => {
     expect(screen.getByText('UP 2d 3h 4m')).toBeInTheDocument();
     expect(bar.querySelector('[data-ct-status="ok"]')).not.toBeNull();
 
-    // Single-sample sparkline must never emit NaN coordinates
+    // Single-sample sparkline must draw a full-width baseline without NaN coordinates
     const svgs = bar.querySelectorAll('svg[viewBox^="0 0 240"]');
     expect(svgs).toHaveLength(2);
     for (const svg of svgs) {
       expect(svg.innerHTML).not.toContain('NaN');
+      const traceLine = svg.querySelector('line[stroke-linecap="round"]');
+      expect(traceLine).toHaveAttribute('x1', '4');
+      expect(traceLine).toHaveAttribute('x2', '236');
     }
 
     // Second sample transitions cleanly to polyline + polygon without NaN
@@ -96,6 +99,14 @@ describe('components/TelemetryBar & WeatherWidget', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows neutral LOADING state instead of MISSING while initial telemetry fetch is in flight', () => {
+    render(<TelemetryBar telemetry={null} isLoading layout="workspace" />);
+    const bar = document.querySelector('[data-ct-telemetry-bar]') as HTMLElement;
+    expect(bar.querySelector('[data-ct-status="loading"]')).not.toBeNull();
+    expect(screen.getByText('LOADING')).toBeInTheDocument();
+    expect(screen.queryByText('MISSING')).toBeNull();
   });
 
   it.each([

@@ -139,7 +139,7 @@ export function ServiceGroupSection({
               </span>
               <h2
                 style={{ color: 'var(--ct-text-primary)' }}
-                className="truncate text-[15px] font-medium tracking-[-0.015em]"
+                className="truncate text-[15.5px] font-medium tracking-[-0.015em]"
               >
                 {group.name}
               </h2>
@@ -181,7 +181,7 @@ export function ServiceGroupSection({
                   color: 'var(--ct-text-muted)',
                   borderRadius: 'var(--ct-radius-sm)',
                 }}
-                className="inline-flex h-[26px] items-center justify-center border px-1.5 text-[10.5px] font-medium"
+                className="inline-flex h-[26px] items-center justify-center border px-1.5 text-[11px] font-medium"
               >
                 +{overflowCount}
               </span>
@@ -213,7 +213,7 @@ export function ServiceGroupSection({
           aria-expanded={expanded}
           aria-controls={panelId}
           onClick={() => onToggle(group.id)}
-          className="ct-group-trigger flex w-full cursor-pointer items-center justify-between gap-3 px-1 py-1 text-left"
+          className="ct-group-trigger flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-1 py-1 text-left lg:min-h-9"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <span
@@ -240,7 +240,7 @@ export function ServiceGroupSection({
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <h2
                 style={{ color: 'var(--ct-text-primary)' }}
-                className="truncate text-[15px] font-medium tracking-[-0.015em]"
+                className="truncate text-[15.5px] font-medium tracking-[-0.015em]"
               >
                 {group.name}
               </h2>

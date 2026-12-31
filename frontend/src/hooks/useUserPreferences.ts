@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { LandingPreference } from '../utils/routes';
 
 export const MAX_FAVORITES = 8;
 
@@ -6,13 +7,24 @@ export interface UserPreferences {
   favorites: string[];
   collapsedGroups: Record<string, boolean>;
   privacyMode: boolean;
+  landingPreference: LandingPreference;
+  lastKnownHasHomeWidgets: boolean | null;
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   favorites: [],
   collapsedGroups: {},
   privacyMode: false,
+  landingPreference: 'auto',
+  lastKnownHasHomeWidgets: null,
 };
+
+function normalizeLandingPreference(value: unknown): LandingPreference {
+  if (value === 'home' || value === 'apps' || value === 'auto') {
+    return value;
+  }
+  return 'auto';
+}
 
 export function getUserPreferencesKey(username: string | null | undefined): string {
   const userKey = username?.trim() || 'default';
@@ -25,6 +37,8 @@ function normalizePreferences(raw: unknown): UserPreferences {
       favorites: [],
       collapsedGroups: {},
       privacyMode: false,
+      landingPreference: 'auto',
+      lastKnownHasHomeWidgets: null,
     };
   }
 
@@ -62,11 +76,16 @@ function normalizePreferences(raw: unknown): UserPreferences {
   }
 
   const privacyMode = typeof obj.privacyMode === 'boolean' ? obj.privacyMode : false;
+  const landingPreference = normalizeLandingPreference(obj.landingPreference);
+  const lastKnownHasHomeWidgets =
+    typeof obj.lastKnownHasHomeWidgets === 'boolean' ? obj.lastKnownHasHomeWidgets : null;
 
   return {
     favorites,
     collapsedGroups,
     privacyMode,
+    landingPreference,
+    lastKnownHasHomeWidgets,
   };
 }
 
@@ -101,6 +120,10 @@ export interface UseUserPreferencesResult {
   privacyMode: boolean;
   togglePrivacyMode: () => void;
   setPrivacyMode: (value: boolean) => void;
+  landingPreference: LandingPreference;
+  setLandingPreference: (value: LandingPreference) => void;
+  lastKnownHasHomeWidgets: boolean | null;
+  setLastKnownHasHomeWidgets: (value: boolean) => void;
 }
 
 export function useUserPreferences(username: string | null | undefined): UseUserPreferencesResult {
@@ -217,6 +240,40 @@ export function useUserPreferences(username: string | null | undefined): UseUser
     });
   }, [storageKey]);
 
+  const setLandingPreference = useCallback(
+    (value: LandingPreference) => {
+      setPrefs((prev) => {
+        if (prev.landingPreference === value) {
+          return prev;
+        }
+        const next: UserPreferences = {
+          ...prev,
+          landingPreference: value,
+        };
+        writeUserPreferences(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey],
+  );
+
+  const setLastKnownHasHomeWidgets = useCallback(
+    (value: boolean) => {
+      setPrefs((prev) => {
+        if (prev.lastKnownHasHomeWidgets === value) {
+          return prev;
+        }
+        const next: UserPreferences = {
+          ...prev,
+          lastKnownHasHomeWidgets: value,
+        };
+        writeUserPreferences(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey],
+  );
+
   return {
     favorites: prefs.favorites,
     isFavorite,
@@ -228,5 +285,9 @@ export function useUserPreferences(username: string | null | undefined): UseUser
     privacyMode: prefs.privacyMode,
     togglePrivacyMode,
     setPrivacyMode,
+    landingPreference: prefs.landingPreference,
+    setLandingPreference,
+    lastKnownHasHomeWidgets: prefs.lastKnownHasHomeWidgets,
+    setLastKnownHasHomeWidgets,
   };
 }

@@ -114,7 +114,7 @@ function OscilloscopeSparkline({ values, height, strokeColor, fillColor }: Spark
   if (values.length === 1) {
     const y = toY(values[0] ?? 0);
     const xEnd = width - padX;
-    const xStart = Math.max(padX, xEnd - 36);
+    const polygonPoints = `${padX},${bottomY} ${padX},${y} ${xEnd},${y} ${xEnd},${bottomY}`;
     return (
       <svg
         viewBox={`0 0 ${width} ${height}`}
@@ -133,8 +133,9 @@ function OscilloscopeSparkline({ values, height, strokeColor, fillColor }: Spark
           strokeWidth="1"
           strokeDasharray="2 3"
         />
+        <polygon points={polygonPoints} fill={fillColor} />
         <line
-          x1={xStart}
+          x1={padX}
           y1={y}
           x2={xEnd}
           y2={y}
@@ -246,8 +247,10 @@ export function TelemetryBar({
   const samples = useTelemetryHistory(telemetry);
   const isWorkspace = layout === 'workspace';
 
-  const effectiveState =
-    telemetry == null
+  const isInitialLoading = isLoading && telemetry == null;
+  const effectiveState = isInitialLoading
+    ? 'loading'
+    : telemetry == null
       ? error
         ? 'error'
         : 'missing'
@@ -256,10 +259,16 @@ export function TelemetryBar({
         : telemetry.sourceState;
 
   const hasDegraded = Boolean(telemetry?.degradedReasons && telemetry.degradedReasons.length > 0);
-  const statusLabel =
-    effectiveState === 'ok' ? (hasDegraded ? 'DEGRADED' : 'LIVE') : effectiveState.toUpperCase();
-  const statusColor =
-    effectiveState === 'ok' && !hasDegraded
+  const statusLabel = isInitialLoading
+    ? 'LOADING'
+    : effectiveState === 'ok'
+      ? hasDegraded
+        ? 'DEGRADED'
+        : 'LIVE'
+      : effectiveState.toUpperCase();
+  const statusColor = isInitialLoading
+    ? 'var(--ct-text-muted)'
+    : effectiveState === 'ok' && !hasDegraded
       ? 'var(--ct-status-ok)'
       : effectiveState === 'error'
         ? 'var(--ct-status-error)'
@@ -296,7 +305,7 @@ export function TelemetryBar({
               <span
                 data-ct-mono=""
                 style={{ color: 'var(--ct-text-muted)' }}
-                className="text-[10px] font-medium tracking-[0.14em] uppercase"
+                className="text-[11px] font-medium tracking-[0.12em] uppercase"
               >
                 HOST VITALS
               </span>
@@ -323,8 +332,8 @@ export function TelemetryBar({
           style={{ color: 'var(--ct-text-muted)' }}
           className={
             isWorkspace
-              ? 'text-[10px] font-medium tracking-[0.14em] uppercase'
-              : 'hidden text-[10px] font-medium tracking-[0.14em] uppercase md:inline'
+              ? 'text-[11.5px] font-medium tracking-[0.12em] uppercase'
+              : 'hidden text-[11.5px] font-medium tracking-[0.12em] uppercase md:inline'
           }
         >
           HOST VITALS
@@ -335,7 +344,7 @@ export function TelemetryBar({
           data-ct-mono=""
           title={hasDegraded ? telemetry?.degradedReasons?.join(' · ') : statusLabel}
           style={{ color: statusColor }}
-          className="inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium tracking-[0.1em] uppercase"
+          className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium tracking-[0.08em] uppercase"
         >
           <span
             aria-hidden="true"

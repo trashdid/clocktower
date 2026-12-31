@@ -13,7 +13,7 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
 - **Server-Side RBAC:**
   - Admin privileges are determined exclusively on the backend using configured admin group (`CLOCKTOWER_ADMIN_GROUP`, default `admins`) or a designated admin username (`CLOCKTOWER_ADMIN_USER`).
   - Service cards and sections support optional group/role-based visibility filtered on the server so users only receive and see items they are permitted to access.
-- **Account Actions:** Configurable external account profile URL (`CLOCKTOWER_AUTH_PROFILE_URL`) and sign-out action (`CLOCKTOWER_AUTH_SIGNOUT_URL`, defaulting to `/auth/logout` in OIDC mode or `/logout` in Forward Auth mode).
+- **Account Actions:** Consolidated Radix **Avatar Account Menu** (`ADR-008`) containing Refresh, Privacy Mode, Customize Widgets, Default Landing preference (`Auto` / `Home` / `Apps`), configurable external profile link (`CLOCKTOWER_AUTH_PROFILE_URL`), and sign-out action (`CLOCKTOWER_AUTH_SIGNOUT_URL`, defaulting to `/auth/logout` in OIDC mode or `/logout` in Forward Auth mode).
 
 ## 2. Core User Interface & Features
 
@@ -28,16 +28,20 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
   - **Live Container Health:** Backend queries a read-only `docker-socket-proxy` (`http://docker-proxy:2375`) to display live container health (`running`, `healthy`, `unhealthy`, `exited`, `unknown`, `none`) on each linked service card.
   - **Scalable UX & Per-User Personalization (`ADR-006`):** Handles large groups gracefully with collapsible/filterable sections (collapse overrides persisted per user in `localStorage`), pinned **Quick Launch** favorites (4–8 services dynamically pruned against the server-side RBAC catalog), global **Privacy Mode** eye toggle blurring sensitive metrics (`data-ct-privacy-mode` / `data-ct-sensitive`), instant search, and a ranked fuzzy `Cmd/Ctrl+K` command palette with an extensible hook for future pluggable widgets.
   - **Smart Polling (`ADR-006`):** Pauses background polling when `document.hidden === true` and suspends 5-second `/api/v1/telemetry` + high-frequency admin panel polling outside **System & Ops** (retaining a lightweight initial fetch for the masthead Ops status dot).
-- **Customizable Personal Widget Sidebar (`ADR-004`):**
-  - Modular Left Tower widget rail housing user-focused insight widgets pulled from applications (OpenMeteo weather, per-user Streamystats/Jellyfin Media Highlights, and any pluggable `placement: "sidebar"` widgets) with per-user show/hide and reorder customization persisted in `localStorage`.
+- **Hybrid `Home` / `Apps` / `System & Ops` Shell with Auto-Fallback (`ADR-008`):**
+  - Slim persistent Left Tower rail (`~248px` on desktop, compact sticky top bar on mobile) with primary navigation (`Home` / `Apps` / RBAC-gated `System & Ops`).
+  - **`Home` (`/`):** Pinned **Quick Launch** favorites plus a responsive multi-column **Widget Canvas** consolidating Weather, Personal Media, and enabled pluggable widgets (with progressive disclosure for multi-bar `progress` widgets and per-user customize/reorder modal).
+  - **Auto-Fallback Rule:** When a user has zero enabled, visible Home widgets (excluding quietly collapsed `missing`/`unconfigured` widgets), `/` renders the **Apps** catalog directly and hides the empty `Home` nav item so users never land on a blank screen.
+  - **`Apps` (`/apps`):** Distraction-free categorized service catalog with group filter tabs, inline `/` search, density switch, contextual `Expand all` / `Collapse all` toggle, quiet healthy cards, desktop hover/focus actions, and touch `⋮` menus.
+  - **Smart Polling (`ADR-006`):** Pauses background polling when `document.hidden === true` and suspends 5-second `/api/v1/telemetry` + high-frequency admin panel polling outside **System & Ops**.
 - **Pluggable Two-Tier Widget Engine (`ADR-005`):**
   - Declarative, zero-rebuild widgets configured in `services.yaml` (`type: file` zero-credential default under `/status/widgets` or `type: http` server-side cached with `${ENV_VAR}` interpolation, TTL/`singleflight`, and safe redirect guards) plus a hardened raster-only media proxy (`/api/v1/widgets/{id}/media?ref=...`).
   - Ships 5 tokenized (`--ct-*`, `data-ct-*`) built-in templates (`stat-badges`, `progress`, `kv`, `list`, `media-row`), IEC/locale value formatters (`number`, `bytes`, `currency`, `percent`, `duration`, `text`), 5 placements (`sidebar`, `top`, `above-groups`, `below-groups`, `service-card` micro-badges in `standard` and `compact` densities), and graceful non-fatal states (`stale`, `missing`, `unconfigured`, `error`).
   - **Strict RBAC & Privacy Mode Reveal:** Server-side filtering enforces `admin_only`, `allowed_groups`, and stricter parent intersection on `service.widget`. Widgets marked `sensitive: true` blur by default with a per-widget eye-icon reveal toggle (`data-ct-widget-reveal`), re-blur immediately when global **Privacy Mode** is enabled, omit blurred items from `Cmd/Ctrl+K`, and never leak unmasked values via `title`, `aria-label`, or tooltip attributes while blurred.
   - Non-sensitive widget `items[]` register automatically in `Cmd/Ctrl+K` ranked fuzzy search via the extensible item provider hook.
-- **Unified System & Ops View (`ADR-004`):**
+- **Unified System & Ops View (`ADR-004`, `ADR-008`):**
   - Server-side RBAC restricts Host Vitals (`GET /api/v1/telemetry`) to admins by default plus optional `CLOCKTOWER_TELEMETRY_GROUPS`, while keeping Security/IPS, Backup/DR, Updates, and admin shortcuts strictly admin-only.
-  - Authorized users access a masthead **View Switcher dropdown** to toggle the right workspace between **Dashboard** and the tabular **System & Ops** hub merging Host Vitals (direct `/proc/*`, `statvfs`, `:ro` sysfs CPU temperature, NIC throughput) and Admin Operations in one cohesive view.
+  - Single-row sticky Ops bar with far-left back anchor, scrollable tabs on mobile, and external shortcuts inline (`>=1400px`) or grouped under `"Tools ▾"` (`<1400px`).
 
 ## 3. Admin-Only Operations & Observability
 

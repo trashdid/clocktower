@@ -75,7 +75,7 @@ export function StatusBadge({
       title={displayLabel}
       aria-label={dotOnly ? displayLabel : undefined}
       style={{ color: resolveLabelColor(status) }}
-      className={`inline-flex shrink-0 items-center gap-1.5 text-[10.5px] leading-none font-medium ${className}`.trim()}
+      className={`inline-flex shrink-0 items-center gap-1.5 text-[11px] leading-none font-medium ${className}`.trim()}
     >
       {showDot && (
         <span
