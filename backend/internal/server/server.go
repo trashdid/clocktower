@@ -13,6 +13,7 @@ import (
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
 	"github.com/clocktower/clocktower/internal/webui"
+	"github.com/clocktower/clocktower/internal/widgets"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -32,6 +33,7 @@ type Dependencies struct {
 	Security        adapters.SecurityAdapter
 	Backup          adapters.BackupAdapter
 	Updates         adapters.UpdatesAdapter
+	Widgets         *widgets.Engine
 	WebUI           http.Handler
 	Now             func() time.Time
 }
@@ -78,7 +80,19 @@ func NewRouter(deps Dependencies) http.Handler {
 		Middlewares: []api.MiddlewareFunc{
 			auth.OpenAPISecurityMiddleware(deps.Auth),
 		},
-		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+		ErrorHandlerFunc: func(w http.ResponseWriter, req *http.Request, err error) {
+			// oapi-codegen binds query/path params before running HandlerMiddlewares;
+			// fail closed with 401 on protected API routes when unauthenticated.
+			if isAPIPath(req.URL.Path) {
+				if deps.Auth == nil {
+					auth.WriteError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
+					return
+				}
+				if _, authErr := deps.Auth.Authenticate(req.Context(), req); authErr != nil {
+					auth.WriteError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
+					return
+				}
+			}
 			auth.WriteError(w, http.StatusBadRequest, "bad_request", err.Error())
 		},
 	})
@@ -195,11 +209,30 @@ func withDefaults(deps Dependencies) Dependencies {
 	if deps.Updates == nil {
 		deps.Updates = adapters.StubUpdatesAdapter{}
 	}
-	if deps.WebUI == nil {
-		deps.WebUI = webui.NewHandler()
-	}
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.Widgets == nil {
+		eng, err := widgets.NewEngine(widgets.Options{
+			WidgetsDir:        deps.Config.WidgetsDir,
+			DefaultStaleAfter: deps.Config.WidgetDefaultStaleAfter,
+			DefaultTTL:        deps.Config.WidgetDefaultTTL,
+			HTTPTimeout:       deps.Config.WidgetHTTPTimeout,
+			MaxBodyBytes:      deps.Config.WidgetMaxBodyBytes,
+			MediaMaxBytes:     deps.Config.WidgetMediaMaxBytes,
+			MediaCacheBytes:   deps.Config.WidgetMediaCacheBytes,
+			MediaRefSecret:    deps.Config.OIDCSessionSecret,
+			Logger:            deps.Logger,
+			Now:               deps.Now,
+		})
+		if err != nil {
+			deps.Logger.Error("failed to initialize default widget engine", slog.String("error", err.Error()))
+		} else {
+			deps.Widgets = eng
+		}
+	}
+	if deps.WebUI == nil {
+		deps.WebUI = webui.NewHandler()
 	}
 	return deps
 }

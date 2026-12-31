@@ -13,9 +13,10 @@ import (
 	"github.com/clocktower/clocktower/internal/auth"
 	"github.com/clocktower/clocktower/internal/catalog"
 	"github.com/clocktower/clocktower/internal/config"
+	"github.com/clocktower/clocktower/internal/widgets"
 )
 
-// Handler implements api.ServerInterface for all 13 OpenAPI operations.
+// Handler implements api.ServerInterface for all 16 OpenAPI operations.
 type Handler struct {
 	cfg       config.Config
 	logger    *slog.Logger
@@ -30,6 +31,7 @@ type Handler struct {
 	security  adapters.SecurityAdapter
 	backup    adapters.BackupAdapter
 	updates   adapters.UpdatesAdapter
+	widgets   *widgets.Engine
 	now       func() time.Time
 }
 
@@ -52,6 +54,7 @@ func NewHandler(deps Dependencies) *Handler {
 		security:  deps.Security,
 		backup:    deps.Backup,
 		updates:   deps.Updates,
+		widgets:   deps.Widgets,
 		now:       deps.Now,
 	}
 }
@@ -308,6 +311,75 @@ func (h *Handler) GetAdminShortcuts(w http.ResponseWriter, r *http.Request) {
 		Shortcuts:                shortcuts,
 		ContainerLogsUrlTemplate: containerLogsTemplate,
 	})
+}
+
+// GetWidgets handles GET /api/v1/widgets.
+func (h *Handler) GetWidgets(w http.ResponseWriter, r *http.Request) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+	if h.widgets == nil {
+		auth.WriteError(w, http.StatusServiceUnavailable, "widgets_unavailable", "Widget engine is currently unavailable")
+		return
+	}
+
+	snap, err := h.catalog.Get(r.Context())
+	if err != nil {
+		h.logger.WarnContext(r.Context(), "service catalog unavailable for widgets", slog.String("error", err.Error()))
+		auth.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Service catalog is currently unavailable")
+		return
+	}
+
+	resp := h.widgets.ListForUser(r.Context(), snap, id)
+	writeJSON(w, r, http.StatusOK, resp)
+}
+
+// GetWidgetById handles GET /api/v1/widgets/{id}.
+func (h *Handler) GetWidgetById(w http.ResponseWriter, r *http.Request, widgetID string) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+	if h.widgets == nil {
+		auth.WriteError(w, http.StatusServiceUnavailable, "widgets_unavailable", "Widget engine is currently unavailable")
+		return
+	}
+
+	snap, err := h.catalog.Get(r.Context())
+	if err != nil {
+		h.logger.WarnContext(r.Context(), "service catalog unavailable for widget lookup", slog.String("error", err.Error()))
+		auth.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Service catalog is currently unavailable")
+		return
+	}
+
+	data, status, errResp := h.widgets.GetForUser(r.Context(), snap, id, widgetID)
+	if errResp != nil {
+		auth.WriteError(w, status, errResp.Code, errResp.Message)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, data)
+}
+
+// GetWidgetMedia handles GET /api/v1/widgets/{id}/media?ref=...
+func (h *Handler) GetWidgetMedia(w http.ResponseWriter, r *http.Request, widgetID string, params api.GetWidgetMediaParams) {
+	id, ok := requireAuthenticatedIdentity(w, r)
+	if !ok {
+		return
+	}
+	if h.widgets == nil {
+		auth.WriteError(w, http.StatusServiceUnavailable, "widgets_unavailable", "Widget engine is currently unavailable")
+		return
+	}
+
+	snap, err := h.catalog.Get(r.Context())
+	if err != nil {
+		h.logger.WarnContext(r.Context(), "service catalog unavailable for widget media", slog.String("error", err.Error()))
+		auth.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Service catalog is currently unavailable")
+		return
+	}
+
+	h.widgets.ServeMedia(w, r, snap, id, widgetID, params.Ref)
 }
 
 func requireAuthenticatedIdentity(w http.ResponseWriter, r *http.Request) (auth.Identity, bool) {

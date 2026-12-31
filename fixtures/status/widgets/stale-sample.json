@@ -1,0 +1,22 @@
+{
+  "_note": "Intentionally stale widget fixture (older than 24h) for testing staleness detection.",
+  "updatedAt": "2026-01-01T00:00:00Z",
+  "sourceState": "ok",
+  "badge": {
+    "label": "Old",
+    "value": "1",
+    "numericValue": 1,
+    "format": "number",
+    "tone": "ok"
+  },
+  "metrics": [
+    {
+      "id": "old-count",
+      "label": "Count",
+      "value": "1",
+      "numericValue": 1,
+      "format": "number",
+      "tone": "ok"
+    }
+  ]
+}

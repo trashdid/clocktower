@@ -26,6 +26,8 @@ tags:
     description: Authenticated user identity, services catalog, telemetry, weather, and media highlights
   - name: Admin
     description: Admin-only observability endpoints and refresh triggers
+  - name: Widgets
+    description: Authenticated declarative widgets and hardened raster media proxy
 
 paths:
   /healthz:
@@ -336,6 +338,133 @@ paths:
         "403":
           $ref: "#/components/responses/ForbiddenError"
 
+  /api/v1/widgets:
+    get:
+      operationId: getWidgets
+      summary: Get RBAC-filtered declarative widgets evaluated for the caller
+      tags:
+        - Widgets
+      security:
+        - ForwardAuthUser: []
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Filtered and evaluated widgets list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WidgetsResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/widgets/{id}:
+    get:
+      operationId: getWidgetById
+      summary: Get a single RBAC-checked declarative widget evaluated for the caller
+      tags:
+        - Widgets
+      security:
+        - ForwardAuthUser: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Safe widget identifier
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: "^[a-zA-Z0-9._-]+$"
+      responses:
+        "200":
+          description: Evaluated widget payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WidgetData"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/widgets/{id}/media:
+    get:
+      operationId: getWidgetMedia
+      summary: Proxy a raster image referenced by an opaque server-issued widget media ref
+      tags:
+        - Widgets
+      security:
+        - ForwardAuthUser: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Safe widget identifier
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: "^[a-zA-Z0-9._-]+$"
+        - name: ref
+          in: query
+          required: true
+          description: Opaque AEAD-bound media reference issued by the widget endpoint
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+      responses:
+        "200":
+          description: Safe raster image bytes
+          headers:
+            X-Content-Type-Options:
+              description: Always set to nosniff
+              schema:
+                type: string
+            Cache-Control:
+              description: Private short-lived cache control header
+              schema:
+                type: string
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/avif:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaTypeError"
+        "502":
+          $ref: "#/components/responses/BadGatewayError"
+
 components:
   securitySchemes:
     ForwardAuthUser:
@@ -392,6 +521,18 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    UnsupportedMediaTypeError:
+      description: Upstream media type is unsupported or explicitly blocked
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    BadGatewayError:
+      description: Upstream media fetch failed or exceeded size limits
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
     ErrorResponse:
@@ -415,6 +556,7 @@ components:
         - stale
         - missing
         - error
+        - unconfigured
 
     HealthResponse:
       type: object
@@ -504,6 +646,8 @@ components:
           $ref: "#/components/schemas/ContainerStatus"
         openInNewTab:
           type: boolean
+        widgetId:
+          type: ["string", "null"]
 
     ServiceGroup:
       type: object
@@ -1001,3 +1145,226 @@ components:
         containerLogsUrlTemplate:
           type: ["string", "null"]
           description: Optional admin-only URL template with {container} placeholder for per-container log deep-links.
+
+    WidgetType:
+      type: string
+      enum:
+        - file
+        - http
+
+    WidgetTemplate:
+      type: string
+      enum:
+        - stat-badges
+        - progress
+        - kv
+        - list
+        - media-row
+
+    WidgetPlacement:
+      type: string
+      enum:
+        - sidebar
+        - top
+        - above-groups
+        - below-groups
+        - service-card
+
+    WidgetValueFormat:
+      type: string
+      enum:
+        - number
+        - bytes
+        - currency
+        - percent
+        - duration
+        - text
+
+    WidgetTone:
+      type: string
+      enum:
+        - neutral
+        - ok
+        - warn
+        - error
+
+    WidgetBadge:
+      type: object
+      additionalProperties: false
+      required:
+        - label
+        - value
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        numericValue:
+          type: ["number", "null"]
+          format: double
+        format:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetValueFormat"
+            - type: "null"
+        currency:
+          type: ["string", "null"]
+        tone:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetTone"
+            - type: "null"
+
+    WidgetMetric:
+      type: object
+      additionalProperties: false
+      required:
+        - label
+        - value
+      properties:
+        id:
+          type: ["string", "null"]
+        label:
+          type: string
+        value:
+          type: string
+        numericValue:
+          type: ["number", "null"]
+          format: double
+        format:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetValueFormat"
+            - type: "null"
+        currency:
+          type: ["string", "null"]
+        unit:
+          type: ["string", "null"]
+        tone:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetTone"
+            - type: "null"
+        url:
+          type: ["string", "null"]
+
+    WidgetProgress:
+      type: object
+      additionalProperties: false
+      required:
+        - label
+        - current
+        - max
+        - percent
+      properties:
+        label:
+          type: string
+        current:
+          type: number
+          format: double
+        max:
+          type: number
+          format: double
+        percent:
+          type: number
+          format: double
+        displayValue:
+          type: ["string", "null"]
+        format:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetValueFormat"
+            - type: "null"
+        tone:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetTone"
+            - type: "null"
+
+    WidgetListItem:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+      properties:
+        id:
+          type: ["string", "null"]
+        title:
+          type: string
+        subtitle:
+          type: ["string", "null"]
+        meta:
+          type: ["string", "null"]
+        url:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+        progressPercent:
+          type: ["number", "null"]
+          format: double
+        tone:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetTone"
+            - type: "null"
+
+    WidgetData:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - type
+        - template
+        - placement
+        - sourceState
+        - sensitive
+        - metrics
+        - progress
+        - items
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        type:
+          $ref: "#/components/schemas/WidgetType"
+        template:
+          $ref: "#/components/schemas/WidgetTemplate"
+        placement:
+          $ref: "#/components/schemas/WidgetPlacement"
+        serviceId:
+          type: ["string", "null"]
+        sourceState:
+          $ref: "#/components/schemas/SourceState"
+        sensitive:
+          type: boolean
+        updatedAt:
+          type: ["string", "null"]
+          format: date-time
+        degradedReason:
+          type: ["string", "null"]
+        badge:
+          anyOf:
+            - $ref: "#/components/schemas/WidgetBadge"
+            - type: "null"
+        metrics:
+          type: array
+          items:
+            $ref: "#/components/schemas/WidgetMetric"
+        progress:
+          type: array
+          items:
+            $ref: "#/components/schemas/WidgetProgress"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WidgetListItem"
+
+    WidgetsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - widgets
+        - updatedAt
+      properties:
+        widgets:
+          type: array
+          items:
+            $ref: "#/components/schemas/WidgetData"
+        updatedAt:
+          type: string
+          format: date-time

@@ -57,6 +57,27 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.WeatherLocationName != "Home Server" {
 		t.Errorf("WeatherLocationName = %q, want %q", cfg.WeatherLocationName, "Home Server")
 	}
+	if cfg.WidgetsDir != DefaultWidgetsDir {
+		t.Errorf("WidgetsDir = %q, want %q", cfg.WidgetsDir, DefaultWidgetsDir)
+	}
+	if cfg.WidgetDefaultStaleAfter != 24*time.Hour {
+		t.Errorf("WidgetDefaultStaleAfter = %v, want 24h", cfg.WidgetDefaultStaleAfter)
+	}
+	if cfg.WidgetDefaultTTL != 60*time.Second {
+		t.Errorf("WidgetDefaultTTL = %v, want 60s", cfg.WidgetDefaultTTL)
+	}
+	if cfg.WidgetHTTPTimeout != 3*time.Second {
+		t.Errorf("WidgetHTTPTimeout = %v, want 3s", cfg.WidgetHTTPTimeout)
+	}
+	if cfg.WidgetMaxBodyBytes != 512*1024 {
+		t.Errorf("WidgetMaxBodyBytes = %d, want 524288", cfg.WidgetMaxBodyBytes)
+	}
+	if cfg.WidgetMediaMaxBytes != 2*1024*1024 {
+		t.Errorf("WidgetMediaMaxBytes = %d, want 2097152", cfg.WidgetMediaMaxBytes)
+	}
+	if cfg.WidgetMediaCacheBytes != 16*1024*1024 {
+		t.Errorf("WidgetMediaCacheBytes = %d, want 16777216", cfg.WidgetMediaCacheBytes)
+	}
 }
 
 func TestLoadForwardAuthAndOIDCOverrides(t *testing.T) {
@@ -251,6 +272,18 @@ func TestLoadValidationErrors(t *testing.T) {
 		{
 			name: "invalid admin container logs url template missing host",
 			env:  map[string]string{"CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE": "/container/{container}"},
+		},
+		{
+			name: "invalid widget http timeout",
+			env:  map[string]string{"CLOCKTOWER_WIDGET_HTTP_TIMEOUT": "0s"},
+		},
+		{
+			name: "invalid widget max body bytes",
+			env:  map[string]string{"CLOCKTOWER_WIDGET_MAX_BODY_BYTES": "-1"},
+		},
+		{
+			name: "non-numeric widget media cache bytes",
+			env:  map[string]string{"CLOCKTOWER_WIDGET_MEDIA_CACHE_BYTES": "16m"},
 		},
 	}
 

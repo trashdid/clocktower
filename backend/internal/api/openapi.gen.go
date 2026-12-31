@@ -163,10 +163,11 @@ func (e SecurityStatusResponseThreatLevel) Valid() bool {
 
 // Defines values for SourceState.
 const (
-	SourceStateError   SourceState = "error"
-	SourceStateMissing SourceState = "missing"
-	SourceStateOk      SourceState = "ok"
-	SourceStateStale   SourceState = "stale"
+	SourceStateError        SourceState = "error"
+	SourceStateMissing      SourceState = "missing"
+	SourceStateOk           SourceState = "ok"
+	SourceStateStale        SourceState = "stale"
+	SourceStateUnconfigured SourceState = "unconfigured"
 )
 
 // Valid indicates whether the value is a known member of the SourceState enum.
@@ -179,6 +180,8 @@ func (e SourceState) Valid() bool {
 	case SourceStateOk:
 		return true
 	case SourceStateStale:
+		return true
+	case SourceStateUnconfigured:
 		return true
 	default:
 		return false
@@ -245,6 +248,132 @@ func (e UpdateRefreshResponseStatus) Valid() bool {
 	case Accepted:
 		return true
 	case Queued:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WidgetPlacement.
+const (
+	AboveGroups WidgetPlacement = "above-groups"
+	BelowGroups WidgetPlacement = "below-groups"
+	ServiceCard WidgetPlacement = "service-card"
+	Sidebar     WidgetPlacement = "sidebar"
+	Top         WidgetPlacement = "top"
+)
+
+// Valid indicates whether the value is a known member of the WidgetPlacement enum.
+func (e WidgetPlacement) Valid() bool {
+	switch e {
+	case AboveGroups:
+		return true
+	case BelowGroups:
+		return true
+	case ServiceCard:
+		return true
+	case Sidebar:
+		return true
+	case Top:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WidgetTemplate.
+const (
+	Kv         WidgetTemplate = "kv"
+	List       WidgetTemplate = "list"
+	MediaRow   WidgetTemplate = "media-row"
+	Progress   WidgetTemplate = "progress"
+	StatBadges WidgetTemplate = "stat-badges"
+)
+
+// Valid indicates whether the value is a known member of the WidgetTemplate enum.
+func (e WidgetTemplate) Valid() bool {
+	switch e {
+	case Kv:
+		return true
+	case List:
+		return true
+	case MediaRow:
+		return true
+	case Progress:
+		return true
+	case StatBadges:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WidgetTone.
+const (
+	WidgetToneError   WidgetTone = "error"
+	WidgetToneNeutral WidgetTone = "neutral"
+	WidgetToneOk      WidgetTone = "ok"
+	WidgetToneWarn    WidgetTone = "warn"
+)
+
+// Valid indicates whether the value is a known member of the WidgetTone enum.
+func (e WidgetTone) Valid() bool {
+	switch e {
+	case WidgetToneError:
+		return true
+	case WidgetToneNeutral:
+		return true
+	case WidgetToneOk:
+		return true
+	case WidgetToneWarn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WidgetType.
+const (
+	File WidgetType = "file"
+	Http WidgetType = "http"
+)
+
+// Valid indicates whether the value is a known member of the WidgetType enum.
+func (e WidgetType) Valid() bool {
+	switch e {
+	case File:
+		return true
+	case Http:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WidgetValueFormat.
+const (
+	Bytes    WidgetValueFormat = "bytes"
+	Currency WidgetValueFormat = "currency"
+	Duration WidgetValueFormat = "duration"
+	Number   WidgetValueFormat = "number"
+	Percent  WidgetValueFormat = "percent"
+	Text     WidgetValueFormat = "text"
+)
+
+// Valid indicates whether the value is a known member of the WidgetValueFormat enum.
+func (e WidgetValueFormat) Valid() bool {
+	switch e {
+	case Bytes:
+		return true
+	case Currency:
+		return true
+	case Duration:
+		return true
+	case Number:
+		return true
+	case Percent:
+		return true
+	case Text:
 		return true
 	default:
 		return false
@@ -426,6 +555,7 @@ type ServiceItem struct {
 	Name            string          `json:"name"`
 	OpenInNewTab    bool            `json:"openInNewTab"`
 	Url             string          `json:"url"`
+	WidgetId        *string         `json:"widgetId"`
 }
 
 // ServicesResponse defines model for ServicesResponse.
@@ -508,6 +638,94 @@ type WeatherResponse struct {
 	WindSpeedKmh       *float64    `json:"windSpeedKmh"`
 }
 
+// WidgetBadge defines model for WidgetBadge.
+type WidgetBadge struct {
+	Currency     *string            `json:"currency"`
+	Format       *WidgetValueFormat `json:"format"`
+	Label        string             `json:"label"`
+	NumericValue *float64           `json:"numericValue"`
+	Tone         *WidgetTone        `json:"tone"`
+	Value        string             `json:"value"`
+}
+
+// WidgetData defines model for WidgetData.
+type WidgetData struct {
+	Badge          *WidgetBadge     `json:"badge"`
+	DegradedReason *string          `json:"degradedReason"`
+	Id             string           `json:"id"`
+	Items          []WidgetListItem `json:"items"`
+	Metrics        []WidgetMetric   `json:"metrics"`
+	Placement      WidgetPlacement  `json:"placement"`
+	Progress       []WidgetProgress `json:"progress"`
+	Sensitive      bool             `json:"sensitive"`
+	ServiceId      *string          `json:"serviceId"`
+	SourceState    SourceState      `json:"sourceState"`
+	Template       WidgetTemplate   `json:"template"`
+	Title          string           `json:"title"`
+	Type           WidgetType       `json:"type"`
+	UpdatedAt      *time.Time       `json:"updatedAt"`
+}
+
+// WidgetListItem defines model for WidgetListItem.
+type WidgetListItem struct {
+	Id              *string     `json:"id"`
+	ImageUrl        *string     `json:"imageUrl"`
+	Meta            *string     `json:"meta"`
+	ProgressPercent *float64    `json:"progressPercent"`
+	Subtitle        *string     `json:"subtitle"`
+	Title           string      `json:"title"`
+	Tone            *WidgetTone `json:"tone"`
+	Url             *string     `json:"url"`
+}
+
+// WidgetMetric defines model for WidgetMetric.
+type WidgetMetric struct {
+	Currency     *string            `json:"currency"`
+	Format       *WidgetValueFormat `json:"format"`
+	Id           *string            `json:"id"`
+	Label        string             `json:"label"`
+	NumericValue *float64           `json:"numericValue"`
+	Tone         *WidgetTone        `json:"tone"`
+	Unit         *string            `json:"unit"`
+	Url          *string            `json:"url"`
+	Value        string             `json:"value"`
+}
+
+// WidgetPlacement defines model for WidgetPlacement.
+type WidgetPlacement string
+
+// WidgetProgress defines model for WidgetProgress.
+type WidgetProgress struct {
+	Current      float64            `json:"current"`
+	DisplayValue *string            `json:"displayValue"`
+	Format       *WidgetValueFormat `json:"format"`
+	Label        string             `json:"label"`
+	Max          float64            `json:"max"`
+	Percent      float64            `json:"percent"`
+	Tone         *WidgetTone        `json:"tone"`
+}
+
+// WidgetTemplate defines model for WidgetTemplate.
+type WidgetTemplate string
+
+// WidgetTone defines model for WidgetTone.
+type WidgetTone string
+
+// WidgetType defines model for WidgetType.
+type WidgetType string
+
+// WidgetValueFormat defines model for WidgetValueFormat.
+type WidgetValueFormat string
+
+// WidgetsResponse defines model for WidgetsResponse.
+type WidgetsResponse struct {
+	UpdatedAt time.Time    `json:"updatedAt"`
+	Widgets   []WidgetData `json:"widgets"`
+}
+
+// BadGatewayError defines model for BadGatewayError.
+type BadGatewayError = ErrorResponse
+
 // BadRequestError defines model for BadRequestError.
 type BadRequestError = ErrorResponse
 
@@ -526,6 +744,9 @@ type TooManyRequestsError = ErrorResponse
 // UnauthorizedError defines model for UnauthorizedError.
 type UnauthorizedError = ErrorResponse
 
+// UnsupportedMediaTypeError defines model for UnsupportedMediaTypeError.
+type UnsupportedMediaTypeError = ErrorResponse
+
 // GetWeatherParams defines parameters for GetWeather.
 type GetWeatherParams struct {
 	// Lat Optional browser latitude (-90 to 90). Must be paired with lon.
@@ -533,6 +754,12 @@ type GetWeatherParams struct {
 
 	// Lon Optional browser longitude (-180 to 180). Must be paired with lat.
 	Lon *float64 `form:"lon,omitempty" json:"lon,omitempty"`
+}
+
+// GetWidgetMediaParams defines parameters for GetWidgetMedia.
+type GetWidgetMediaParams struct {
+	// Ref Opaque AEAD-bound media reference issued by the widget endpoint
+	Ref string `form:"ref" json:"ref"`
 }
 
 // ServerInterface represents all server handlers.
@@ -567,6 +794,15 @@ type ServerInterface interface {
 	// GetWeather Get cached local weather forecast from OpenMeteo
 	// (GET /api/v1/weather)
 	GetWeather(w http.ResponseWriter, r *http.Request, params GetWeatherParams)
+	// GetWidgets Get RBAC-filtered declarative widgets evaluated for the caller
+	// (GET /api/v1/widgets)
+	GetWidgets(w http.ResponseWriter, r *http.Request)
+	// GetWidgetById Get a single RBAC-checked declarative widget evaluated for the caller
+	// (GET /api/v1/widgets/{id})
+	GetWidgetById(w http.ResponseWriter, r *http.Request, id string)
+	// GetWidgetMedia Proxy a raster image referenced by an opaque server-issued widget media ref
+	// (GET /api/v1/widgets/{id}/media)
+	GetWidgetMedia(w http.ResponseWriter, r *http.Request, id string, params GetWidgetMediaParams)
 	// GetCustomCss Serve optional runtime custom.css override (512 KiB cap, 200 OK fallback when unmounted)
 	// (GET /custom.css)
 	GetCustomCss(w http.ResponseWriter, r *http.Request)
@@ -638,6 +874,24 @@ func (_ Unimplemented) GetTelemetry(w http.ResponseWriter, r *http.Request) {
 // GetWeather Get cached local weather forecast from OpenMeteo
 // (GET /api/v1/weather)
 func (_ Unimplemented) GetWeather(w http.ResponseWriter, r *http.Request, params GetWeatherParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWidgets Get RBAC-filtered declarative widgets evaluated for the caller
+// (GET /api/v1/widgets)
+func (_ Unimplemented) GetWidgets(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWidgetById Get a single RBAC-checked declarative widget evaluated for the caller
+// (GET /api/v1/widgets/{id})
+func (_ Unimplemented) GetWidgetById(w http.ResponseWriter, r *http.Request, id string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWidgetMedia Proxy a raster image referenced by an opaque server-issued widget media ref
+// (GET /api/v1/widgets/{id}/media)
+func (_ Unimplemented) GetWidgetMedia(w http.ResponseWriter, r *http.Request, id string, params GetWidgetMediaParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -831,6 +1085,88 @@ func (siw *ServerInterfaceWrapper) GetWeather(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetWeather(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWidgets operation middleware
+func (siw *ServerInterfaceWrapper) GetWidgets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWidgets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWidgetById operation middleware
+func (siw *ServerInterfaceWrapper) GetWidgetById(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWidgetById(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWidgetMedia operation middleware
+func (siw *ServerInterfaceWrapper) GetWidgetMedia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWidgetMediaParams
+
+	// ------------- Required query parameter "ref" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "ref", r.URL.Query(), &params.Ref, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ref"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWidgetMedia(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1047,6 +1383,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/admin/shortcuts", wrapper.GetAdminShortcuts)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/widgets", wrapper.GetWidgets)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/widgets/{id}", wrapper.GetWidgetById)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/widgets/{id}/media", wrapper.GetWidgetMedia)
+	})
 
 	return r
 }
@@ -1056,71 +1401,86 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"3Dzrbtu4mq9CaA+wLY6dS6dzMJPzK3HSNqeXBLnMLLbbLWjxs8QJRWpIyo6nMLAPsU+4T7IgqatNSZab",
+	"pJ35l4tIfvc7+SUIRZIKDlyr4OhLIEGlgiuwv5xg8hprWODlmZRCmj+Fgmvg2vyI05TREGsq+P5vSnDz",
+	"NxXGkGDz098kzIKj4N/2q/333X/Vvt3tKj8pWK1Wo4CACiVNzWbBUXCbKi0BJygBQjGagQ5jNMOUAUFC",
+	"IrgPAQgQpOgfgBhNqFbBamTgvYLfM1D6ieE953PMKEHSnY5SLHECGqSB6pWQU0oI8CcGaoIZA4moQjjT",
+	"MXBtzgGCpplGDId3CmGSUI5SSeeUQQSWhudcg+SYXYOcg3xyOrrDkbKnI7DHr0bBB6FfiYyTJ4YnlyYw",
+	"nFUikyGgBVaIC41mBhwD2o0Q7zFf5p+qJ4dwJkHFSEsaRSBRKAQjYsERDjWdgwHwlhv+C0n/gKem33uq",
+	"FOWR0Vmaq0hNFqngKJRAzK+YKfTslZALLAk6znSMYsAEpDJrL85PJ0iBUnaFEHcUnjvMVJamQmog742h",
+	"uFmm8G0tlV6mYDQuqyBzBssAQDVboikT4R2QwGyVn2KAODaqeB0LqcPMwUwINWdgdilFClJTY5NnmCkY",
+	"BWntT1+aEH0JDAzB0cdAaUl5FIwCnjEWfFqNAhr2fkGq/xf/Xo0ChqfAvP/JpO/vq1FgTCGVQMw5lATF",
+	"Hm7Fp1GxQkx/g1CbnRoUUCXNh5HCMB1TDvKdiNStZDeQpAxr2CBTcJG6LZ0RHAvOluj26h3S+Qq0oDpG",
+	"X8oNVyhlOIRYMAISzYREKchx+W/ERIQIQDpmlN+pvWDUQWVVYGnAohoS1SeHTfFYleTDUuLlBr2r/X2E",
+	"PsHhXZZeQSoU1UIuB5KYYaWvOU5VLPSxFdWZkAnWwVFAsIaxpgl0Ym82+AUknS13Ws5xAl5RNMHAyVI7",
+	"KMtNKdf/eFluaH6FyPlllSMxEZkzE8WZxTd1jmmsM7sx8CwxH4m7wP6ZGWidnxoFGb/jYsFrZK/A0xRk",
+	"v6pY7PKP6yiVILRz9Np+sKPiEIgkJkCuAKs+I0EyaW3pNYSCE9VDOkubpqRv0qYhzU5ErjK+s3jdpuZb",
+	"8vTCKeYgMWPX24lL4tyjV1xkoZ85g7YyExuq7aGti2MMhNC33XXt09UomFu6tODmovMaku26sG6taqes",
+	"U3Dt0DWylMLlU4pJYZo3AZYZ545xMWCm46UFt/oZ7qm2uBQ4jAIuOHj5dErV3a3C0VCFm0kYZK0SY6Uu",
+	"sY79CiQ0ZkO2yxSQod9fggzziKpSC5FNWaUTAc+SqVmxxuMK+vrRDbhHNZI0z/NxtxmYDQ0SiN+DENCY",
+	"MtVt/RJQBbu75doeU33vw+I1iPPU+h+5PJUiHYxIv+cK3e7bgOs+9MH5xqrGjuT2+k6/h0xAaZykPYa3",
+	"1ZAURqLayIfMe9gRETzHGsvbesTrE5AQ818oLG6AQQJN0k+FYIC5lTWqUoaXH9qiGUgw7TkokiJLB3pW",
+	"yqlNtrwfU2XjTD/AqRQzyqAXfUUjfpHpW9mSMCiT4Sdb6E/5ZZNYJd4VvB6a1zBtgOQXCELxGxrFjEax",
+	"fooIClKqBAE1EUnKII9UOpQ4FplUv2IdxutBTdP8fizs74PGQ/nBN1Qz6LGNYk63x2r3SMRouuqVRC3S",
+	"LWC2LuiS4WVfINshuaNgIXGaAumBqTPyKff3yeg1hJmkenk2L2oaA+xW2CwN1HMmC4H/X1mSYK/j+HpL",
+	"Xa0vQRgVYFYnd9HhX7l1HEiGOZxgXjd+tRAnzKQErtnylQtlu6WhPQ0t3V1LlNYCgD8RrAFdX9+ZDhY0",
+	"+qqEsJdaUiyIgvCEifCOUbVVGl0sOoWQKir69j4jEZiwSG257fUa6b3J6wAzPWM4ioBcSjEF9eJl7Ic2",
+	"MkHcMWNi8Q43NiycZ91ll98CcXHfenrX68HtFoYqadsWXYZ0I+LsOqEd59+KOHmrQxtK25Lu7+6iJJgs",
+	"wRrG4SA5e/qgabKOJWD9DuauZFoEvUwsTGrJYI5dchnTKO6rGRUK38KITn9Sh6PNkJh9PXK+LgMFw9eI",
+	"7VNov0GScxrCaxO3DU5xGMOpqpvjRhT96KXvdjvvkBoicnbBuYakt4JrK+a5C6hIUDu0g8z2gB3L5j2Z",
+	"zWZJpQvh9QpMG7/qGUjY9o+B3BEp8HP+ARY3eOoXnawlQVlQEoE+JwPiuDq36hi6Q3KsNsm3BmUHS3d1",
+	"4p4McQsJdXrqsYm6GU3XszpnvXtrpu0BoWaN1K7a0EuWpnH2FlmL4mq9Oh8KPqNRZg71mdsyfdy5sMQY",
+	"hIPoMArCNNuisObL7MI0u4EkPcHcCivmy4tZcPSxm8flitXoS1W0YyxY1bacAFM0U0MBasZWA+OaBBIh",
+	"lzuSwi2+2aYK6o0g3frbLYqi/mQA9ELIu6t7u/oS5DWEQ1HI97j5mj2kEPqUqrvtxaEqX3vl4WtSdCFx",
+	"BA8KTZYaJaq1nbbnUWekVNfbTSn2GaC63hXWJxTCGPsFlomJ7oT22hgX5+7io116+gtI1eY9GdagOr9o",
+	"9Zdc5GLf7v1TynlbHCaBAVZbFAdhDibsbopEQcEU6zC2ppu7/hj+LTfc+dmd0fKGwPgz6jU6rlOtxNPH",
+	"dse8fOZmRyfR3j9w4Np5oyEOZLO+jsMQUpdk/J5B5vV2bbXzOgjdzQtHDPVkbefSlWwVy9T07MEzzhQ4",
+	"oTxaq3g0Zgt2zx6ND5vEYIeEegqS6Y04xRr6Ky+d1q+BTUFmH8N/Baxj2L3rxt23k0b7raVplX/7rjl4",
+	"9NUFHbCV7J1a+3GWUEL1rhEKVad42VMdYsINqbU2hb5CrCBJQWKdSdgxuFtQTq5TAPI2iYet7ZS+Bs5e",
+	"qbP52Akmg1vsztKHyx6ZyPHYNkZx8PyCWQav3FJvrNI+MsezBCQN7Q5DmaAFh6Gg3pg1XhjnBQjdvqGY",
+	"3HOft/PoFGs8kEXTkq0DEHKy4MVokD/xlxSGuRkH0TuqdJurMQklDYfu+N6u8u1nxxCT3AL1b3RZfu56",
+	"uJEENRSYy2KZr04KXFE7auwNDPOCVXc55WsNG9tiWa4Lxded1Qz3h632M18OqH9sV0oqqiF2TQ3FOvNH",
+	"a3a04kMlcjWGd/r1pgwP02Daw1ma4Kg/L0jAmY6OmCvHZEf3q7Kp3qIX3C4SD2p4s0FtYgdVO+dyW/En",
+	"co59QvNncJ4Zp7obi6xP6h/Y/17WPUORCypKYIqlbfqkwSjAUzGHcVlnnQITi+rX3FyPQyz9JdI1h7BT",
+	"CWOrAcJy6OeXJpG+ixAuwfdbIpEOmJl8WAltEaKCBw6JCsB2sarfoSilSmM9tsHbmpe5m5uYnipXPCAU",
+	"j6VYdEjSTY5xsTGHTEtsALXF/AWWvKzgd+ySO+xilxm19I21TjtW1QWgDkJhOKb5LGppKitqVUPw1j/f",
+	"645jdq2NDO6pFL2roeGdjdv7OpLF1t2tGRvx5dMn5gyHSX6v6zjT8a1yTcb1W2xzkArGqRT3S9S4BlZM",
+	"ReX3wdCzooeDpwzQnGI0eXcxeXtz8evZ1efj25s3n9+cHZ+eXX2+vT67+idKsUHAXeZprHQmb4TM3iNk",
+	"py1HCHOCRHkxyI57FvfQnu/9F7dThcFR4P5U9PwM+InQMLa4VWRM6VtYuiaevbk2sRfXNpE/Prsev/jx",
+	"H+PXk/cIeCiXqQaC3midXnC2XLv3hqhSGRA0XaIJE+GdFguQ/64Qxyb2czflJLAl5dE4xVIv0YyJRTfV",
+	"zKLPk4uLt+dnnz8cvz+ro+pOrVANy0M/54BtYryyc6YzsYnqBHPBaYgZukiBH1+eox/2Dg1ftMShtreq",
+	"KqzQ//3P/yKMFLDZOBZKAxnlLBwTSefAi1uisUggxRGgk1evHKdTlkWRRTWVYk4JyDGOuFCahusXEJ99",
+	"qFFOSPQauAkwGkL4fA9d4QUyQIzhPr/W5yqm6F/XFx9Qrk9IGjni6ObkFE0hppzUIJni8A44QZjgVINU",
+	"/0Q6pgqpFEI6K6AhMKMcFNIxmAPMOm40n9E/gCBDsIJYjkd5wBrUqHZ8ee6uTbgmQHC4d7B3ULTEcUqD",
+	"o+CHvcO9A2PNsI6tgu7jlO7PD/ftXbj9qb1F4hrIYK2PsLUjKrjJ44LXoO3c7Un+3ah5a/zFwcGD3b/0",
+	"3mzyXMP8UBHJLbGqfHqVc8mg//LgsO20Evz9zbuyduUP/SvXbnnXLaF15Bs28OMn47TXbMPHT6tPtdFL",
+	"Q+r6BUUvbqNA40gZG+2moa3rb3K0gqSHpcVY1GPytGU8sZurxSKL+/nl9V+MsW3obcPb+mXSbuaWXz4i",
+	"d1uu8Xq4+44qjcQMVUMZ+YMEFUZ/Ee7Cff6sgRaCleghe1N4Gxa7iKufwXlH7jHZ62/6detunlSiHI2/",
+	"mOrm7bMNLCWYQGEAe/el6ysbvFKhPHy+FKrB6LwRvcnvFw/M7/WO9xYPUZQ96Kdn8yh4+eLn/mXehztW",
+	"o+BHpy7di33PpDyQfN0UFORI8DGBxPgEE3vmooXCGMI7G8SrUKRASprnaW+HwLm+YpsReQ+PaTpq9+48",
+	"8nPceKPGZH0oAY1JnpvuKkIPqPKbAOZX4kZlMol56cPW/bc9bY0XhOL9uLx31s2ZxhW1x2WT/zZct41P",
+	"QY5zphGKUQ2r74J5reChxF1uQ1rYpGuTy8WLDK18rA+Ct/GvmON93Lh6bVbYw7FXlGmQNZ8cYo2ZiL4P",
+	"Ll2dHE/Gs3UQnXJZ3QqxJMql+Mwk7dXzK+7yfiefdP1Cbhuj6jdIH41Tm3PGHla9MRa/hBkVr5WgZ5HE",
+	"IcwyxpaoaHcjOkMKuBJSoYzjOaYMT5l7JOlPG2NZDlu/N7m8HSE3ojtChKq7kdFVY3tGKB+bdbbXDYhW",
+	"VOuUh4UbZ+qShnziyZZK8hfdlMWq5S2hqRQLY2UY1lRnBNCz8c8HxrT8fPB8D73PlEZTaNQkmeB7Ra3t",
+	"9wwsyHmpjWHb5S0larN/kOB7mmRJcPTzgR2adL+MzW8bzzH0wyx4VAB9+JOF+vCnVrCxbgXb3eHcBuzD",
+	"nxpw21/XAf/0iHq4PtDmS1JFiBnKRaVfCbPiObCMS8BhXNPCLYLK9fcLvwujHGLrH1mDEDMhIcRKo5kU",
+	"iS3mvgcNolvfquZEq76VTYbH4/laT6bLSRqTAnPMMhsM5PAj2936Dv0lgZBh6arZBawV9DMhbYAT2lch",
+	"a4wqaO7j1f4XSlb9DDtZnpM+G3mNZwVYiNon/2bujStrQ1L3NExuQuwQTNV80jKDukVJ8P074JGOg6PD",
+	"Fz9ZC1L+bovaJjULjoL//ojHfxyP//Ng/PPe5/Gnv//Ncw3p06OLmuuubUrZ2ZpgoRQvmcDkW1iL3RPt",
+	"g5f9y5qPdz5kSoYU5REDpwihG5r26MGDqIHL1/qVweZPf1Jt8EQJ+PcM0PHZ8el4aniYJ1ASZiCBh/V+",
+	"pCFrQW9OUkHdOLknRDDSsiVKLw5ebuA0XIftENo+ntNZU3vL2GRKOXbh4sYkjlsb7b70txSiXdemfOel",
+	"C5imQ9duGCkrpxIrDRLZbVExFJG3xc2+ExMhjCeCaynYZtP3UtI51uDq3mMT1RMXVLhepmCo7KdXsG5i",
+	"9R/2BOB6fLNMYeziV+Vpp7MFXiqkQJsQlgvF6WzWuffqr25xR8HLwx+3AbPtOV1bFX2xFYEaD4Y/kK2/",
+	"tGMhuCmIpQmyxgdzJJytckMB49wu5QaptFqtFj/MlBbJXqg6A9SJ/WqitghRNdzr/Xy7DtnbeLXbnoAm",
+	"19dI6SUDFQNoJCRSRhUhSfUShSJJgGs0w4xNcXg3SB3X9WPsdNE4Rptxy4zbJFrMQUpK3Nuj30gvm+LT",
+	"kAlbeK+GdQqoKzaWCKBnPx6+QG/pCQpxOkIvDg7QxduSdmgRA0cZty8UAnler58rVcmHKzD90SUcb/JP",
+	"HjGkXHuIz2ex86oZVah40LKLjM40VRXP9YqaDapqNHEA5DShoeBq/8uMMjCevTNTOHdvIPRHRS6kGyuI",
+	"rIybM1BxAso4AVmfXTqfXHy4/nx6fuWPnYqF32k+IUINeuxKBt8gRFDz6O/3CfumEYaRC4SNpuWhxVc5",
+	"46/NRjwmJrcs49xAlGVpIV1lGuWve2xaja9yftaL+ZTkCpjLbfLpNymEzl8aOQr2A7M4B2V9ZZ+u18P2",
+	"XH9ydd9MDNb3Kuyv0tgO2VkioGfWQrjSfenXnlfb57Ta3N7TDXRpkl6OCg6oonkxqgq+o6JC5erBG82o",
+	"8mTLAM+5VV9fTM05eEoZ1cuSNA4Z2Wx21/Z1Pdc+hHylGtvlxZIAN+R0kY6D307FVkcUccvq0+r/AwAA",
+	"//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

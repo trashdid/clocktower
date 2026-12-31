@@ -288,6 +288,7 @@ ALL_CONTRACTS=(
   "backup-dr.md"
   "service-updates.md"
   "service-catalog.md"
+  "widgets.md"
 )
 
 TBD_CONTRACTS=(
@@ -307,7 +308,7 @@ done
 if (( ${#missing_contracts[@]} > 0 )); then
   fail "Missing or empty integration contracts: ${missing_contracts[*]}"
 else
-  pass "All 8 integration contracts exist in context/integrations/."
+  pass "All 9 integration contracts exist in context/integrations/."
 fi
 
 missing_tbd=()
@@ -335,7 +336,7 @@ else
   if (( ${#unregistered[@]} > 0 )); then
     fail "context/integrations/CONTEXT.md missing entries for: ${unregistered[*]}"
   else
-    pass "context/integrations/CONTEXT.md registers all 8 integration contracts."
+    pass "context/integrations/CONTEXT.md registers all 9 integration contracts."
   fi
 fi
 
@@ -493,6 +494,15 @@ else
   else
     pass "All ${json_checked} valid JSON fixtures pass jq empty."
   fi
+fi
+
+for wf in "fixtures/status/widgets/homelab-storage.json" "fixtures/status/widgets/jellyfin-continue/alice.json"; do
+  if [[ ! -s "$wf" ]]; then
+    fail "Required widget fixture ${wf} is missing or empty."
+  fi
+done
+if [[ -f "fixtures/status/widgets/jellyfin-continue/bob.json" ]]; then
+  fail "fixtures/status/widgets/jellyfin-continue/bob.json must remain omitted to exercise missing per-user widget state."
 fi
 
 # ------------------------------------------------------------------------------

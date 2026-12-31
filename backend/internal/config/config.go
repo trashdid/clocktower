@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,6 +62,15 @@ const (
 	DefaultUpdatesStaleAfter      = 24 * time.Hour
 	DefaultUpdatesTriggerPath     = "/triggers/updates-refresh.trigger"
 	DefaultUpdatesTriggerCooldown = 60 * time.Second
+
+	// Phase 8: Pluggable Widget Engine & Media Proxy defaults
+	DefaultWidgetsDir            = "/status/widgets"
+	DefaultWidgetStaleAfter      = 24 * time.Hour
+	DefaultWidgetTTL             = 60 * time.Second
+	DefaultWidgetHTTPTimeout     = 3 * time.Second
+	DefaultWidgetMaxBodyBytes    = int64(512 * 1024)       // 512 KiB
+	DefaultWidgetMediaMaxBytes   = int64(2 * 1024 * 1024)  // 2 MiB
+	DefaultWidgetMediaCacheBytes = int64(16 * 1024 * 1024) // 16 MiB
 )
 
 // Config holds runtime configuration loaded exclusively from environment variables.
@@ -142,6 +152,15 @@ type Config struct {
 	UpdatesStaleAfter      time.Duration
 	UpdatesTriggerPath     string
 	UpdatesTriggerCooldown time.Duration
+
+	// Phase 8: Pluggable Widget Engine & Media Proxy
+	WidgetsDir              string
+	WidgetDefaultStaleAfter time.Duration
+	WidgetDefaultTTL        time.Duration
+	WidgetHTTPTimeout       time.Duration
+	WidgetMaxBodyBytes      int64
+	WidgetMediaMaxBytes     int64
+	WidgetMediaCacheBytes   int64
 }
 
 // LogValue redacts sensitive secrets when Config is logged via slog.
@@ -169,6 +188,13 @@ func (c Config) LogValue() slog.Value {
 		slog.String("services_config_path", c.ServicesConfigPath),
 		slog.String("icons_dir", c.IconsDir),
 		slog.String("custom_css_path", c.CustomCSSPath),
+		slog.String("widgets_dir", c.WidgetsDir),
+		slog.Duration("widget_default_stale_after", c.WidgetDefaultStaleAfter),
+		slog.Duration("widget_default_ttl", c.WidgetDefaultTTL),
+		slog.Duration("widget_http_timeout", c.WidgetHTTPTimeout),
+		slog.Int64("widget_max_body_bytes", c.WidgetMaxBodyBytes),
+		slog.Int64("widget_media_max_bytes", c.WidgetMediaMaxBytes),
+		slog.Int64("widget_media_cache_bytes", c.WidgetMediaCacheBytes),
 	)
 }
 
@@ -228,6 +254,31 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, err
 	}
 	updatesCooldown, err := parsePositiveDuration(lookup, "CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN", DefaultUpdatesTriggerCooldown)
+	if err != nil {
+		return Config{}, err
+	}
+
+	widgetDefaultStaleAfter, err := parsePositiveDuration(lookup, "CLOCKTOWER_WIDGET_DEFAULT_STALE_AFTER", DefaultWidgetStaleAfter)
+	if err != nil {
+		return Config{}, err
+	}
+	widgetDefaultTTL, err := parsePositiveDuration(lookup, "CLOCKTOWER_WIDGET_DEFAULT_TTL", DefaultWidgetTTL)
+	if err != nil {
+		return Config{}, err
+	}
+	widgetHTTPTimeout, err := parsePositiveDuration(lookup, "CLOCKTOWER_WIDGET_HTTP_TIMEOUT", DefaultWidgetHTTPTimeout)
+	if err != nil {
+		return Config{}, err
+	}
+	widgetMaxBodyBytes, err := parsePositiveInt64(lookup, "CLOCKTOWER_WIDGET_MAX_BODY_BYTES", DefaultWidgetMaxBodyBytes)
+	if err != nil {
+		return Config{}, err
+	}
+	widgetMediaMaxBytes, err := parsePositiveInt64(lookup, "CLOCKTOWER_WIDGET_MEDIA_MAX_BYTES", DefaultWidgetMediaMaxBytes)
+	if err != nil {
+		return Config{}, err
+	}
+	widgetMediaCacheBytes, err := parsePositiveInt64(lookup, "CLOCKTOWER_WIDGET_MEDIA_CACHE_BYTES", DefaultWidgetMediaCacheBytes)
 	if err != nil {
 		return Config{}, err
 	}
@@ -334,6 +385,13 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		UpdatesStaleAfter:             updatesStaleAfter,
 		UpdatesTriggerPath:            stringOrDefault(lookup, "CLOCKTOWER_UPDATES_TRIGGER_PATH", DefaultUpdatesTriggerPath),
 		UpdatesTriggerCooldown:        updatesCooldown,
+		WidgetsDir:                    stringOrDefault(lookup, "CLOCKTOWER_WIDGETS_DIR", DefaultWidgetsDir),
+		WidgetDefaultStaleAfter:       widgetDefaultStaleAfter,
+		WidgetDefaultTTL:              widgetDefaultTTL,
+		WidgetHTTPTimeout:             widgetHTTPTimeout,
+		WidgetMaxBodyBytes:            widgetMaxBodyBytes,
+		WidgetMediaMaxBytes:           widgetMediaMaxBytes,
+		WidgetMediaCacheBytes:         widgetMediaCacheBytes,
 	}, nil
 }
 
@@ -347,6 +405,25 @@ func stringOrDefault(lookup func(string) (string, bool), key, def string) string
 		return def
 	}
 	return trimmed
+}
+
+func parsePositiveInt64(lookup func(string) (string, bool), key string, def int64) (int64, error) {
+	raw, ok := lookup(key)
+	if !ok {
+		return def, nil
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return def, nil
+	}
+	v, err := strconv.ParseInt(trimmed, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid integer for %s: %w", key, err)
+	}
+	if v <= 0 {
+		return 0, fmt.Errorf("invalid integer for %s: must be > 0 (got %d)", key, v)
+	}
+	return v, nil
 }
 
 func parsePositiveDuration(lookup func(string) (string, bool), key string, def time.Duration) (time.Duration, error) {

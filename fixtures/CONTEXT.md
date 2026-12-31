@@ -31,3 +31,9 @@
 | `fixtures/status/degraded/backups-stale.json` | `context/integrations/backup-dr.md` | Stale provisional sample (`BackupAdapter`, raw host schema `TBD`): timestamp older than `CLOCKTOWER_BACKUP_STALE_AFTER` (`26h`) to trigger `sourceState: "stale"`. |
 | `fixtures/status/degraded/backups-error.json` | `context/integrations/backup-dr.md` | Error provisional sample (`BackupAdapter`, raw host schema `TBD`): failed nightly Restic snapshot and weekly verify error. |
 | `fixtures/status/degraded/updates-pending.json` | `context/integrations/service-updates.md` | Pending updates provisional sample (`UpdatesAdapter`, raw host schema `TBD`): outdated pinned releases and an unpinned `:latest` container with release URLs and notes. |
+| `fixtures/status/widgets/homelab-storage.json` | `context/integrations/widgets.md` | Global `progress` file widget fixture (`CLOCKTOWER_WIDGETS_DIR`). |
+| `fixtures/status/widgets/jellyfin-continue/alice.json` | `context/integrations/widgets.md` | Per-user `media-row` widget fixture for `alice` with mockserver raster PNG thumbnails (`bob.json` intentionally omitted). |
+| `fixtures/status/widgets/finance-snapshot/alice.json` | `context/integrations/widgets.md` | Per-user `sensitive: true` `kv` widget fixture for `alice` using placeholder amounts. |
+| `fixtures/status/widgets/admin-ops-queue.json` | `context/integrations/widgets.md` | Admin-only `list` widget fixture. |
+| `fixtures/status/widgets/restic-summary.json` | `context/integrations/widgets.md` | Global file widget attached as `service.widget` on admin-only `restic-browser` to verify RBAC intersection. |
+| `fixtures/status/widgets/stale-sample.json` | `context/integrations/widgets.md` | Intentionally stale widget fixture (`updatedAt` older than `24h`) for staleness tests. |

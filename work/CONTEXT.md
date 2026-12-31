@@ -12,6 +12,7 @@ Any new agent session starting inside the devcontainer should read this section 
   - `decisions/ADR-003-pluggable-provider-agnostic-auth.md` — Provider-agnostic `auth.Authenticator` supporting both Native OIDC (`CLOCKTOWER_AUTH_MODE=oidc`, stdlib Discovery/JWKS/PKCE + AES-256-GCM session cookies) and Generic Forward Auth (`CLOCKTOWER_AUTH_MODE=forward_auth`, configurable proxy headers), removing vendor-specific profile API clients.
   - `decisions/ADR-004-widget-sidebar-and-ops-view.md` — Customizable Left Tower Personal Widget Rail, masthead View Switcher dropdown, unified tabular System & Ops workspace merging Host Vitals and Admin Operations, and server-side telemetry RBAC (`CLOCKTOWER_TELEMETRY_GROUPS`, admins-only by default).
   - `decisions/ADR-006-ux-personalization-and-smart-polling.md` — `:ro` directory mount standard (`/config`, `/status`) with inode-safe reload, `localStorage` Quick Launch favorites/collapse/Privacy Mode, fuzzy `Cmd/Ctrl+K`, templated admin container log links, and view/visibility-aware polling (deferring SSE and `ntfy` drawer).
+  - `decisions/ADR-005-pluggable-widget-engine-and-media-proxy.md` — Two-tier declarative widget engine (`type: file` + `type: http` with `${ENV}` interpolation, TTL/`singleflight`, redirect safety) across 5 templates and hardened raster-only media proxy with byte-bounded LRU cache.
 - **Completed Tasks (Phases 0–7; see `work/phase-log.md` and `work/reports/PHASE-7-report.md`):**
   - `tasks/TASK-001-devcontainer.md` (`Done`) — `.devcontainer/` verified with Go 1.26, Node 22, Playwright/Chromium, `oapi-codegen`, `golangci-lint`, `govulncheck`, `trivy`, `hadolint`, `actionlint`, Docker-outside-of-Docker, and `gh`.
   - `tasks/TASK-002-repo-hygiene-and-task-queue.md` (`Done`, Phase 0) — `.gitignore`, `.dockerignore`, `scripts/check-repo-hygiene.sh`, LF normalization, report templates, `phase-log.md`, and `TASK-002`–`TASK-008`.
@@ -22,8 +23,8 @@ Any new agent session starting inside the devcontainer should read this section 
   - `tasks/TASK-007-admin-ui-and-e2e.md` (`Done`, Phase 5) — `ADR-004` customizable Personal Widget Rail, Masthead View Switcher, unified tabular System & Ops workspace, `CLOCKTOWER_TELEMETRY_GROUPS` telemetry RBAC, zero-DOM non-admin isolation, and 4-scenario Chromium Playwright E2E suite.
   - `tasks/TASK-008-packaging-release-hardening.md` (`Done`, Phase 6 — merged on `main` through `v0.2.1`) — Multi-stage non-root `distroless` `Dockerfile` (Node 22 + Go `1.26.12`), `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, finalized `.github/workflows/ci.yml` & `.github/workflows/release.yml`, Trivy 0-HIGH/CRITICAL scan, container-backed Playwright E2E, and Walk Test.
   - `tasks/TASK-009-mount-hardening-and-ux-personalization.md` (`Done`, Phase 7 — target tag `v0.3.0`) — `:ro` directory mounts (`/config`, `/status`), inode-safe atomic `rename()` reloads, smart polling, Quick Launch favorites, persisted collapse, Privacy Mode, ranked fuzzy `Cmd/Ctrl+K` with extensible item hook, and templated admin container log links.
-- **Proposed Decisions (Phases 8–11):**
-  - `decisions/ADR-005-pluggable-widget-engine-and-media-proxy.md` (`Proposed`) — Two-tier declarative widget engine (`type: file` + `type: http` with `${ENV}` interpolation, TTL/`singleflight`, redirect safety) across 5 templates and hardened raster-only media proxy with byte-bounded LRU cache.
+  - `tasks/TASK-010-pluggable-widget-engine-backend.md` (`Done`, Phase 8 — target tag `v0.4.0` with Phase 9) — `services.yaml` widget schema, OpenAPI `/api/v1/widgets*`, `file`/`http` widget providers, RBAC intersection, and hardened raster-only media proxy.
+- **Proposed Decisions (Phases 10–11):**
   - `decisions/ADR-007-generalized-triggers-and-extended-telemetry.md` (`Proposed`) — Config-driven `admin_only` trigger actions (`actions:` under `/triggers/`) and optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` merge for S.M.A.R.T. disks and iGPU/QSV telemetry.
 - **Branching & Release Cadence (Phases 7–11):**
   - Initial planning PR: `docs/roadmap-phases-7-11` -> `main` (publishes `ADR-005`–`ADR-007`, `TASK-009`–`TASK-013`, and tracking updates).
@@ -31,8 +32,7 @@ Any new agent session starting inside the devcontainer should read this section 
     - Phase 7 (`TASK-009`) -> tag **`v0.3.0`**
     - Phases 8–9 (`TASK-010`, `TASK-011`) -> tag **`v0.4.0`** (Phase 8 merges additive backend first; tag after Phase 9 UI lands)
     - Phases 10–11 (`TASK-012`, `TASK-013`) -> tag **`v0.5.0`** (tag after Phase 11 recipes & release audit land)
-- **Planned Tasks (Phases 8–11; see `work/phase-log.md`):**
-  - `tasks/TASK-010-pluggable-widget-engine-backend.md` (`Planned`, Phase 8) — `services.yaml` widget schema, OpenAPI `/api/v1/widgets*`, `file`/`http` widget providers, RBAC intersection, and hardened media proxy.
+- **Planned Tasks (Phases 9–11; see `work/phase-log.md`):**
   - `tasks/TASK-011-pluggable-widget-ui-and-e2e.md` (`Planned`, Phase 9) — 5 tokenized widget templates, card micro-badges, `sensitive` blur/reveal, searchable `Cmd/Ctrl+K` widget items, and Playwright E2E coverage.
   - `tasks/TASK-012-generalized-actions-and-extended-telemetry.md` (`Planned`, Phase 10) — Generalized `admin_only` trigger actions and optional S.M.A.R.T./GPU telemetry JSON merge + UI.
   - `tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` (`Planned`, Phase 11) — Decoupled `docs/recipes/` presets/exporters/systemd units, container hardening audit (`256 MB` / `0.50` CPU), container-backed E2E, and Walk Test.

@@ -1,0 +1,30 @@
+{
+  "_note": "Sanitized global file widget fixture attached as service.widget on admin-only restic-browser.",
+  "updatedAt": "2026-12-31T05:00:00Z",
+  "sourceState": "ok",
+  "badge": {
+    "label": "Snapshots",
+    "value": "42",
+    "numericValue": 42,
+    "format": "number",
+    "tone": "ok"
+  },
+  "metrics": [
+    {
+      "id": "snapshots",
+      "label": "Snapshots",
+      "value": "42",
+      "numericValue": 42,
+      "format": "number",
+      "tone": "ok"
+    },
+    {
+      "id": "repo-size",
+      "label": "Repo Size",
+      "value": "1.8 TiB",
+      "numericValue": 1979120929996,
+      "format": "bytes",
+      "tone": "neutral"
+    }
+  ]
+}

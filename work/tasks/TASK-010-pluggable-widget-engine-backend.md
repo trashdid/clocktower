@@ -1,6 +1,6 @@
 # TASK-010: Pluggable Widget Engine Backend & Hardened Media Proxy (Phase 8)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** Human / AI Agent
 - **Related ADRs:** ADR-002, ADR-003, ADR-005
 - **Branch & Release Target:** `phase/8-pluggable-widget-engine-backend` (off `main` after `v0.3.0`; PR -> `main`; additive backend, no standalone release tag — ships in **`v0.4.0`** with Phase 9)
@@ -42,20 +42,20 @@
 
 ## Documentation & Contract Updates
 
-- [ ] Update `work/decisions/ADR-005-pluggable-widget-engine-and-media-proxy.md` status to `Accepted`.
-- [ ] Create `context/integrations/widgets.md` following `context/integrations/_template.md` and register it in `context/integrations/CONTEXT.md`.
-- [ ] Update `context/integrations/service-catalog.md` (`service.widget`, top-level `widgets:`, and RBAC intersection rules).
-- [ ] Update `context/deployment-contract.md` (`/status/widgets` dir, widget timeout/body cap/media LRU env vars, and security note on optional HTTP widget tokens).
-- [ ] Update `api/openapi.yaml`, `fixtures/CONTEXT.md`, `deploy/.env.example`, `deploy/docker-compose.yml`, and `deploy/docker-compose.dev.yml`.
-- [ ] Write `work/reports/PHASE-8-report.md` and update `work/phase-log.md`.
+- [x] Update `work/decisions/ADR-005-pluggable-widget-engine-and-media-proxy.md` status to `Accepted`.
+- [x] Create `context/integrations/widgets.md` following `context/integrations/_template.md` and register it in `context/integrations/CONTEXT.md`.
+- [x] Update `context/integrations/service-catalog.md` (`service.widget`, top-level `widgets:`, and RBAC intersection rules).
+- [x] Update `context/deployment-contract.md` (`/status/widgets` dir, widget timeout/body cap/media LRU env vars, and security note on optional HTTP widget tokens).
+- [x] Update `api/openapi.yaml`, `fixtures/CONTEXT.md`, `deploy/.env.example`, `deploy/docker-compose.yml`, and `deploy/docker-compose.dev.yml`.
+- [x] Write `work/reports/PHASE-8-report.md` and update `work/phase-log.md`.
 
 ## Definition of Done
 
-- [ ] New file-backed and HTTP-proxied widgets load via `services.yaml` hot-reload with zero image rebuild.
-- [ ] Per-user file widgets isolate `<username>.json` and reject traversal/symlink escapes.
-- [ ] HTTP widgets interpolate `${ENV}`, mark missing env as `unconfigured`, cache with `singleflight`, strip auth headers on redirects, and never leak URLs/headers to clients.
-- [ ] Media proxy blocks `image/svg+xml`, validates opaque/HMAC refs against allowlisted origins, sets `nosniff`, and enforces per-image and byte-bounded LRU caps.
-- [ ] `go test -count=1 -race -cover ./...`, `golangci-lint`, `govulncheck`, all doc updates, and `make ci-local` pass.
+- [x] New file-backed and HTTP-proxied widgets load via `services.yaml` hot-reload with zero image rebuild.
+- [x] Per-user file widgets isolate `<username>.json` and reject traversal/symlink escapes.
+- [x] HTTP widgets interpolate `${ENV}`, mark missing env as `unconfigured`, cache with `singleflight`, strip auth headers on redirects, and never leak URLs/headers to clients.
+- [x] Media proxy blocks `image/svg+xml`, validates opaque/HMAC refs against allowlisted origins, sets `nosniff`, and enforces per-image and byte-bounded LRU caps.
+- [x] `go test -count=1 -race -cover ./...`, `golangci-lint`, `govulncheck`, all doc updates, and `make ci-local` pass.
 
 ## Verification Check (Quality Gate)
 

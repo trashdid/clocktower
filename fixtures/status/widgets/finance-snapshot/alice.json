@@ -1,0 +1,43 @@
+{
+  "_note": "Sanitized per-user sensitive kv widget fixture for alice using placeholder figures.",
+  "username": "alice",
+  "updatedAt": "2026-12-31T05:00:00Z",
+  "sourceState": "ok",
+  "badge": {
+    "label": "Net",
+    "value": "12450.00",
+    "numericValue": 12450.0,
+    "format": "currency",
+    "currency": "USD",
+    "tone": "ok"
+  },
+  "metrics": [
+    {
+      "id": "checking",
+      "label": "Checking",
+      "value": "3420.50",
+      "numericValue": 3420.5,
+      "format": "currency",
+      "currency": "USD",
+      "tone": "ok"
+    },
+    {
+      "id": "savings",
+      "label": "Savings",
+      "value": "9029.50",
+      "numericValue": 9029.5,
+      "format": "currency",
+      "currency": "USD",
+      "tone": "ok"
+    },
+    {
+      "id": "monthly-budget",
+      "label": "Budget Left",
+      "value": "640.00",
+      "numericValue": 640.0,
+      "format": "currency",
+      "currency": "USD",
+      "tone": "warn"
+    }
+  ]
+}

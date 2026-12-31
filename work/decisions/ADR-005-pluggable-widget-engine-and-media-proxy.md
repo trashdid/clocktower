@@ -1,6 +1,6 @@
 # ADR-005: Pluggable Two-Tier Widget Engine & Hardened Media Proxy
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 
 ## Context

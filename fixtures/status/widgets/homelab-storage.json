@@ -1,0 +1,42 @@
+{
+  "_note": "Sanitized global progress widget fixture for Phase 8/9 offsite development.",
+  "updatedAt": "2026-12-31T05:00:00Z",
+  "sourceState": "ok",
+  "badge": {
+    "label": "Storage",
+    "value": "68%",
+    "numericValue": 68,
+    "format": "percent",
+    "tone": "ok"
+  },
+  "progress": [
+    {
+      "label": "Media Array",
+      "current": 13.6,
+      "max": 20.0,
+      "percent": 68.0,
+      "displayValue": "13.6 / 20 TB",
+      "format": "number",
+      "tone": "ok"
+    },
+    {
+      "label": "NVMe Cache",
+      "current": 1.62,
+      "max": 2.0,
+      "percent": 81.0,
+      "displayValue": "1.62 / 2.0 TB",
+      "format": "number",
+      "tone": "warn"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "free-space",
+      "label": "Free",
+      "value": "6.4 TB",
+      "numericValue": 7036874417766,
+      "format": "bytes",
+      "tone": "ok"
+    }
+  ]
+}
