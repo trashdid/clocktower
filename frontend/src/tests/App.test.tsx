@@ -13,6 +13,7 @@ describe('App end-to-end dashboard', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
   });
 
   afterEach(() => {
@@ -163,6 +164,7 @@ describe('App end-to-end dashboard', () => {
                 url: 'https://metrics.example.test',
               },
             ],
+            containerLogsUrlTemplate: 'https://logs.example.test/container/{container}',
           });
         default:
           return jsonResponse({ code: 'not_found', message: 'Not found' }, 404);
@@ -188,11 +190,34 @@ describe('App end-to-end dashboard', () => {
     expect(document.querySelector('[data-ct-view-switcher]')).not.toBeNull();
     // Host vitals & admin ops are moved out of the sidebar into the System & Ops view
     expect(document.querySelector('[data-ct-ops-view]')).toBeNull();
+    // Smart polling: /api/v1/telemetry is paused while viewing Dashboard
+    expect(requestedPaths).not.toContain('/api/v1/telemetry');
+
+    // Admin container log link renders on Dashboard card with templated URL
+    await waitFor(() => {
+      expect(document.querySelector('[data-ct-container-logs="grafana"]')).toHaveAttribute(
+        'href',
+        'https://logs.example.test/container/grafana',
+      );
+    });
+
+    // Privacy Mode toggle flips data-ct-privacy-mode on root shell and persists
+    const shell = document.querySelector('[data-ct-shell]') as HTMLElement;
+    expect(shell).toHaveAttribute('data-ct-privacy-mode', 'false');
+    fireEvent.click(document.querySelector('[data-ct-privacy-toggle]') as HTMLElement);
+    expect(shell).toHaveAttribute('data-ct-privacy-mode', 'true');
+    fireEvent.click(document.querySelector('[data-ct-privacy-toggle]') as HTMLElement);
+    expect(shell).toHaveAttribute('data-ct-privacy-mode', 'false');
 
     // Switch to System & Ops -> Host Vitals via Command Palette
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(document.querySelector('[data-ct-command-palette]')).not.toBeNull();
     fireEvent.click(screen.getByRole('option', { name: /Host Vitals Monitor/i }));
+
+    await waitFor(() => {
+      expect(requestedPaths).toContain('/api/v1/telemetry');
+    });
+    expect(window.location.pathname).toBe('/ops/vitals');
 
     expect(document.querySelector('[data-ct-ops-view]')).not.toBeNull();
     expect(document.querySelector('[data-ct-telemetry-bar]')).not.toBeNull();
@@ -202,15 +227,24 @@ describe('App end-to-end dashboard', () => {
       'https://metrics.example.test',
     );
 
-    // Switch to Security & IPS tab inside Ops Workspace
+    // Switch to Security & IPS tab inside Ops Workspace -> updates URL
     fireEvent.click(document.querySelector('[data-ct-admin-pill="security"]') as HTMLElement);
+    expect(window.location.pathname).toBe('/ops/security');
     expect(document.querySelector('[data-ct-admin-panel="security"]')).not.toBeNull();
     expect(screen.getByText('sshd')).toBeInTheDocument();
 
-    // Return to Dashboard
+    // Return to Dashboard -> updates URL back to '/'
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    expect(window.location.pathname).toBe('/');
     expect(document.querySelector('[data-ct-ops-view]')).toBeNull();
     expect(document.querySelector('[data-ct-service-card="grafana"]')).not.toBeNull();
+
+    // Browser Back/Forward (popstate) restores /ops/security
+    window.history.pushState(null, '', '/ops/security');
+    fireEvent.popState(window);
+    await waitFor(() => {
+      expect(document.querySelector('[data-ct-admin-panel="security"]')).not.toBeNull();
+    });
 
     expect(requestedPaths).toContain('/api/v1/telemetry');
     expect(requestedPaths).toContain('/api/v1/admin/security');
@@ -265,10 +299,12 @@ describe('App end-to-end dashboard', () => {
     });
 
     vi.stubGlobal('fetch', fetchMock);
+    window.history.replaceState(null, '', '/ops/security');
     render(<App />);
 
     await screen.findByText(/Good .*, Bob/);
     await waitFor(() => {
+      expect(window.location.pathname).toBe('/');
       expect(requestedPaths).toContain('/api/v1/services');
       expect(requestedPaths).toContain('/api/v1/media/highlights');
     });
@@ -280,10 +316,11 @@ describe('App end-to-end dashboard', () => {
     expect(screen.queryByRole('option', { name: /Host Vitals Monitor/i })).toBeNull();
     expect(screen.queryByRole('option', { name: /Security & IPS Monitor/i })).toBeNull();
 
-    // Assert ZERO view-switcher, ops-view, telemetry-bar, or data-ct-admin-* attributes exist
+    // Assert ZERO view-switcher, ops-view, telemetry-bar, container-logs, or data-ct-admin-* attributes exist
     expect(document.querySelector('[data-ct-view-switcher]')).toBeNull();
     expect(document.querySelector('[data-ct-ops-view]')).toBeNull();
     expect(document.querySelector('[data-ct-telemetry-bar]')).toBeNull();
+    expect(document.querySelector('[data-ct-container-logs]')).toBeNull();
 
     const allElements = Array.from(document.querySelectorAll('*'));
     const adminAttrMatches = allElements.flatMap((el) =>

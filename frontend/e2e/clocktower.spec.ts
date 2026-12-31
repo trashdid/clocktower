@@ -132,21 +132,36 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       updatesStatusPath: fixtures.degradedUpdatesPendingPath,
       updatesTriggerPath: triggerFile,
       updatesTriggerCooldown: '60s',
+      extraEnv: {
+        CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE:
+          'https://logs.home.example.test/container/{container}',
+      },
     });
 
     const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
     const page = await context.newPage();
     const errors = attachErrorTracker(page);
+    const aliceRequests: string[] = [];
+    page.on('request', (req) => aliceRequests.push(req.url()));
 
     try {
       await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
 
+      // Smart polling: zero /api/v1/telemetry requests while on Dashboard
+      expect(aliceRequests.filter((u) => u.includes('/api/v1/telemetry'))).toEqual([]);
+
       // Tower Hero, Chronometer SVG & Personal Widget Rail (Weather, Personal Media, Pinned)
-      await expect(page.locator('[data-ct-shell]')).toBeVisible();
+      const shell = page.locator('[data-ct-shell]');
+      await expect(shell).toBeVisible();
+      await expect(shell).toHaveAttribute('data-ct-privacy-mode', 'false');
       const hero = page.locator('[data-ct-hero]');
       await expect(hero).toBeVisible();
       await expect(hero.locator('svg').first()).toBeVisible();
       await expect(hero).toContainText('Alice');
+
+      // Privacy Mode eye toggle persists across reload
+      await page.locator('[data-ct-privacy-toggle]').click();
+      await expect(shell).toHaveAttribute('data-ct-privacy-mode', 'true');
 
       await expect(page.locator('[data-ct-widget-rail]')).toBeVisible();
 
@@ -171,10 +186,30 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
       // Unified service groups (Media + Cloud & Storage including admin-only restic-browser)
       await expect(page.locator('[data-ct-service-groups]')).toBeVisible();
-      const jellyfinCard = page.locator('[data-ct-service-card="jellyfin"]');
+      const jellyfinCard = page.locator(
+        '[data-ct-service-groups] [data-ct-service-card="jellyfin"]',
+      );
       await expect(jellyfinCard).toBeVisible();
       await expect(jellyfinCard).toHaveAttribute('data-ct-card-density', 'standard');
       await expect(page.locator('[data-ct-service-card="restic-browser"]')).toBeVisible();
+
+      // Templated admin container log deep-link renders on cards with container field
+      const jellyfinLogsLink = page
+        .locator('[data-ct-service-groups] [data-ct-container-logs="jellyfin"]')
+        .first();
+      await expect(jellyfinLogsLink).toHaveAttribute(
+        'href',
+        'https://logs.home.example.test/container/jellyfin',
+      );
+
+      // Pin Jellyfin to Quick Launch favorites row
+      await page
+        .locator('[data-ct-service-groups] [data-ct-pin-service="jellyfin"]')
+        .first()
+        .click();
+      const quickLaunch = page.locator('[data-ct-quick-launch]');
+      await expect(quickLaunch).toBeVisible();
+      await expect(quickLaunch.locator('[data-ct-service-card="jellyfin"]')).toBeVisible();
 
       // Standard / Compact card density toggle
       const densityGroup = page.getByRole('group', { name: /card density/i });
@@ -190,23 +225,44 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await artcraftGroup.locator('button[aria-expanded="false"]').click();
       await expect(artcraftGroup.locator('[data-ct-service-card]')).toHaveCount(16);
 
-      // Cmd/Ctrl+K Command Palette
+      // Reload verifies Quick Launch, expanded ArtCraft collapse override, and Privacy Mode persist
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.locator('[data-ct-shell]')).toHaveAttribute('data-ct-privacy-mode', 'true');
+      await expect(
+        page.locator('[data-ct-quick-launch] [data-ct-service-card="jellyfin"]'),
+      ).toBeVisible();
+      await expect(
+        page.locator('[data-ct-group="artcraft-creative-suite"] [data-ct-service-card]'),
+      ).toHaveCount(16);
+      // Turn Privacy Mode back off
+      await page.locator('[data-ct-privacy-toggle]').click();
+      await expect(page.locator('[data-ct-shell]')).toHaveAttribute(
+        'data-ct-privacy-mode',
+        'false',
+      );
+
+      // Cmd/Ctrl+K Command Palette with ranked fuzzy search ("pnp" -> Penpot)
       await page.keyboard.press('Control+k');
       const palette = page.locator('[data-ct-command-palette]');
       await expect(palette).toBeVisible();
       const paletteInput = palette.getByRole('textbox', { name: /search services and actions/i });
-      await paletteInput.fill('Penpot');
+      await paletteInput.fill('pnp');
       await expect(palette.getByRole('option', { name: /Penpot/i })).toBeVisible();
       await paletteInput.fill('Security');
       await expect(palette.getByRole('option', { name: /Security & IPS Monitor/i })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(palette).toBeHidden();
 
-      // Switch to unified System & Ops view via Clocktower masthead dropdown
+      // Switch to unified System & Ops view via Clocktower masthead dropdown -> starts telemetry fetch
+      const telemetryPromise = page.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/telemetry') && res.status() === 200,
+      );
       const viewSwitcher = page.locator('[data-ct-view-switcher]');
       await expect(viewSwitcher).toBeVisible();
       await viewSwitcher.click();
       await page.locator('[data-ct-view-option="ops-vitals"]').click();
+      await telemetryPromise;
+      await expect(page).toHaveURL(/\/ops\/vitals$/);
 
       const opsView = page.locator('[data-ct-ops-view]');
       await expect(opsView).toBeVisible();
@@ -224,6 +280,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
       // Security & IPS tab
       await adminBar.locator('[data-ct-admin-pill="security"]').click();
+      await expect(page).toHaveURL(/\/ops\/security$/);
       const securityPanel = opsView.locator('[data-ct-admin-panel="security"]');
       await expect(securityPanel).toBeVisible();
       await expect(securityPanel).toContainText('sshd');
@@ -233,6 +290,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
       // Backup & DR tab
       await adminBar.locator('[data-ct-admin-pill="backups"]').click();
+      await expect(page).toHaveURL(/\/ops\/backups$/);
       const backupsPanel = opsView.locator('[data-ct-admin-panel="backups"]');
       await expect(backupsPanel).toBeVisible();
       await expect(backupsPanel).toContainText('hdd-archive');
@@ -240,9 +298,12 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(backupsPanel).toContainText(/Weekly Verify Drill/i);
       await expect(backupsPanel.locator('[data-ct-status="ok"]')).toHaveCount(5);
 
-      // Service Updates tab + Refresh Now (202 -> trigger file -> 429 cooldown)
+      // Service Updates tab + reload stays on /ops/updates + Refresh Now (202 -> trigger file -> 429 cooldown)
       await adminBar.locator('[data-ct-admin-pill="updates"]').click();
-      const updatesPanel = opsView.locator('[data-ct-admin-panel="updates"]');
+      await expect(page).toHaveURL(/\/ops\/updates$/);
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page).toHaveURL(/\/ops\/updates$/);
+      const updatesPanel = page.locator('[data-ct-ops-view] [data-ct-admin-panel="updates"]');
       await expect(updatesPanel).toBeVisible();
       await expect(updatesPanel).toContainText('jellyfin');
       await expect(updatesPanel).toContainText('immich-server');
@@ -300,6 +361,8 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       updatesTriggerPath: triggerFile,
       extraEnv: {
         CLOCKTOWER_TELEMETRY_GROUPS: 'ops',
+        CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE:
+          'https://logs.home.example.test/container/{container}',
       },
     });
 
@@ -316,8 +379,9 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     carolPage.on('request', (req) => carolUrls.push(req.url()));
 
     try {
-      // 1) Standard user (bob): clean widget sidebar, zero switcher/telemetry/admin DOM & traffic
-      await bobPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+      // 1) Standard user (bob): navigating directly to /ops/security normalizes to / with zero switcher/telemetry/admin DOM & traffic
+      await bobPage.goto(`${ct.baseUrl}/ops/security`, { waitUntil: 'networkidle' });
+      await expect(bobPage).toHaveURL(/\/$/);
 
       await expect(bobPage.locator('[data-ct-hero]')).toContainText('Bob');
       await expect(bobPage.locator('[data-ct-widget-rail]')).toBeVisible();
@@ -330,6 +394,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(bobPage.locator('[data-ct-ops-view]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-telemetry-bar]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-container-logs]')).toHaveCount(0);
 
       await bobPage.keyboard.press('Control+k');
       const bobPalette = bobPage.locator('[data-ct-command-palette]');

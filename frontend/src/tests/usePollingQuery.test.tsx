@@ -23,6 +23,7 @@ describe('hooks/usePollingQuery', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   });
 
   it('fetches on mount and polls on interval without overlapping slow in-flight requests', async () => {
@@ -184,6 +185,39 @@ describe('hooks/usePollingQuery', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBeInstanceOf(ApiError);
   });
+
+  it('pauses polling when document.hidden is true and catches up on visibilitychange', async () => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    const fetcher = vi.fn<(signal: AbortSignal) => Promise<number>>().mockResolvedValue(42);
+
+    renderHook(() =>
+      usePollingQuery({
+        fetcher,
+        intervalMs: 5_000,
+        enabled: true,
+      }),
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Hide the document -> interval ticks must not call fetcher
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Show the document again -> visibilitychange triggers immediate catch-up fetch
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('hooks/useDashboardData', () => {
@@ -195,6 +229,7 @@ describe('hooks/useDashboardData', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   });
 
   it('gates dependent and admin polls on 200 /api/v1/me (isAdmin=true), clears auth loop guard, and halts polling on 401', async () => {
@@ -302,9 +337,13 @@ describe('hooks/useDashboardData', () => {
 
     vi.stubGlobal('fetch', fetchMock);
 
-    const { result } = renderHook(() => useDashboardData());
+    const { result, rerender } = renderHook(
+      ({ activeView }: { activeView: 'dashboard' | 'ops' }) => useDashboardData({ activeView }),
+      { initialProps: { activeView: 'dashboard' } },
+    );
 
-    // Initial mount: flush /api/v1/me -> triggers dependent + admin polls
+    // Initial mount on dashboard: flush /api/v1/me -> triggers dependent + lightweight admin fetches,
+    // but pauses 5s /api/v1/telemetry until switching to System & Ops.
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -314,13 +353,20 @@ describe('hooks/useDashboardData', () => {
     expect(window.sessionStorage.getItem('clocktower:oidc_redirect_ts')).toBeNull();
     expect(requestedPaths).toContain('/api/v1/me');
     expect(requestedPaths).toContain('/api/v1/services');
-    expect(requestedPaths).toContain('/api/v1/telemetry');
+    expect(requestedPaths).not.toContain('/api/v1/telemetry');
     expect(requestedPaths).toContain('/api/v1/weather');
     expect(requestedPaths).toContain('/api/v1/media/highlights');
     expect(requestedPaths).toContain('/api/v1/admin/security');
     expect(requestedPaths).toContain('/api/v1/admin/backups');
     expect(requestedPaths).toContain('/api/v1/admin/updates');
     expect(requestedPaths).toContain('/api/v1/admin/shortcuts');
+
+    // Switch to System & Ops -> telemetry starts immediately and polls every 5s
+    rerender({ activeView: 'ops' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(requestedPaths).toContain('/api/v1/telemetry');
 
     // Next telemetry interval returns 401 -> stops all polling
     telemetry401 = true;
@@ -426,7 +472,10 @@ describe('hooks/useDashboardData', () => {
 
     vi.stubGlobal('fetch', fetchMock);
 
-    const { result } = renderHook(() => useDashboardData());
+    const { result, rerender } = renderHook(
+      ({ activeView }: { activeView: 'dashboard' | 'ops' }) => useDashboardData({ activeView }),
+      { initialProps: { activeView: 'dashboard' } },
+    );
 
     await act(async () => {
       await Promise.resolve();
@@ -434,6 +483,12 @@ describe('hooks/useDashboardData', () => {
     });
 
     expect(result.current.authStatus).toBe('authenticated');
+    expect(requestedPaths).not.toContain('/api/v1/telemetry');
+
+    rerender({ activeView: 'ops' });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(requestedPaths).toContain('/api/v1/telemetry');
     expect(requestedPaths.some((path) => path.startsWith('/api/v1/admin'))).toBe(false);
   });

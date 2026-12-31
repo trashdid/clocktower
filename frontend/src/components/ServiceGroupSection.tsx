@@ -12,6 +12,10 @@ export interface ServiceGroupSectionProps {
   expanded: boolean;
   onToggle: (groupId: string) => void;
   totalCount?: number;
+  favoriteIds?: ReadonlySet<string>;
+  canPinMore?: boolean;
+  onTogglePin?: (serviceId: string) => void;
+  containerLogsUrlTemplate?: string | null;
 }
 
 const STUDIO_PREVIEW_MAX_ICONS = 9;
@@ -77,6 +81,10 @@ export function ServiceGroupSection({
   expanded,
   onToggle,
   totalCount,
+  favoriteIds,
+  canPinMore = true,
+  onTogglePin,
+  containerLogsUrlTemplate,
 }: ServiceGroupSectionProps) {
   const [iconError, setIconError] = useState(false);
 
@@ -276,7 +284,15 @@ export function ServiceGroupSection({
           className={cardDensity === 'compact' ? 'ct-grid-compact' : 'ct-grid-standard'}
         >
           {group.services.map((service) => (
-            <ServiceCard key={service.id} service={service} variant={cardDensity} />
+            <ServiceCard
+              key={service.id}
+              service={service}
+              variant={cardDensity}
+              isPinned={favoriteIds?.has(service.id) ?? false}
+              canPin={canPinMore}
+              onTogglePin={onTogglePin}
+              containerLogsUrlTemplate={containerLogsUrlTemplate}
+            />
           ))}
         </div>
       )}

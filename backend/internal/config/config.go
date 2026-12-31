@@ -85,23 +85,23 @@ type Config struct {
 	AuthGroupDelimiters string
 
 	// Native OIDC Relying Party (used when AuthMode == "oidc")
-	OIDCIssuerURL            string
-	OIDCClientID             string
-	OIDCClientSecret         string
-	OIDCRedirectURL          string
-	OIDCScopes               []string
-	OIDCSessionSecret        string
-	OIDCSessionTTL           time.Duration
-	OIDCCookieName           string
-	OIDCCookieSecure         string
-	OIDCClaimUser            string
-	OIDCClaimGroups          string
-	OIDCClaimName            string
-	OIDCClaimEmail           string
-	OIDCClaimAvatar          string
-	OIDCSkipUserInfo         bool
+	OIDCIssuerURL             string
+	OIDCClientID              string
+	OIDCClientSecret          string
+	OIDCRedirectURL           string
+	OIDCScopes                []string
+	OIDCSessionSecret         string
+	OIDCSessionTTL            time.Duration
+	OIDCCookieName            string
+	OIDCCookieSecure          string
+	OIDCClaimUser             string
+	OIDCClaimGroups           string
+	OIDCClaimName             string
+	OIDCClaimEmail            string
+	OIDCClaimAvatar           string
+	OIDCSkipUserInfo          bool
 	OIDCPostLogoutRedirectURL string
-	OIDCHTTPTimeout          time.Duration
+	OIDCHTTPTimeout           time.Duration
 
 	// Catalog, Icons & Theme Override
 	ServicesConfigPath string
@@ -109,8 +109,9 @@ type Config struct {
 	CustomCSSPath      string
 
 	// Admin Shortcuts
-	AdminMetricsURL string
-	AdminLogsURL    string
+	AdminMetricsURL               string
+	AdminLogsURL                  string
+	AdminContainerLogsURLTemplate string
 
 	// Phase 3: Docker Socket Proxy
 	DockerProxyURL string
@@ -264,66 +265,75 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		}
 	}
 
+	adminContainerLogsURLTemplate := stringOrDefault(lookup, "CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE", "")
+	if adminContainerLogsURLTemplate != "" {
+		probeURL := strings.ReplaceAll(adminContainerLogsURLTemplate, "{container}", "container")
+		if err := validateHTTPURL("CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE", probeURL); err != nil {
+			return Config{}, err
+		}
+	}
+
 	return Config{
-		Addr:                      stringOrDefault(lookup, "CLOCKTOWER_ADDR", DefaultAddr),
-		AuthMode:                  authMode,
-		AdminGroup:                adminGroup,
-		AdminUser:                 stringOrDefault(lookup, "CLOCKTOWER_ADMIN_USER", ""),
-		TelemetryGroups:           parseGroupList(stringOrDefault(lookup, "CLOCKTOWER_TELEMETRY_GROUPS", "")),
-		AuthProfileURL:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_PROFILE_URL", ""),
-		AuthSignOutURL:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_SIGNOUT_URL", defaultSignOut),
-		AuthHeaderUser:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_USER", DefaultAuthHeaderUser),
-		AuthHeaderGroups:          stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_GROUPS", DefaultAuthHeaderGroups),
-		AuthHeaderName:            stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_NAME", DefaultAuthHeaderName),
-		AuthHeaderEmail:           stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_EMAIL", DefaultAuthHeaderEmail),
-		AuthHeaderAvatar:          stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_AVATAR", DefaultAuthHeaderAvatar),
-		AuthGroupDelimiters:       stringOrDefault(lookup, "CLOCKTOWER_AUTH_GROUP_DELIMITERS", DefaultAuthGroupDelimiters),
-		OIDCIssuerURL:             oidcIssuerURL,
-		OIDCClientID:              oidcClientID,
-		OIDCClientSecret:          stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLIENT_SECRET", ""),
-		OIDCRedirectURL:           oidcRedirectURL,
-		OIDCScopes:                oidcScopes,
-		OIDCSessionSecret:         stringOrDefault(lookup, "CLOCKTOWER_OIDC_SESSION_SECRET", ""),
-		OIDCSessionTTL:            oidcSessionTTL,
-		OIDCCookieName:            stringOrDefault(lookup, "CLOCKTOWER_OIDC_COOKIE_NAME", DefaultOIDCCookieName),
-		OIDCCookieSecure:          oidcCookieSecure,
-		OIDCClaimUser:             stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_USER", DefaultOIDCClaimUser),
-		OIDCClaimGroups:           stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_GROUPS", DefaultOIDCClaimGroups),
-		OIDCClaimName:             stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_NAME", DefaultOIDCClaimName),
-		OIDCClaimEmail:            stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_EMAIL", DefaultOIDCClaimEmail),
-		OIDCClaimAvatar:           stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_AVATAR", DefaultOIDCClaimAvatar),
-		OIDCSkipUserInfo:          oidcSkipUserInfo,
-		OIDCPostLogoutRedirectURL: stringOrDefault(lookup, "CLOCKTOWER_OIDC_POST_LOGOUT_REDIRECT_URL", ""),
-		OIDCHTTPTimeout:           oidcHTTPTimeout,
-		ServicesConfigPath:        stringOrDefault(lookup, "CLOCKTOWER_SERVICES_CONFIG_PATH", DefaultServicesConfigPath),
-		IconsDir:                  stringOrDefault(lookup, "CLOCKTOWER_ICONS_DIR", DefaultIconsDir),
-		CustomCSSPath:             stringOrDefault(lookup, "CLOCKTOWER_CUSTOM_CSS_PATH", ""),
-		AdminMetricsURL:           stringOrDefault(lookup, "CLOCKTOWER_ADMIN_METRICS_URL", ""),
-		AdminLogsURL:              stringOrDefault(lookup, "CLOCKTOWER_ADMIN_LOGS_URL", ""),
-		DockerProxyURL:            strings.TrimRight(stringOrDefault(lookup, "CLOCKTOWER_DOCKER_PROXY_URL", DefaultDockerProxyURL), "/"),
-		DockerCacheTTL:            dockerCacheTTL,
-		ProcPath:                  stringOrDefault(lookup, "CLOCKTOWER_PROC_PATH", DefaultProcPath),
-		StorageProbePath:          stringOrDefault(lookup, "CLOCKTOWER_STORAGE_PROBE_PATH", DefaultStorageProbePath),
-		ThermalPath:               stringOrDefault(lookup, "CLOCKTOWER_THERMAL_PATH", DefaultThermalPath),
-		NetStatsPath:              stringOrDefault(lookup, "CLOCKTOWER_NET_STATS_PATH", DefaultNetStatsPath),
-		TelemetryJSONPath:         stringOrDefault(lookup, "CLOCKTOWER_TELEMETRY_JSON_PATH", ""),
-		WeatherURL:                strings.TrimRight(stringOrDefault(lookup, "CLOCKTOWER_WEATHER_URL", DefaultWeatherURL), "/"),
-		WeatherLat:                stringOrDefault(lookup, "CLOCKTOWER_WEATHER_LAT", ""),
-		WeatherLon:                stringOrDefault(lookup, "CLOCKTOWER_WEATHER_LON", ""),
-		WeatherLocationName:       stringOrDefault(lookup, "CLOCKTOWER_WEATHER_LOCATION_NAME", DefaultWeatherLocationName),
-		WeatherCacheTTL:           weatherCacheTTL,
-		MediaHighlightsDir:        stringOrDefault(lookup, "CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR", DefaultMediaHighlightsDir),
-		MediaStaleAfter:           mediaStaleAfter,
-		MediaStatsURL:             stringOrDefault(lookup, "CLOCKTOWER_MEDIA_STATS_URL", ""),
-		MediaWrappedURL:           stringOrDefault(lookup, "CLOCKTOWER_MEDIA_WRAPPED_URL", ""),
-		SecurityStatusPath:        stringOrDefault(lookup, "CLOCKTOWER_SECURITY_STATUS_PATH", DefaultSecurityStatusPath),
-		SecurityStaleAfter:        securityStaleAfter,
-		BackupStatusPath:          stringOrDefault(lookup, "CLOCKTOWER_BACKUP_STATUS_PATH", DefaultBackupStatusPath),
-		BackupStaleAfter:          backupStaleAfter,
-		UpdatesStatusPath:         stringOrDefault(lookup, "CLOCKTOWER_UPDATES_STATUS_PATH", DefaultUpdatesStatusPath),
-		UpdatesStaleAfter:         updatesStaleAfter,
-		UpdatesTriggerPath:        stringOrDefault(lookup, "CLOCKTOWER_UPDATES_TRIGGER_PATH", DefaultUpdatesTriggerPath),
-		UpdatesTriggerCooldown:    updatesCooldown,
+		Addr:                          stringOrDefault(lookup, "CLOCKTOWER_ADDR", DefaultAddr),
+		AuthMode:                      authMode,
+		AdminGroup:                    adminGroup,
+		AdminUser:                     stringOrDefault(lookup, "CLOCKTOWER_ADMIN_USER", ""),
+		TelemetryGroups:               parseGroupList(stringOrDefault(lookup, "CLOCKTOWER_TELEMETRY_GROUPS", "")),
+		AuthProfileURL:                stringOrDefault(lookup, "CLOCKTOWER_AUTH_PROFILE_URL", ""),
+		AuthSignOutURL:                stringOrDefault(lookup, "CLOCKTOWER_AUTH_SIGNOUT_URL", defaultSignOut),
+		AuthHeaderUser:                stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_USER", DefaultAuthHeaderUser),
+		AuthHeaderGroups:              stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_GROUPS", DefaultAuthHeaderGroups),
+		AuthHeaderName:                stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_NAME", DefaultAuthHeaderName),
+		AuthHeaderEmail:               stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_EMAIL", DefaultAuthHeaderEmail),
+		AuthHeaderAvatar:              stringOrDefault(lookup, "CLOCKTOWER_AUTH_HEADER_AVATAR", DefaultAuthHeaderAvatar),
+		AuthGroupDelimiters:           stringOrDefault(lookup, "CLOCKTOWER_AUTH_GROUP_DELIMITERS", DefaultAuthGroupDelimiters),
+		OIDCIssuerURL:                 oidcIssuerURL,
+		OIDCClientID:                  oidcClientID,
+		OIDCClientSecret:              stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLIENT_SECRET", ""),
+		OIDCRedirectURL:               oidcRedirectURL,
+		OIDCScopes:                    oidcScopes,
+		OIDCSessionSecret:             stringOrDefault(lookup, "CLOCKTOWER_OIDC_SESSION_SECRET", ""),
+		OIDCSessionTTL:                oidcSessionTTL,
+		OIDCCookieName:                stringOrDefault(lookup, "CLOCKTOWER_OIDC_COOKIE_NAME", DefaultOIDCCookieName),
+		OIDCCookieSecure:              oidcCookieSecure,
+		OIDCClaimUser:                 stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_USER", DefaultOIDCClaimUser),
+		OIDCClaimGroups:               stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_GROUPS", DefaultOIDCClaimGroups),
+		OIDCClaimName:                 stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_NAME", DefaultOIDCClaimName),
+		OIDCClaimEmail:                stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_EMAIL", DefaultOIDCClaimEmail),
+		OIDCClaimAvatar:               stringOrDefault(lookup, "CLOCKTOWER_OIDC_CLAIM_AVATAR", DefaultOIDCClaimAvatar),
+		OIDCSkipUserInfo:              oidcSkipUserInfo,
+		OIDCPostLogoutRedirectURL:     stringOrDefault(lookup, "CLOCKTOWER_OIDC_POST_LOGOUT_REDIRECT_URL", ""),
+		OIDCHTTPTimeout:               oidcHTTPTimeout,
+		ServicesConfigPath:            stringOrDefault(lookup, "CLOCKTOWER_SERVICES_CONFIG_PATH", DefaultServicesConfigPath),
+		IconsDir:                      stringOrDefault(lookup, "CLOCKTOWER_ICONS_DIR", DefaultIconsDir),
+		CustomCSSPath:                 stringOrDefault(lookup, "CLOCKTOWER_CUSTOM_CSS_PATH", ""),
+		AdminMetricsURL:               stringOrDefault(lookup, "CLOCKTOWER_ADMIN_METRICS_URL", ""),
+		AdminLogsURL:                  stringOrDefault(lookup, "CLOCKTOWER_ADMIN_LOGS_URL", ""),
+		AdminContainerLogsURLTemplate: adminContainerLogsURLTemplate,
+		DockerProxyURL:                strings.TrimRight(stringOrDefault(lookup, "CLOCKTOWER_DOCKER_PROXY_URL", DefaultDockerProxyURL), "/"),
+		DockerCacheTTL:                dockerCacheTTL,
+		ProcPath:                      stringOrDefault(lookup, "CLOCKTOWER_PROC_PATH", DefaultProcPath),
+		StorageProbePath:              stringOrDefault(lookup, "CLOCKTOWER_STORAGE_PROBE_PATH", DefaultStorageProbePath),
+		ThermalPath:                   stringOrDefault(lookup, "CLOCKTOWER_THERMAL_PATH", DefaultThermalPath),
+		NetStatsPath:                  stringOrDefault(lookup, "CLOCKTOWER_NET_STATS_PATH", DefaultNetStatsPath),
+		TelemetryJSONPath:             stringOrDefault(lookup, "CLOCKTOWER_TELEMETRY_JSON_PATH", ""),
+		WeatherURL:                    strings.TrimRight(stringOrDefault(lookup, "CLOCKTOWER_WEATHER_URL", DefaultWeatherURL), "/"),
+		WeatherLat:                    stringOrDefault(lookup, "CLOCKTOWER_WEATHER_LAT", ""),
+		WeatherLon:                    stringOrDefault(lookup, "CLOCKTOWER_WEATHER_LON", ""),
+		WeatherLocationName:           stringOrDefault(lookup, "CLOCKTOWER_WEATHER_LOCATION_NAME", DefaultWeatherLocationName),
+		WeatherCacheTTL:               weatherCacheTTL,
+		MediaHighlightsDir:            stringOrDefault(lookup, "CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR", DefaultMediaHighlightsDir),
+		MediaStaleAfter:               mediaStaleAfter,
+		MediaStatsURL:                 stringOrDefault(lookup, "CLOCKTOWER_MEDIA_STATS_URL", ""),
+		MediaWrappedURL:               stringOrDefault(lookup, "CLOCKTOWER_MEDIA_WRAPPED_URL", ""),
+		SecurityStatusPath:            stringOrDefault(lookup, "CLOCKTOWER_SECURITY_STATUS_PATH", DefaultSecurityStatusPath),
+		SecurityStaleAfter:            securityStaleAfter,
+		BackupStatusPath:              stringOrDefault(lookup, "CLOCKTOWER_BACKUP_STATUS_PATH", DefaultBackupStatusPath),
+		BackupStaleAfter:              backupStaleAfter,
+		UpdatesStatusPath:             stringOrDefault(lookup, "CLOCKTOWER_UPDATES_STATUS_PATH", DefaultUpdatesStatusPath),
+		UpdatesStaleAfter:             updatesStaleAfter,
+		UpdatesTriggerPath:            stringOrDefault(lookup, "CLOCKTOWER_UPDATES_TRIGGER_PATH", DefaultUpdatesTriggerPath),
+		UpdatesTriggerCooldown:        updatesCooldown,
 	}, nil
 }
 

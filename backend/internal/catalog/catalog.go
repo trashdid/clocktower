@@ -61,8 +61,9 @@ type Snapshot struct {
 	Groups    []Group
 	UpdatedAt time.Time
 
-	modTime time.Time
-	size    int64
+	modTime  time.Time
+	size     int64
+	fileInfo os.FileInfo
 }
 
 // Group is a validated, normalized service group.
@@ -125,7 +126,7 @@ func (c *Catalog) Get(ctx context.Context) (*Snapshot, error) {
 	if statErr == nil && info.Mode().IsRegular() {
 		c.mu.RLock()
 		snap := c.snapshot
-		if snap != nil && info.ModTime().Equal(snap.modTime) && info.Size() == snap.size {
+		if snap != nil && os.SameFile(info, snap.fileInfo) && info.ModTime().Equal(snap.modTime) && info.Size() == snap.size {
 			c.mu.RUnlock()
 			return snap, nil
 		}
@@ -143,7 +144,7 @@ func (c *Catalog) Get(ctx context.Context) (*Snapshot, error) {
 		return c.fallbackOrError(fmt.Errorf("services catalog is not a regular file"))
 	}
 
-	if c.snapshot != nil && info.ModTime().Equal(c.snapshot.modTime) && info.Size() == c.snapshot.size {
+	if c.snapshot != nil && os.SameFile(info, c.snapshot.fileInfo) && info.ModTime().Equal(c.snapshot.modTime) && info.Size() == c.snapshot.size {
 		return c.snapshot, nil
 	}
 
@@ -159,6 +160,7 @@ func (c *Catalog) Get(ctx context.Context) (*Snapshot, error) {
 		return c.fallbackOrError(parseErr)
 	}
 
+	snap.fileInfo = info
 	c.snapshot = snap
 	return snap, nil
 }

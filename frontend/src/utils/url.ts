@@ -29,3 +29,22 @@ export function safeUrl(raw: string | null | undefined): string | null {
     return null;
   }
 }
+
+export function buildContainerLogsUrl(
+  template: string | null | undefined,
+  container: string | null | undefined,
+): string | null {
+  if (!template || !container) {
+    return null;
+  }
+  const trimmedTemplate = template.trim();
+  const trimmedContainer = container.trim();
+  if (!trimmedTemplate || !trimmedContainer) {
+    return null;
+  }
+  const substituted = trimmedTemplate.replaceAll(
+    '{container}',
+    encodeURIComponent(trimmedContainer),
+  );
+  return safeUrl(substituted);
+}

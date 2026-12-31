@@ -1,4 +1,4 @@
-import { Command, LogOut, RefreshCw, User } from 'lucide-react';
+import { Command, Eye, EyeOff, LogOut, RefreshCw, User } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MeResponse } from '../api/types';
 import { formatClockDate, getFirstName, getGreeting } from '../utils/formatters';
@@ -12,6 +12,8 @@ export interface HeroProps {
   onOpenCommandPalette?: () => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  privacyMode?: boolean;
+  onTogglePrivacyMode?: () => void;
   viewSwitcher?: ReactNode;
 }
 
@@ -25,6 +27,8 @@ export function Hero({
   onOpenCommandPalette,
   onRefresh,
   isRefreshing = false,
+  privacyMode = false,
+  onTogglePrivacyMode,
   viewSwitcher,
 }: HeroProps) {
   const [now, setNow] = useState<Date>(() => new Date());
@@ -93,6 +97,24 @@ export function Hero({
               className="ct-btn-icon cursor-pointer md:hidden"
             >
               <Command className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+
+          {onTogglePrivacyMode && (
+            <button
+              type="button"
+              onClick={onTogglePrivacyMode}
+              data-ct-privacy-toggle=""
+              aria-pressed={privacyMode}
+              aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+              title={privacyMode ? 'Privacy mode on — click to reveal' : 'Enable privacy mode'}
+              className={`ct-btn-icon cursor-pointer ${privacyMode ? 'ct-privacy-active' : ''}`.trim()}
+            >
+              {privacyMode ? (
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </button>
           )}
 
@@ -230,7 +252,9 @@ export function Hero({
                 <span aria-hidden="true" className="opacity-45">
                   ·
                 </span>
-                <span className="truncate">{me.email}</span>
+                <span data-ct-sensitive="" className="truncate">
+                  {me.email}
+                </span>
               </>
             )}
           </div>

@@ -454,6 +454,8 @@ export interface components {
         };
         AdminShortcutsResponse: {
             shortcuts: components["schemas"]["AdminShortcut"][];
+            /** @description Optional admin-only URL template with {container} placeholder for per-container log deep-links. */
+            containerLogsUrlTemplate?: string | null;
         };
     };
     responses: {

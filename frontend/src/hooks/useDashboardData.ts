@@ -57,9 +57,11 @@ export interface DashboardDataResult {
 
 export interface UseDashboardDataOptions {
   weatherCoords?: { lat: number; lon: number } | null;
+  activeView?: 'dashboard' | 'ops';
 }
 
 export function useDashboardData(options?: UseDashboardDataOptions): DashboardDataResult {
+  const isOpsView = options?.activeView === 'ops';
   const weatherLat = options?.weatherCoords?.lat;
   const weatherLon = options?.weatherCoords?.lon;
   const hasWeatherCoords =
@@ -150,7 +152,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
   const telemetry = usePollingQuery<TelemetryResponse>({
     fetcher: fetchTelemetry,
     intervalMs: TELEMETRY_POLL_INTERVAL_MS,
-    enabled: canViewTelemetry,
+    enabled: canViewTelemetry && isOpsView,
     onUnauthorized,
   });
 
@@ -180,28 +182,28 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
 
   const adminSecurity = usePollingQuery<SecurityStatusResponse>({
     fetcher: fetchAdminSecurity,
-    intervalMs: ADMIN_SECURITY_POLL_INTERVAL_MS,
+    intervalMs: isOpsView ? ADMIN_SECURITY_POLL_INTERVAL_MS : null,
     enabled: isAdminAuthenticated,
     onUnauthorized,
   });
 
   const adminBackups = usePollingQuery<BackupStatusResponse>({
     fetcher: fetchAdminBackups,
-    intervalMs: ADMIN_BACKUPS_POLL_INTERVAL_MS,
+    intervalMs: isOpsView ? ADMIN_BACKUPS_POLL_INTERVAL_MS : null,
     enabled: isAdminAuthenticated,
     onUnauthorized,
   });
 
   const adminUpdates = usePollingQuery<UpdatesStatusResponse>({
     fetcher: fetchAdminUpdates,
-    intervalMs: ADMIN_UPDATES_POLL_INTERVAL_MS,
+    intervalMs: isOpsView ? ADMIN_UPDATES_POLL_INTERVAL_MS : null,
     enabled: isAdminAuthenticated,
     onUnauthorized,
   });
 
   const adminShortcuts = usePollingQuery<AdminShortcutsResponse>({
     fetcher: fetchAdminShortcuts,
-    intervalMs: ADMIN_SHORTCUTS_POLL_INTERVAL_MS,
+    intervalMs: isOpsView ? ADMIN_SHORTCUTS_POLL_INTERVAL_MS : null,
     enabled: isAdminAuthenticated,
     onUnauthorized,
   });

@@ -782,6 +782,92 @@
     border-color: color-mix(in srgb, var(--ct-status-error) 50%, transparent);
     color: var(--ct-text-primary);
   }
+
+  /* ========================================================================
+     Phase 7: Quick Launch, Privacy Mode & Admin Container Log Deep-Links
+     ======================================================================== */
+  .ct-card-link:focus-visible {
+    outline: 2px solid var(--ct-accent-primary);
+    outline-offset: -2px;
+    border-radius: var(--ct-radius-md);
+  }
+
+  .ct-card-actions {
+    opacity: 0.72;
+    transition: opacity 140ms var(--ct-ease-tactile);
+  }
+
+  [data-ct-service-card]:hover .ct-card-actions,
+  [data-ct-service-card]:focus-within .ct-card-actions {
+    opacity: 1;
+  }
+
+  .ct-card-action-btn {
+    color: var(--ct-text-muted);
+    border: 1px solid transparent;
+    border-radius: var(--ct-radius-sm);
+    transition:
+      background-color 140ms var(--ct-ease-tactile),
+      border-color 140ms var(--ct-ease-tactile),
+      color 140ms var(--ct-ease-tactile);
+  }
+
+  .ct-card-action-btn:hover:not(:disabled) {
+    background-color: var(--ct-bg-surface);
+    border-color: var(--ct-border-subtle);
+    color: var(--ct-text-primary);
+  }
+
+  .ct-card-action-btn:focus-visible {
+    outline: 2px solid var(--ct-accent-primary);
+    outline-offset: 1px;
+  }
+
+  .ct-card-action-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .ct-card-pin-active {
+    color: var(--ct-accent-secondary);
+  }
+
+  [data-ct-container-logs][data-ct-logs-alert='true'] {
+    color: var(--ct-status-error);
+    border-color: color-mix(in srgb, var(--ct-status-error) 55%, transparent);
+    background-color: var(--ct-status-error-soft);
+  }
+
+  [data-ct-container-logs][data-ct-logs-alert='true']:hover {
+    color: var(--ct-status-error);
+    border-color: var(--ct-status-error);
+  }
+
+  [data-ct-quick-launch] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ct-privacy-active {
+    color: var(--ct-accent-secondary);
+    background-color: var(--ct-bg-surface-elevated);
+    border-color: var(--ct-border-accent);
+  }
+
+  [data-ct-sensitive] {
+    transition: filter 160ms var(--ct-ease-tactile);
+  }
+
+  [data-ct-privacy-mode='true'] [data-ct-sensitive] {
+    filter: blur(6px);
+    user-select: none;
+  }
+
+  [data-ct-privacy-mode='true'] [data-ct-sensitive]:hover,
+  [data-ct-privacy-mode='true'] [data-ct-sensitive]:focus-within {
+    filter: none;
+    user-select: auto;
+  }
 }
 
 @keyframes ct-pulse {

@@ -299,8 +299,14 @@ func (h *Handler) GetAdminShortcuts(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	var containerLogsTemplate *string
+	if tmpl := strings.TrimSpace(h.cfg.AdminContainerLogsURLTemplate); tmpl != "" {
+		containerLogsTemplate = strPtr(tmpl)
+	}
+
 	writeJSON(w, r, http.StatusOK, api.AdminShortcutsResponse{
-		Shortcuts: shortcuts,
+		Shortcuts:                shortcuts,
+		ContainerLogsUrlTemplate: containerLogsTemplate,
 	})
 }
 

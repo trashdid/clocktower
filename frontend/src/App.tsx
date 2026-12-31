@@ -10,6 +10,7 @@ import { ViewSwitcher, type OpsTabId, type WorkspaceView } from './components/Vi
 import { WeatherWidget } from './components/WeatherWidget';
 import { WidgetRail } from './components/WidgetRail';
 import { useDashboardData } from './hooks/useDashboardData';
+import { useUserPreferences } from './hooks/useUserPreferences';
 import { useWeatherPreferences } from './hooks/useWeatherPreferences';
 import { useWidgetPreferences, type WidgetId } from './hooks/useWidgetPreferences';
 import {
@@ -18,6 +19,7 @@ import {
   deriveSecurityPillStatus,
   deriveUpdatesPillStatus,
 } from './utils/adminStatus';
+import { buildRoutePath, parseRoute } from './utils/routes';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -29,6 +31,12 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 export function App() {
   const weatherPrefs = useWeatherPreferences();
+  const [activeView, setActiveView] = useState<WorkspaceView>(
+    () => parseRoute(window.location.pathname).view,
+  );
+  const [activeOpsTab, setActiveOpsTab] = useState<OpsTabId>(
+    () => parseRoute(window.location.pathname).opsTab,
+  );
 
   const {
     authStatus,
@@ -47,17 +55,34 @@ export function App() {
     retryAuth,
   } = useDashboardData({
     weatherCoords: weatherPrefs.coords,
+    activeView,
   });
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-  const [activeView, setActiveView] = useState<WorkspaceView>('dashboard');
-  const [activeOpsTab, setActiveOpsTab] = useState<OpsTabId>('vitals');
-  const [groupOverrides, setGroupOverrides] = useState<Record<string, boolean>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const { widgetOrder, enabledWidgets, toggleWidget, moveWidget, resetWidgets } =
     useWidgetPreferences(me.data?.username);
+
+  const {
+    favorites,
+    canPinMore,
+    toggleFavorite,
+    collapsedGroups,
+    setGroupCollapsed,
+    setAllGroupsCollapsed,
+    privacyMode,
+    togglePrivacyMode,
+  } = useUserPreferences(me.data?.username);
+
+  const expandedGroups = useMemo<Record<string, boolean>>(() => {
+    const map: Record<string, boolean> = {};
+    for (const [groupId, collapsed] of Object.entries(collapsedGroups)) {
+      map[groupId] = !collapsed;
+    }
+    return map;
+  }, [collapsedGroups]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const isPaletteOpenRef = useRef(isPaletteOpen);
@@ -95,34 +120,27 @@ export function App() {
   const handleToggleGroup = useCallback(
     (groupId: string) => {
       const group = services.data?.groups.find((g) => g.id === groupId);
-      setGroupOverrides((prev) => {
-        const current = prev[groupId] ?? !(group?.collapsed ?? false);
-        return {
-          ...prev,
-          [groupId]: !current,
-        };
-      });
+      const currentlyCollapsed = collapsedGroups[groupId] ?? group?.collapsed ?? false;
+      setGroupCollapsed(groupId, !currentlyCollapsed);
     },
-    [services.data],
+    [services.data, collapsedGroups, setGroupCollapsed],
   );
 
   const handleExpandAll = useCallback(() => {
     const groups = services.data?.groups ?? [];
-    const next: Record<string, boolean> = {};
-    for (const group of groups) {
-      next[group.id] = true;
-    }
-    setGroupOverrides(next);
-  }, [services.data]);
+    setAllGroupsCollapsed(
+      groups.map((g) => g.id),
+      false,
+    );
+  }, [services.data, setAllGroupsCollapsed]);
 
   const handleCollapseAll = useCallback(() => {
     const groups = services.data?.groups ?? [];
-    const next: Record<string, boolean> = {};
-    for (const group of groups) {
-      next[group.id] = false;
-    }
-    setGroupOverrides(next);
-  }, [services.data]);
+    setAllGroupsCollapsed(
+      groups.map((g) => g.id),
+      true,
+    );
+  }, [services.data, setAllGroupsCollapsed]);
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
@@ -131,13 +149,55 @@ export function App() {
     });
   }, [refreshAll]);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = parseRoute(window.location.pathname);
+      setActiveView(next.view);
+      setActiveOpsTab(next.opsTab);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !me.data) {
+      return;
+    }
+    const userCanAccessOps = me.data.canViewTelemetry === true || me.data.isAdmin === true;
+    if (!userCanAccessOps && activeView === 'ops') {
+      setActiveView('dashboard');
+      setActiveOpsTab('vitals');
+      if (window.location.pathname !== '/') {
+        window.history.replaceState(null, '', '/');
+      }
+      return;
+    }
+    if (userCanAccessOps && !me.data.isAdmin && activeView === 'ops' && activeOpsTab !== 'vitals') {
+      setActiveOpsTab('vitals');
+      const vitalsPath = buildRoutePath('ops', 'vitals');
+      if (window.location.pathname !== vitalsPath) {
+        window.history.replaceState(null, '', vitalsPath);
+      }
+    }
+  }, [authStatus, me.data, activeView, activeOpsTab]);
+
   const handleSelectDashboard = useCallback(() => {
     setActiveView('dashboard');
+    const nextPath = buildRoutePath('dashboard', 'vitals');
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
   }, []);
 
   const handleSelectOps = useCallback((tab: OpsTabId) => {
     setActiveOpsTab(tab);
     setActiveView('ops');
+    const nextPath = buildRoutePath('ops', tab);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
   }, []);
 
   const overallOpsStatus = useMemo(() => {
@@ -317,7 +377,7 @@ export function App() {
   };
 
   return (
-    <div data-ct-shell="">
+    <div data-ct-shell="" data-ct-privacy-mode={privacyMode ? 'true' : 'false'}>
       <div className="ct-layout-grid">
         {/* Left Architectural Column — Clock & Modular Personal Widget Rail */}
         <aside className="ct-tower" aria-label="Clocktower Widgets">
@@ -329,6 +389,8 @@ export function App() {
                 onOpenCommandPalette={() => setIsPaletteOpen(true)}
                 onRefresh={handleRefresh}
                 isRefreshing={isRefreshing}
+                privacyMode={privacyMode}
+                onTogglePrivacyMode={togglePrivacyMode}
                 viewSwitcher={
                   canAccessOps ? (
                     <ViewSwitcher
@@ -390,7 +452,7 @@ export function App() {
               <OpsWorkspace
                 isAdmin={me.data.isAdmin}
                 activeTab={activeOpsTab}
-                onSelectTab={setActiveOpsTab}
+                onSelectTab={handleSelectOps}
                 onBackToDashboard={handleSelectDashboard}
                 telemetry={telemetry.data}
                 telemetryLoading={telemetry.isLoading}
@@ -421,10 +483,16 @@ export function App() {
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 searchInputRef={searchInputRef}
-                expandedGroups={groupOverrides}
+                expandedGroups={expandedGroups}
                 onToggleGroup={handleToggleGroup}
                 onExpandAll={handleExpandAll}
                 onCollapseAll={handleCollapseAll}
+                favorites={favorites}
+                canPinMore={canPinMore}
+                onToggleFavorite={toggleFavorite}
+                containerLogsUrlTemplate={
+                  me.data.isAdmin ? adminShortcuts.data?.containerLogsUrlTemplate : undefined
+                }
               />
             )}
           </div>
@@ -443,6 +511,8 @@ export function App() {
         activeView={effectiveView}
         onSelectDashboard={canAccessOps ? handleSelectDashboard : undefined}
         onSelectOps={canAccessOps ? handleSelectOps : undefined}
+        privacyMode={privacyMode}
+        onTogglePrivacyMode={togglePrivacyMode}
       />
     </div>
   );

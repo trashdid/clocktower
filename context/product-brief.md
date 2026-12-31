@@ -26,7 +26,8 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
   - Config-driven **YAML (`services.yaml`)** groups and service cards containing: `id`, `name`, `description`, `url`, `icon`, optional Docker `container` name, optional `allowed_groups`, `collapsed`, and `open_in_new_tab`.
   - Initial catalog scale: 25 services across 3 groups (*Media*, *Cloud & Storage*, and a collapsible 16-app *ArtCraft Creative Suite*).
   - **Live Container Health:** Backend queries a read-only `docker-socket-proxy` (`http://docker-proxy:2375`) to display live container health (`running`, `healthy`, `unhealthy`, `exited`, `unknown`, `none`) on each linked service card.
-  - **Scalable UX:** Handles large groups gracefully with collapsible/filterable sections, instant search, and a `Cmd/Ctrl+K` command palette.
+  - **Scalable UX & Per-User Personalization (`ADR-006`):** Handles large groups gracefully with collapsible/filterable sections (collapse overrides persisted per user in `localStorage`), pinned **Quick Launch** favorites (4–8 services dynamically pruned against the server-side RBAC catalog), global **Privacy Mode** eye toggle blurring sensitive metrics (`data-ct-privacy-mode` / `data-ct-sensitive`), instant search, and a ranked fuzzy `Cmd/Ctrl+K` command palette with an extensible hook for future pluggable widgets.
+  - **Smart Polling (`ADR-006`):** Pauses background polling when `document.hidden === true` and suspends 5-second `/api/v1/telemetry` + high-frequency admin panel polling outside **System & Ops** (retaining a lightweight initial fetch for the masthead Ops status dot).
 - **Customizable Personal Widget Sidebar (`ADR-004`):**
   - Modular Left Tower widget rail housing user-focused insight widgets pulled from applications (starting with local OpenMeteo weather and per-user Streamystats/Jellyfin Media Highlights, extensible for future app widgets) with per-user show/hide and reorder customization.
 - **Unified System & Ops View (`ADR-004`):**
@@ -47,8 +48,9 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
   - Summary status pill (pending update count) + inline detail panel inside the unified System & Ops view backed by a mounted `:ro` JSON file.
   - Lists outdated/unpinned services with release links and notes.
   - Includes an **on-demand refresh trigger** (atomically writing a debounced trigger file to a scoped `:rw` mount watched by systemd on the host).
-- **Admin Tool Shortcuts:**
+- **Admin Tool Shortcuts & Templated Container Log Links (`ADR-006`):**
   - Quick-launch links to external admin tools (metrics dashboard and live container logs).
+  - Optional generic URL template (`CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE` with `{container}` placeholder, supporting tools such as Dozzle, Portainer, or Grafana/Loki) exposed strictly to admins (`me.isAdmin === true`) on service cards with a `container` field, visually highlighted on `unhealthy`/`exited` status.
 
 ## 4. Extensibility Goal
 

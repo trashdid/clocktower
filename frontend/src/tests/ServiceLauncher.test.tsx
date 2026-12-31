@@ -98,12 +98,15 @@ describe('components/ServiceLauncher', () => {
     expect(mediaGroup).not.toBeNull();
     expect(artcraftGroup).not.toBeNull();
 
-    // Standard cards render consistently with hostname hover tooltip
+    // Standard cards render consistently with hostname hover tooltip on the primary link
     expect(within(mediaGroup).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     const mediaCards = mediaGroup.querySelectorAll('[data-ct-service-card]');
     expect(mediaCards).toHaveLength(2);
     expect(mediaCards[0]).toHaveAttribute('data-ct-card-density', 'standard');
-    expect(mediaCards[0]).toHaveAttribute('title', 'Jellyfin — jellyfin.example.com');
+    expect(mediaCards[0]?.querySelector('a')).toHaveAttribute(
+      'title',
+      'Jellyfin — jellyfin.example.com',
+    );
 
     // Collapsed ArtCraft renders Studio Bay Preview Shelf with miniature icons + overflow chip
     const artcraftToggle = within(artcraftGroup).getByRole('button');
@@ -259,8 +262,9 @@ describe('components/ServiceLauncher', () => {
     );
 
     const jellyfinCard = document.querySelector('[data-ct-service-card="jellyfin"]') as HTMLElement;
-    expect(jellyfinCard.tagName).toBe('A');
-    expect(jellyfinCard).toHaveAttribute('href', 'https://jellyfin.example.com');
+    const jellyfinLink = jellyfinCard.querySelector('a') as HTMLAnchorElement;
+    expect(jellyfinLink).not.toBeNull();
+    expect(jellyfinLink).toHaveAttribute('href', 'https://jellyfin.example.com');
     expect(jellyfinCard.querySelector('[data-ct-status="healthy"]')).not.toBeNull();
 
     const jellyfinImg = jellyfinCard.querySelector('img') as HTMLImageElement;
@@ -321,5 +325,69 @@ describe('components/ServiceLauncher', () => {
     expect(screen.getByText('Service catalog failed to load')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Quick Launch row pruned against RBAC catalog and admin container log links with unhealthy highlight', () => {
+    const onToggleFavorite = vi.fn();
+    const { rerender } = render(
+      <ServiceLauncher
+        servicesData={makeCatalog()}
+        isLoading={false}
+        error={null}
+        onRetry={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        expandedGroups={{}}
+        onToggleGroup={vi.fn()}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        favorites={['jellyfin', 'revoked-admin-service']}
+        canPinMore
+        onToggleFavorite={onToggleFavorite}
+        containerLogsUrlTemplate="https://logs.example.test/container/{container}"
+      />,
+    );
+
+    const quickLaunch = document.querySelector('[data-ct-quick-launch]') as HTMLElement;
+    expect(quickLaunch).not.toBeNull();
+    expect(quickLaunch.querySelectorAll('[data-ct-service-card]')).toHaveLength(1);
+    expect(quickLaunch.querySelector('[data-ct-service-card="jellyfin"]')).not.toBeNull();
+
+    // Unpin button inside Quick Launch invokes handler
+    fireEvent.click(quickLaunch.querySelector('[data-ct-pin-service="jellyfin"]') as HTMLElement);
+    expect(onToggleFavorite).toHaveBeenCalledWith('jellyfin');
+
+    // Admin log deep-links render with alert highlight on unhealthy/exited cards
+    const jellyfinLogLink = document.querySelector(
+      '[data-ct-service-groups] [data-ct-container-logs="jellyfin"]',
+    ) as HTMLAnchorElement;
+    expect(jellyfinLogLink).toHaveAttribute('href', 'https://logs.example.test/container/jellyfin');
+    expect(jellyfinLogLink).not.toHaveAttribute('data-ct-logs-alert');
+
+    const sonarrLogLink = document.querySelector(
+      '[data-ct-service-groups] [data-ct-container-logs="sonarr"]',
+    ) as HTMLAnchorElement;
+    expect(sonarrLogLink).toHaveAttribute('href', 'https://logs.example.test/container/sonarr');
+    expect(sonarrLogLink).toHaveAttribute('data-ct-logs-alert', 'true');
+
+    // Non-admin (template omitted) emits ZERO container log links
+    rerender(
+      <ServiceLauncher
+        servicesData={makeCatalog()}
+        isLoading={false}
+        error={null}
+        onRetry={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        expandedGroups={{}}
+        onToggleGroup={vi.fn()}
+        onExpandAll={vi.fn()}
+        onCollapseAll={vi.fn()}
+        favorites={['jellyfin']}
+        canPinMore
+        onToggleFavorite={onToggleFavorite}
+      />,
+    );
+    expect(document.querySelectorAll('[data-ct-container-logs]')).toHaveLength(0);
   });
 });

@@ -29,6 +29,7 @@
   - Implement backend generalized trigger writer (`CLOCKTOWER_TRIGGERS_DIR`, default `/triggers`, safe filename `^[a-zA-Z0-9._-]+$`, symlink containment, atomic `0600` temp-file + `fsync` + `rename`, per-action in-memory debounce cooldown).
   - Implement optional `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` (default `/status/telemetry-extra.json`) reader merged alongside live direct `/proc`, sysfs, and `statvfs` telemetry (and also supported inside `CLOCKTOWER_TELEMETRY_JSON_PATH` fallback mode), degrading gracefully when absent, stale, or malformed.
   - Surface authorized admin trigger actions in `OpsWorkspace.tsx` and `CommandPalette.tsx` (optional confirmation dialog when `confirm: true`, cooldown/status feedback, zero DOM/network leakage for non-admins).
+  - Add post-trigger burst-polling (`2–3s` for up to `30s`, stopping as soon as `lastUpdated` advances with an in-progress `"Checking..."` state) for both `POST /api/v1/admin/updates/refresh` and `POST /api/v1/admin/actions/{id}` so host systemd outputs appear quickly instead of waiting for the 120s poll interval; evaluate optional whitelisted local webhook mode (`type: webhook` alongside `type: trigger_file`) for synchronous runner responses per `ADR-007`.
   - Render HDD S.M.A.R.T. drive temps/health and iGPU/QSV utilization panels in `TelemetryBar.tsx` (gracefully hidden when `smartDisks`/`gpu` are null or absent).
   - Add sanitized fixture `fixtures/telemetry/host-metrics-extra.json`, update `scripts/check-invariants.sh` to register `context/integrations/admin-actions.md`, and add Go `-race` tests, Vitest tests, and Playwright E2E checks (`403` non-admin, `202`/`429` trigger creation, extended telemetry UI).
 - **Out of scope:**
@@ -49,6 +50,7 @@
 
 - [ ] Admin trigger actions are config-driven in `services.yaml`, strictly `admin_only: true`, reject traversal filenames, enforce per-action cooldowns (`429`), and write atomically (`0600`) inside `CLOCKTOWER_TRIGGERS_DIR`.
 - [ ] Existing `POST /api/v1/admin/updates/refresh` remains fully backwards compatible.
+- [ ] Triggering `POST /api/v1/admin/updates/refresh` or `POST /api/v1/admin/actions/{id}` starts a bounded burst poll (`2–3s` up to `30s`) that stops as soon as `lastUpdated` updates in the UI.
 - [ ] Optional `smartDisks[]` and `gpu` merge cleanly into `/api/v1/telemetry` and render gracefully in `TelemetryBar` without requiring privileged container capabilities or `/dev` mounts.
 - [ ] Non-admin callers receive `403` on `/api/v1/admin/actions*` and see zero action DOM/requests.
 - [ ] All Go, frontend, E2E, doc updates, and `make ci-local` checks pass.

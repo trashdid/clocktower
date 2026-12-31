@@ -95,10 +95,17 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-admin-panel="security\|backups\|updates"` | Inline detail panel for each admin monitor inside System & Ops (`ADR-004`) |
 | `data-ct-admin-shortcut="<id>"` | External admin tool shortcut link (`metrics`, `logs`) |
 | `data-ct-service-groups` | Container holding all authorized service groups |
+| `data-ct-quick-launch` | Pinned Quick Launch favorites row (up to 8 services, RBAC-pruned) above service groups (`ADR-006`) |
 | `data-ct-group="<group-id>"` | Individual service group section (e.g., `media`, `artcraft-creative-suite`) |
-| `data-ct-service-card="<service-id>"` | Individual service launcher card (featured tile or compact studio cartridge) |
+| `data-ct-service-card="<service-id>"` | Individual service launcher card container (featured tile or compact studio cartridge) |
+| `data-ct-pin-service="<service-id>"` | Per-card pin/unpin button for Quick Launch favorites (`ADR-006`) |
+| `data-ct-container-logs="<container>"` | Admin-only quick-inspect container log link rendered strictly when `me.isAdmin === true` (`ADR-006`) |
+| `data-ct-logs-alert="true"` | Alert highlight attribute on `data-ct-container-logs` when container status is `unhealthy` or `exited` |
+| `data-ct-privacy-mode="true\|false"` | Root shell attribute toggling global blur for sensitive values (`ADR-006`) |
+| `data-ct-privacy-toggle` | Masthead Privacy Mode eye toggle button (`ADR-006`) |
+| `data-ct-sensitive` | Sensitive personal or operational metric element blurred when `data-ct-privacy-mode="true"` (reveals on hover/focus) |
 | `data-ct-status="<state>"` | Status indicator / badge reflecting normalized state (`ok`, `stale`, `missing`, `error`, `healthy`, `unhealthy`, `running`, `exited`, `unknown`, `none`) |
-| `data-ct-command-palette` | Keyboard-driven `Cmd/Ctrl+K` quick-launch overlay |
+| `data-ct-command-palette` | Keyboard-driven `Cmd/Ctrl+K` quick-launch overlay with ranked fuzzy search and extensible widget items (`ADR-006`) |
 
 ## 4. Runtime CSS Override Contract (`custom.css`)
 

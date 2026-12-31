@@ -424,9 +424,9 @@ func TestCatalogValidationErrors(t *testing.T) {
 
 func TestValidateIconFilename(t *testing.T) {
 	valid := map[string]string{
-		"jellyfin.svg":     "image/svg+xml",
-		"icon-1_2.PNG":     "image/png",
-		"photo.webp":       "image/webp",
+		"jellyfin.svg":                    "image/svg+xml",
+		"icon-1_2.PNG":                    "image/png",
+		"photo.webp":                      "image/webp",
 		strings.Repeat("a", 124) + ".svg": "image/svg+xml",
 	}
 	for name, wantMIME := range valid {
@@ -773,5 +773,96 @@ func TestIconHandlerETagAndNotModified(t *testing.T) {
 	}
 	if w2.Body.Len() != 0 {
 		t.Fatalf("expected empty body on 304, got %d bytes", w2.Body.Len())
+	}
+}
+
+func TestCatalogAndCustomCSSAtomicRenameReload(t *testing.T) {
+	dir := t.TempDir()
+	fixedTime := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+
+	// 1. Atomic rename replacement of services.yaml with identical mtime AND identical byte size.
+	servicesPath := filepath.Join(dir, "services.yaml")
+	v1 := "version: 1\ntitle: \"Alpha1\"\ngroups:\n  - id: \"core\"\n    name: \"Core\"\n    services:\n      - id: \"svc-a\"\n        name: \"App One\"\n        description: \"First\"\n        url: \"https://a.example.test\"\n        icon: \"a.svg\"\n"
+	v2 := "version: 1\ntitle: \"Bravo2\"\ngroups:\n  - id: \"core\"\n    name: \"Core\"\n    services:\n      - id: \"svc-b\"\n        name: \"App Two\"\n        description: \"Pairs\"\n        url: \"https://b.example.test\"\n        icon: \"b.svg\"\n"
+	if len(v1) != len(v2) {
+		t.Fatalf("test setup error: len(v1)=%d != len(v2)=%d", len(v1), len(v2))
+	}
+
+	if err := os.WriteFile(servicesPath, []byte(v1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(servicesPath, fixedTime, fixedTime); err != nil {
+		t.Fatal(err)
+	}
+
+	cat := NewCatalog(servicesPath, discardLogger())
+	snap1, err := cat.Get(context.Background())
+	if err != nil {
+		t.Fatalf("initial catalog load failed: %v", err)
+	}
+	if snap1.Title != "Alpha1" || snap1.Groups[0].Services[0].ID != "svc-a" {
+		t.Fatalf("unexpected snap1: title=%q service=%q", snap1.Title, snap1.Groups[0].Services[0].ID)
+	}
+
+	tmpServices := filepath.Join(dir, ".services.yaml.tmp")
+	if err := os.WriteFile(tmpServices, []byte(v2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(tmpServices, fixedTime, fixedTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmpServices, servicesPath); err != nil {
+		t.Fatal(err)
+	}
+
+	snap2, err := cat.Get(context.Background())
+	if err != nil {
+		t.Fatalf("catalog reload after atomic rename failed: %v", err)
+	}
+	if snap2.Title != "Bravo2" || snap2.Groups[0].Services[0].ID != "svc-b" {
+		t.Fatalf("stale catalog read after atomic rename: title=%q service=%q", snap2.Title, snap2.Groups[0].Services[0].ID)
+	}
+
+	// 2. Atomic rename replacement of custom.css with identical mtime AND identical byte size.
+	cssPath := filepath.Join(dir, "custom.css")
+	css1 := ":root { --ct-accent-primary: #112233; }\n"
+	css2 := ":root { --ct-accent-primary: #445566; }\n"
+	if len(css1) != len(css2) {
+		t.Fatalf("test setup error: len(css1)=%d != len(css2)=%d", len(css1), len(css2))
+	}
+
+	if err := os.WriteFile(cssPath, []byte(css1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(cssPath, fixedTime, fixedTime); err != nil {
+		t.Fatal(err)
+	}
+
+	cssHandler := NewCustomCSSHandler(cssPath, discardLogger())
+	w1 := httptest.NewRecorder()
+	cssHandler.ServeHTTP(w1, httptest.NewRequest(http.MethodGet, "/custom.css", nil))
+	if w1.Code != http.StatusOK || !strings.Contains(w1.Body.String(), "#112233") {
+		t.Fatalf("initial custom.css unexpected: code=%d body=%q", w1.Code, w1.Body.String())
+	}
+	etag1 := w1.Header().Get("ETag")
+
+	tmpCSS := filepath.Join(dir, ".custom.css.tmp")
+	if err := os.WriteFile(tmpCSS, []byte(css2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(tmpCSS, fixedTime, fixedTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmpCSS, cssPath); err != nil {
+		t.Fatal(err)
+	}
+
+	w2 := httptest.NewRecorder()
+	cssHandler.ServeHTTP(w2, httptest.NewRequest(http.MethodGet, "/custom.css", nil))
+	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), "#445566") {
+		t.Fatalf("stale custom.css read after atomic rename: code=%d body=%q", w2.Code, w2.Body.String())
+	}
+	if w2.Header().Get("ETag") == etag1 {
+		t.Fatalf("expected ETag change after atomic rename of custom.css")
 	}
 }

@@ -1,6 +1,6 @@
 # TASK-009: Directory Mount Hardening, Smart Polling & Per-User UX Personalization (Phase 7)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** Human / AI Agent
 - **Related ADRs:** ADR-003, ADR-004, ADR-006
 - **Branch & Release Target:** `phase/7-mount-hardening-and-ux-personalization` (off `main` after `docs/roadmap-phases-7-11` merges; PR -> `main`; human tags **`v0.3.0`** for live-server validation)
@@ -45,22 +45,22 @@
 
 ## Documentation & Contract Updates
 
-- [ ] Update `work/decisions/ADR-006-ux-personalization-and-smart-polling.md` status to `Accepted`.
-- [ ] Update `context/deployment-contract.md` (directory mount standard + `CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE`).
-- [ ] Update `context/design-system.md` (Quick Launch, Privacy Mode `data-ct-privacy-mode` / `data-ct-sensitive`, and container-log action hooks).
-- [ ] Update `context/product-brief.md` (UX personalization, Privacy Mode, templated container log links, and smart polling).
-- [ ] Update `api/openapi.yaml` (if `/api/v1/admin/shortcuts` schema changes).
-- [ ] Update `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, and `README.md`.
-- [ ] Write `work/reports/PHASE-7-report.md` and update `work/phase-log.md`.
+- [x] Update `work/decisions/ADR-006-ux-personalization-and-smart-polling.md` status to `Accepted`.
+- [x] Update `context/deployment-contract.md` (directory mount standard + `CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE`).
+- [x] Update `context/design-system.md` (Quick Launch, Privacy Mode `data-ct-privacy-mode` / `data-ct-sensitive`, and container-log action hooks).
+- [x] Update `context/product-brief.md` (UX personalization, Privacy Mode, templated container log links, and smart polling).
+- [x] Update `api/openapi.yaml` (if `/api/v1/admin/shortcuts` schema changes).
+- [x] Update `deploy/docker-compose.yml`, `deploy/docker-compose.dev.yml`, `deploy/.env.example`, and `README.md`.
+- [x] Write `work/reports/PHASE-7-report.md` and update `work/phase-log.md`.
 
 ## Definition of Done
 
-- [ ] Compose manifests use `:ro` directory mounts (`/config`, `/status`), and automated backend tests prove atomic `rename()` reloads cleanly without stale inodes.
-- [ ] Smart polling pauses on `document.hidden` and suspends 5-second `/api/v1/telemetry` + admin panel fetches outside System & Ops.
-- [ ] Per-user Quick Launch favorites (4–8, RBAC-pruned), group collapse persistence, and global Privacy Mode eye toggle persist cleanly per username in `localStorage`.
-- [ ] `CommandPalette` performs ranked fuzzy matching and accepts extensible searchable widget items.
-- [ ] Admin container log links use `CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE`, highlight `unhealthy`/`exited` cards, and emit zero DOM/data for non-admins.
-- [ ] All listed documentation and contract updates are complete and `make ci-local` passes.
+- [x] Compose manifests use `:ro` directory mounts (`/config`, `/status`), and automated backend tests prove atomic `rename()` reloads cleanly without stale inodes.
+- [x] Smart polling pauses on `document.hidden` and suspends 5-second `/api/v1/telemetry` + admin panel fetches outside System & Ops.
+- [x] Per-user Quick Launch favorites (4–8, RBAC-pruned), group collapse persistence, and global Privacy Mode eye toggle persist cleanly per username in `localStorage`.
+- [x] `CommandPalette` performs ranked fuzzy matching and accepts extensible searchable widget items.
+- [x] Admin container log links use `CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE`, highlight `unhealthy`/`exited` cards, and emit zero DOM/data for non-admins.
+- [x] All listed documentation and contract updates are complete and `make ci-local` passes.
 
 ## Verification Check (Quality Gate)
 

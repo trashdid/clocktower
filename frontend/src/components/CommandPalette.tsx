@@ -3,20 +3,39 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   ExternalLink,
+  Eye,
+  EyeOff,
   HardDrive,
   LayoutGrid,
   LogOut,
   Package,
   RefreshCw,
   Shield,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminShortcut, MeResponse, ServiceGroup, ServiceItem } from '../api/types';
+import { bestFuzzyScore } from '../utils/fuzzySearch';
 import { safeUrl } from '../utils/url';
 import { ServiceIconFallback } from './ServiceIconFallback';
 import { StatusBadge } from './StatusBadge';
 import type { OpsTabId, WorkspaceView } from './ViewSwitcher';
+
+/**
+ * Extensible searchable item contract allowing future pluggable widgets
+ * (e.g., recently played games, Continue Watching) to contribute Cmd/Ctrl+K entries.
+ */
+export interface CommandPaletteItem {
+  id: string;
+  label: string;
+  description?: string;
+  category: string;
+  keywords?: string[];
+  href?: string;
+  openInNewTab?: boolean;
+  onSelect?: () => void;
+}
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -30,25 +49,39 @@ export interface CommandPaletteProps {
   activeView?: WorkspaceView;
   onSelectDashboard?: () => void;
   onSelectOps?: (tab: OpsTabId) => void;
+  privacyMode?: boolean;
+  onTogglePrivacyMode?: () => void;
+  extraItems?: CommandPaletteItem[];
 }
 
 type PaletteEntry =
   | {
       kind: 'service';
       key: string;
+      score: number;
       service: ServiceItem;
       groupName: string;
       href: string | null;
     }
   | {
+      kind: 'widget';
+      key: string;
+      score: number;
+      item: CommandPaletteItem;
+      href: string | null;
+    }
+  | {
       kind: 'action';
       key: string;
+      score: number;
       label: string;
       description: string;
       icon:
         | 'expand'
         | 'collapse'
         | 'refresh'
+        | 'privacy-on'
+        | 'privacy-off'
         | 'profile'
         | 'signout'
         | 'dashboard'
@@ -95,6 +128,9 @@ export function CommandPalette({
   activeView = 'dashboard',
   onSelectDashboard,
   onSelectOps,
+  privacyMode = false,
+  onTogglePrivacyMode,
+  extraItems,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -123,25 +159,25 @@ export function CommandPalette({
     wasOpenRef.current = isOpen;
   }, [isOpen]);
 
-  const trimmedQuery = query.trim().toLowerCase();
+  const trimmedQuery = query.trim();
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const items: PaletteEntry[] = [];
 
     for (const group of groups) {
       for (const service of group.services) {
-        const matches =
-          !trimmedQuery ||
-          service.name.toLowerCase().includes(trimmedQuery) ||
-          service.description.toLowerCase().includes(trimmedQuery) ||
-          service.id.toLowerCase().includes(trimmedQuery) ||
-          group.name.toLowerCase().includes(trimmedQuery) ||
-          (service.container?.toLowerCase().includes(trimmedQuery) ?? false);
-
-        if (matches) {
+        const score = bestFuzzyScore(trimmedQuery, [
+          service.name,
+          service.id,
+          group.name,
+          service.description,
+          service.container,
+        ]);
+        if (score !== null) {
           items.push({
             kind: 'service',
             key: `service:${group.id}:${service.id}`,
+            score,
             service,
             groupName: group.name,
             href: safeUrl(service.url),
@@ -150,7 +186,25 @@ export function CommandPalette({
       }
     }
 
-    const actions: Omit<Extract<PaletteEntry, { kind: 'action' }>, 'kind'>[] = [
+    for (const widgetItem of extraItems ?? []) {
+      const score = bestFuzzyScore(trimmedQuery, [
+        widgetItem.label,
+        widgetItem.category,
+        widgetItem.description,
+        ...(widgetItem.keywords ?? []),
+      ]);
+      if (score !== null) {
+        items.push({
+          kind: 'widget',
+          key: `widget:${widgetItem.id}`,
+          score,
+          item: widgetItem,
+          href: safeUrl(widgetItem.href),
+        });
+      }
+    }
+
+    const actions: Omit<Extract<PaletteEntry, { kind: 'action' }>, 'kind' | 'score'>[] = [
       {
         key: 'action:expand-all',
         label: 'Expand All Groups',
@@ -173,6 +227,18 @@ export function CommandPalette({
         onSelect: onRefreshNow,
       },
     ];
+
+    if (onTogglePrivacyMode) {
+      actions.push({
+        key: 'action:privacy-mode',
+        label: privacyMode ? 'Disable Privacy Mode' : 'Enable Privacy Mode',
+        description: privacyMode
+          ? 'Reveal blurred personal and operational metrics'
+          : 'Blur sensitive personal and operational metrics for screen sharing',
+        icon: privacyMode ? 'privacy-off' : 'privacy-on',
+        onSelect: onTogglePrivacyMode,
+      });
+    }
 
     const profileHref = safeUrl(me?.profileUrl);
     if (profileHref) {
@@ -266,13 +332,14 @@ export function CommandPalette({
     }
 
     for (const action of actions) {
-      if (
-        !trimmedQuery ||
-        action.label.toLowerCase().includes(trimmedQuery) ||
-        action.description.toLowerCase().includes(trimmedQuery)
-      ) {
-        items.push({ kind: 'action', ...action });
+      const score = bestFuzzyScore(trimmedQuery, [action.label, action.description]);
+      if (score !== null) {
+        items.push({ kind: 'action', score, ...action });
       }
+    }
+
+    if (trimmedQuery) {
+      items.sort((a, b) => b.score - a.score);
     }
 
     return items;
@@ -287,6 +354,9 @@ export function CommandPalette({
     activeView,
     onSelectDashboard,
     onSelectOps,
+    privacyMode,
+    onTogglePrivacyMode,
+    extraItems,
   ]);
 
   const boundedActiveIndex = entries.length === 0 ? -1 : Math.min(activeIndex, entries.length - 1);
@@ -309,6 +379,20 @@ export function CommandPalette({
             window.open(entry.href, '_blank', 'noopener,noreferrer');
           } else {
             window.location.assign(entry.href);
+          }
+        }
+        onClose();
+        return;
+      }
+
+      if (entry.kind === 'widget') {
+        if (entry.item.onSelect) {
+          entry.item.onSelect();
+        } else if (entry.href) {
+          if (entry.item.openInNewTab === false) {
+            window.location.assign(entry.href);
+          } else {
+            window.open(entry.href, '_blank', 'noopener,noreferrer');
           }
         }
         onClose();
@@ -351,8 +435,10 @@ export function CommandPalette({
     return null;
   }
 
-  const firstServiceIdx = entries.findIndex((e) => e.kind === 'service');
-  const firstActionIdx = entries.findIndex((e) => e.kind === 'action');
+  const isRankedSearch = trimmedQuery.length > 0;
+  const firstServiceIdx = isRankedSearch ? -1 : entries.findIndex((e) => e.kind === 'service');
+  const firstWidgetIdx = isRankedSearch ? -1 : entries.findIndex((e) => e.kind === 'widget');
+  const firstActionIdx = isRankedSearch ? -1 : entries.findIndex((e) => e.kind === 'action');
 
   return (
     <div
@@ -417,6 +503,7 @@ export function CommandPalette({
             entries.map((entry, idx) => {
               const isActive = idx === boundedActiveIndex;
               const showServicesHeading = idx === firstServiceIdx;
+              const showWidgetsHeading = idx === firstWidgetIdx;
               const showActionsHeading = idx === firstActionIdx;
 
               return (
@@ -430,7 +517,7 @@ export function CommandPalette({
                       SERVICES
                     </div>
                   )}
-                  {showActionsHeading && (
+                  {showWidgetsHeading && (
                     <div
                       data-ct-mono=""
                       style={{
@@ -439,6 +526,22 @@ export function CommandPalette({
                       }}
                       className={`px-3 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase ${
                         firstServiceIdx !== -1 ? 'mt-2 border-t pt-2.5' : 'pt-1.5'
+                      }`.trim()}
+                    >
+                      WIDGET ITEMS
+                    </div>
+                  )}
+                  {showActionsHeading && (
+                    <div
+                      data-ct-mono=""
+                      style={{
+                        color: 'var(--ct-text-muted)',
+                        borderColor: 'var(--ct-border-subtle)',
+                      }}
+                      className={`px-3 pb-1 text-[10px] font-medium tracking-[0.14em] uppercase ${
+                        firstServiceIdx !== -1 || firstWidgetIdx !== -1
+                          ? 'mt-2 border-t pt-2.5'
+                          : 'pt-1.5'
                       }`.trim()}
                     >
                       QUICK ACTIONS
@@ -500,6 +603,65 @@ export function CommandPalette({
                         )}
                       </div>
                     </button>
+                  ) : entry.kind === 'widget' ? (
+                    <button
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => activateEntry(entry)}
+                      className="ct-palette-row flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          style={{ color: 'var(--ct-accent-secondary)' }}
+                          className="ct-icon-pedestal flex h-6 w-6 shrink-0 items-center justify-center"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              style={{ color: 'var(--ct-text-primary)' }}
+                              className="truncate text-sm font-medium"
+                            >
+                              {entry.item.label}
+                            </span>
+                            <span
+                              data-ct-mono=""
+                              style={{
+                                backgroundColor: 'var(--ct-bg-surface)',
+                                borderColor: 'var(--ct-border-subtle)',
+                                color: 'var(--ct-text-muted)',
+                                borderRadius: 'var(--ct-radius-sm)',
+                              }}
+                              className="shrink-0 truncate border px-1.5 py-0.5 text-[10px] leading-none"
+                            >
+                              {entry.item.category}
+                            </span>
+                          </div>
+                          {entry.item.description && (
+                            <p
+                              style={{ color: 'var(--ct-text-muted)' }}
+                              className="truncate text-xs"
+                            >
+                              {entry.item.description}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {isActive && (
+                        <kbd
+                          aria-hidden="true"
+                          className="ct-kbd px-1.5 py-0.5 text-[10px] leading-none"
+                        >
+                          ↵
+                        </kbd>
+                      )}
+                    </button>
                   ) : (
                     <button
                       ref={(el) => {
@@ -525,6 +687,12 @@ export function CommandPalette({
                           )}
                           {entry.icon === 'refresh' && (
                             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'privacy-on' && (
+                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {entry.icon === 'privacy-off' && (
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
                           {entry.icon === 'profile' && (
                             <User className="h-3.5 w-3.5" aria-hidden="true" />

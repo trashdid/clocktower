@@ -202,10 +202,20 @@ function StorageVernierRow({ label, disk }: { label: string; disk: DiskUsage | n
   return (
     <div className="flex flex-col gap-1" title={titleText}>
       <div className="flex items-baseline justify-between gap-2 text-[11px]">
-        <span data-ct-mono="" style={{ color: 'var(--ct-text-secondary)' }} className="truncate">
+        <span
+          data-ct-mono=""
+          data-ct-sensitive=""
+          style={{ color: 'var(--ct-text-secondary)' }}
+          className="truncate"
+        >
           {mountLabel}
         </span>
-        <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }} className="shrink-0">
+        <span
+          data-ct-mono=""
+          data-ct-sensitive=""
+          style={{ color: 'var(--ct-text-muted)' }}
+          className="shrink-0"
+        >
           {disk ? `${pct} · ${ratio}` : 'N/A'}
         </span>
       </div>
@@ -378,6 +388,7 @@ export function TelemetryBar({
                   </span>
                   <span
                     data-ct-mono=""
+                    data-ct-sensitive=""
                     style={{ color: 'var(--ct-text-primary)' }}
                     className="text-xs font-medium"
                   >
@@ -421,6 +432,7 @@ export function TelemetryBar({
                   </span>
                   <span
                     data-ct-mono=""
+                    data-ct-sensitive=""
                     style={{ color: 'var(--ct-text-primary)' }}
                     className="text-xs font-medium"
                   >
@@ -430,6 +442,7 @@ export function TelemetryBar({
 
                 <span
                   data-ct-mono=""
+                  data-ct-sensitive=""
                   style={{ color: 'var(--ct-text-muted)' }}
                   className="truncate text-[11px]"
                 >
@@ -471,7 +484,9 @@ export function TelemetryBar({
                     style={{ color: 'var(--ct-accent-primary)' }}
                     aria-hidden="true"
                   />
-                  <span>{formatThroughput(telemetry?.networkRxBytesPerSec)}</span>
+                  <span data-ct-sensitive="">
+                    {formatThroughput(telemetry?.networkRxBytesPerSec)}
+                  </span>
                 </span>
                 <span className="inline-flex items-center gap-0.5">
                   <ArrowUp
@@ -479,11 +494,13 @@ export function TelemetryBar({
                     style={{ color: 'var(--ct-accent-tertiary)' }}
                     aria-hidden="true"
                   />
-                  <span>{formatThroughput(telemetry?.networkTxBytesPerSec)}</span>
+                  <span data-ct-sensitive="">
+                    {formatThroughput(telemetry?.networkTxBytesPerSec)}
+                  </span>
                 </span>
               </div>
 
-              <span style={{ color: 'var(--ct-text-secondary)' }}>
+              <span data-ct-sensitive="" style={{ color: 'var(--ct-text-secondary)' }}>
                 UP {formatUptime(telemetry?.uptimeSeconds)}
               </span>
             </div>
