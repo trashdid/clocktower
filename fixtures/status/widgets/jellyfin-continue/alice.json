@@ -1,0 +1,35 @@
+{
+  "_note": "Sanitized per-user media-row widget fixture for alice (bob.json intentionally omitted).",
+  "username": "alice",
+  "updatedAt": "2026-12-31T05:00:00Z",
+  "sourceState": "ok",
+  "badge": {
+    "label": "Continue",
+    "value": "2",
+    "numericValue": 2,
+    "format": "number",
+    "tone": "ok"
+  },
+  "items": [
+    {
+      "id": "andor-s01e06",
+      "title": "Andor",
+      "subtitle": "S01E06 · The Eye",
+      "meta": "24m left",
+      "url": "https://jellyfin.home.example.test/web/index.html#!/details?id=andor-s01e06",
+      "imageUrl": "http://mockserver:18080/mock/widgets/poster-andor.png",
+      "progressPercent": 58,
+      "tone": "ok"
+    },
+    {
+      "id": "severance-s02e01",
+      "title": "Severance",
+      "subtitle": "S02E01 · Hello, Ms. Cobel",
+      "meta": "39m left",
+      "url": "https://jellyfin.home.example.test/web/index.html#!/details?id=severance-s02e01",
+      "imageUrl": "http://mockserver:18080/mock/widgets/poster-severance.png",
+      "progressPercent": 22,
+      "tone": "ok"
+    }
+  ]
+}

@@ -81,6 +81,27 @@ groups:
         container: "paperless-ngx"
         allowed_groups: []
         open_in_new_tab: true
+        widget:
+          id: "paperless-inbox"
+          title: "Paperless Inbox"
+          type: "http"
+          template: "stat-badges"
+          ttl: "60s"
+          http:
+            url: "${CLOCKTOWER_MOCK_WIDGET_BASE_URL}/mock/widgets/paperless-inbox.json"
+            headers:
+              Authorization: "Token ${CLOCKTOWER_MOCK_WIDGET_TOKEN}"
+            fields:
+              - id: "inbox-count"
+                label: "Inbox"
+                path: "$.count"
+                format: "number"
+                tone: "warning-if-gt-0"
+              - id: "total-docs"
+                label: "Documents"
+                path: "$.totalDocuments"
+                format: "number"
+                tone: "neutral"
       - id: "restic-browser"
         name: "Restic Snapshot Browser"
         description: "Admin-only snapshot explorer for off-box & local Restic repositories."
@@ -90,6 +111,13 @@ groups:
         allowed_groups:
           - "admins"
         open_in_new_tab: true
+        widget:
+          id: "restic-summary"
+          title: "Restic Summary"
+          type: "file"
+          template: "stat-badges"
+          stale_after: "24h"
+          allowed_groups: []
 
   - id: "artcraft-creative-suite"
     name: "ArtCraft Creative Suite"
@@ -227,3 +255,42 @@ groups:
         icon: "fontba-archive.svg"
         allowed_groups: []
         open_in_new_tab: true
+
+widgets:
+  - id: "homelab-storage"
+    title: "Storage Overview"
+    type: "file"
+    template: "progress"
+    placement: "sidebar"
+    stale_after: "24h"
+    allowed_groups: []
+
+  - id: "jellyfin-continue"
+    title: "Continue Watching"
+    type: "file"
+    template: "media-row"
+    placement: "above-groups"
+    per_user: true
+    stale_after: "24h"
+    allowed_groups: []
+    media_proxy:
+      allowed_origins:
+        - "http://mockserver:18080"
+
+  - id: "finance-snapshot"
+    title: "Finance Snapshot"
+    type: "file"
+    template: "kv"
+    placement: "sidebar"
+    per_user: true
+    stale_after: "24h"
+    sensitive: true
+    allowed_groups: []
+
+  - id: "admin-ops-queue"
+    title: "Admin Ops Queue"
+    type: "file"
+    template: "list"
+    placement: "below-groups"
+    stale_after: "24h"
+    admin_only: true

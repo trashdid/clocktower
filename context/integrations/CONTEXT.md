@@ -21,3 +21,4 @@
 | Security & IPS Monitor (Fail2Ban / CrowdSec / GeoIP2) | Active (`TBD` raw input behind `SecurityAdapter`) | Admin-Only | [`security-ips.md`](./security-ips.md) |
 | Backup & DR Monitor (Restic) | Active (`TBD` raw input behind `BackupAdapter`) | Admin-Only | [`backup-dr.md`](./backup-dr.md) |
 | Service Update Monitor & Refresh Trigger | Active (`TBD` raw input behind `UpdatesAdapter`) | Admin-Only | [`service-updates.md`](./service-updates.md) |
+| Pluggable Widget Engine & Media Proxy | Active (`ADR-005`) | Authenticated User / Per-User / Admin-Only (strict RBAC intersection) | [`widgets.md`](./widgets.md) |

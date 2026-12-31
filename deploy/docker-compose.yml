@@ -32,6 +32,7 @@ services:
       CLOCKTOWER_ICONS_DIR: /config/icons
       CLOCKTOWER_CUSTOM_CSS_PATH: ${CLOCKTOWER_CUSTOM_CSS_PATH:-}
       CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: /status/media
+      CLOCKTOWER_WIDGETS_DIR: /status/widgets
       CLOCKTOWER_SECURITY_STATUS_PATH: /status/security.json
       CLOCKTOWER_BACKUP_STATUS_PATH: /status/backups.json
       CLOCKTOWER_UPDATES_STATUS_PATH: /status/updates.json

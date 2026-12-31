@@ -34,7 +34,7 @@ groups:
     description: "..."          # optional
     icon: "media.svg"           # optional icon filename served via /icons/{filename}
     collapsed: false            # optional default UI collapsed state (default: false; true for 16-app ArtCraft)
-    allowed_groups: []          # optional list of Authentik groups; empty/omitted = visible to all authenticated users
+    allowed_groups: []          # optional list of identity groups; empty/omitted = visible to all authenticated users
     services:
       - id: "jellyfin"          # required unique kebab-case service slug
         name: "Jellyfin"        # required display name
@@ -42,17 +42,68 @@ groups:
         url: "https://..."      # required launch URL (http/https)
         icon: "jellyfin.svg"    # required icon filename under CLOCKTOWER_ICONS_DIR -> served at /icons/{filename}
         container: "jellyfin"   # optional Docker container name matched against docker-socket-proxy
-        allowed_groups: []      # optional per-service Authentik group allowlist
+        allowed_groups: []      # optional per-service identity group allowlist
         open_in_new_tab: true   # optional bool (default: true)
+        widget:                 # optional service-card micro-widget (see context/integrations/widgets.md)
+          id: "service-jellyfin" # optional (defaults to "service-<service.id>")
+          title: "Jellyfin"      # optional (defaults to service.name)
+          type: "file"           # "file" | "http"
+          template: "stat-badges" # "stat-badges" | "progress" | "kv" | "list" | "media-row"
+          per_user: false        # allowed only when type: file
+          stale_after: "24h"     # optional positive Go duration
+          allowed_groups: []     # intersected with parent group & parent service allowed_groups
+          admin_only: false      # optional bool (default: false)
+          sensitive: false       # optional bool (default: false)
+
+widgets:                        # optional top-level standalone widgets
+  - id: "homelab-storage"       # required globally unique safe slug (^[a-zA-Z0-9._-]+$)
+    title: "Storage Overview"   # required display title
+    type: "file"                # "file" | "http"
+    template: "progress"        # "stat-badges" | "progress" | "kv" | "list" | "media-row"
+    placement: "sidebar"        # "sidebar" | "top" | "above-groups" | "below-groups"
+    per_user: false             # allowed only when type: file
+    stale_after: "24h"          # optional positive Go duration (file widgets)
+    ttl: "60s"                  # optional positive Go duration (http widgets)
+    allowed_groups: []          # optional group allowlist
+    admin_only: false           # optional bool (default: false)
+    sensitive: false            # optional bool (default: false)
+    http:                       # required for type: http; disallowed for type: file
+      url: "https://api.internal.example.test/stats" # supports ${ENV_VAR} interpolation
+      headers:
+        Authorization: "Bearer ${WIDGET_API_TOKEN}"  # never logged or serialized
+      fields:
+        - label: "Inbox"
+          path: "$.count"       # JSONPath / gjson expression
+          format: "number"      # optional: number | bytes | currency | percent | duration | text
+          tone: "warning-if-gt-0" # optional: neutral | ok | warn | error | warning-if-gt-0
+      items:                    # optional array mapping for list / media-row
+        path: "$.items"
+        title: "name"
+        subtitle: "subtitle"
+        meta: "meta"
+        url: "url"
+        image_url: "thumb"
+        progress_percent: "progress"
+        limit: 20               # default 20, max 100
+    media_proxy:                # optional thumbnail proxy allowlist (no arbitrary client URLs)
+      allowed_origins:
+        - "https://api.internal.example.test"
+      headers: {}
 ```
 
 ### 3.2 Server-Side RBAC Filtering Rules
 
-- Evaluated on the backend before serializing `/api/v1/services`:
+- Evaluated on the backend before serializing `/api/v1/services` and `/api/v1/widgets*`:
   1. If `group.allowed_groups` is non-empty, the caller must have `isAdmin == true` **or** share at least one group with `group.allowed_groups`. Otherwise, the entire group and all its services are stripped.
   2. For each remaining service, if `service.allowed_groups` is non-empty, the caller must have `isAdmin == true` **or** share at least one group with `service.allowed_groups`. Unauthorized service cards are stripped before serialization.
   3. Any group left with zero visible services after per-service filtering is also stripped.
-  4. Never return `allowed_groups` enforcement logic as client-side-only hiding (Invariant #1).
+  4. **Widget RBAC intersection (`ADR-005`):**
+     - If `widget.admin_only == true`, only callers with `isAdmin == true` may access the widget.
+     - For `service.widget`, non-admin visibility is the **stricter intersection** of parent group `allowed_groups`, parent service `allowed_groups`, and widget `allowed_groups`. A widget can never widen access beyond its parent service or group.
+     - `ServiceItem.widgetId` is omitted (`null`) whenever the caller is not authorized to view that service's widget.
+  5. Never return `allowed_groups` enforcement logic as client-side-only hiding (Invariant #1).
+
+- **Widget `${ENV_VAR}` interpolation:** Missing or empty referenced env vars in `http.url` or `http.headers` mark that widget `unconfigured` gracefully without failing `services.yaml` reload; resolved values are never logged or returned to clients. See [`widgets.md`](./widgets.md).
 
 ### 3.3 Icon Serving Safety Rules (`GET /icons/{filename}`)
 

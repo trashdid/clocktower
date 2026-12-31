@@ -13,6 +13,9 @@ import (
 	"flag"
 	"fmt"
 	"html"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"log/slog"
 	"math/big"
@@ -49,6 +52,7 @@ type Options struct {
 	WeatherFile          string
 	ClientID             string
 	RedirectURI          string
+	WidgetToken          string
 	Logger               *slog.Logger
 	Now                  func() time.Time
 }
@@ -101,6 +105,7 @@ func run(
 	fs.StringVar(&opts.WeatherFile, "weather-file", opts.WeatherFile, "Path to OpenMeteo weather JSON file (env: MOCK_WEATHER_FILE)")
 	fs.StringVar(&opts.ClientID, "client-id", opts.ClientID, "Allowed OIDC client_id (env: MOCK_OIDC_CLIENT_ID)")
 	fs.StringVar(&opts.RedirectURI, "redirect-uri", opts.RedirectURI, "Optional allowed OIDC redirect_uri (env: MOCK_OIDC_REDIRECT_URI)")
+	fs.StringVar(&opts.WidgetToken, "widget-token", opts.WidgetToken, "Optional token required for /mock/widgets/paperless-inbox.json (env: MOCK_WIDGET_TOKEN)")
 
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -149,6 +154,7 @@ func loadOptionsFromEnv(lookup func(string) (string, bool)) Options {
 		WeatherFile:          get("MOCK_WEATHER_FILE", ""),
 		ClientID:             get("MOCK_OIDC_CLIENT_ID", defaultClientID),
 		RedirectURI:          get("MOCK_OIDC_REDIRECT_URI", ""),
+		WidgetToken:          get("MOCK_WIDGET_TOKEN", ""),
 	}
 }
 
@@ -244,6 +250,8 @@ func NewHandler(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /end-session", s.handleEndSession)
 	mux.HandleFunc("GET /containers/json", s.handleDockerContainers)
 	mux.HandleFunc("GET /v1/forecast", s.handleWeatherForecast)
+	mux.HandleFunc("GET /mock/widgets/paperless-inbox.json", s.handleMockPaperlessInbox)
+	mux.HandleFunc("GET /mock/widgets/{name}", s.handleMockWidgetAsset)
 	return mux, nil
 }
 
@@ -581,6 +589,55 @@ func (s *mockServer) handleWeatherForecast(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeRawJSON(w, http.StatusOK, raw)
+}
+
+func (s *mockServer) handleMockPaperlessInbox(w http.ResponseWriter, r *http.Request) {
+	if expected := strings.TrimSpace(s.opts.WidgetToken); expected != "" {
+		want := "Token " + expected
+		got := strings.TrimSpace(r.Header.Get("Authorization"))
+		if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"count":          4,
+		"totalDocuments": 1248,
+		"updatedAt":      s.now().UTC().Format(time.RFC3339),
+	})
+}
+
+func (s *mockServer) handleMockWidgetAsset(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.PathValue("name"))
+	switch name {
+	case "poster-andor.png":
+		writeSamplePNG(w, color.RGBA{R: 32, G: 78, B: 122, A: 255}, color.RGBA{R: 224, G: 159, B: 62, A: 255})
+	case "poster-severance.png":
+		writeSamplePNG(w, color.RGBA{R: 20, G: 68, B: 74, A: 255}, color.RGBA{R: 132, G: 210, B: 197, A: 255})
+	case "unsafe.svg":
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>`)
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "mock widget asset not found"})
+	}
+}
+
+func writeSamplePNG(w http.ResponseWriter, bg, accent color.RGBA) {
+	img := image.NewRGBA(image.Rect(0, 0, 64, 96))
+	for y := 0; y < 96; y++ {
+		for x := 0; x < 64; x++ {
+			if y >= 72 && x >= 8 && x < 56 {
+				img.SetRGBA(x, y, accent)
+			} else {
+				img.SetRGBA(x, y, bg)
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_ = png.Encode(w, img)
 }
 
 func (s *mockServer) loadUserClaims(username string) (map[string]any, error) {

@@ -1,0 +1,30 @@
+{
+  "_note": "Sanitized admin-only list widget fixture.",
+  "updatedAt": "2026-12-31T05:00:00Z",
+  "sourceState": "ok",
+  "badge": {
+    "label": "Queue",
+    "value": "2",
+    "numericValue": 2,
+    "format": "number",
+    "tone": "warn"
+  },
+  "items": [
+    {
+      "id": "job-restic-verify",
+      "title": "Verify Offsite Restic Repo",
+      "subtitle": "Scheduled maintenance",
+      "meta": "Due in 4h",
+      "url": "https://restic.home.example.test",
+      "tone": "ok"
+    },
+    {
+      "id": "job-cert-check",
+      "title": "Review Wildcard TLS Renewal",
+      "subtitle": "Certificate expires in 14d",
+      "meta": "Pending",
+      "url": "https://logs.home.example.test",
+      "tone": "warn"
+    }
+  ]
+}

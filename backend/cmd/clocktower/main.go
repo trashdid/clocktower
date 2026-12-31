@@ -25,6 +25,7 @@ import (
 	"github.com/clocktower/clocktower/internal/statusfiles"
 	"github.com/clocktower/clocktower/internal/telemetry"
 	"github.com/clocktower/clocktower/internal/webui"
+	"github.com/clocktower/clocktower/internal/widgets"
 )
 
 const (
@@ -87,6 +88,20 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init authenticator: %w", err)
 	}
+	widgetEngine, err := widgets.NewEngine(widgets.Options{
+		WidgetsDir:        cfg.WidgetsDir,
+		DefaultStaleAfter: cfg.WidgetDefaultStaleAfter,
+		DefaultTTL:        cfg.WidgetDefaultTTL,
+		HTTPTimeout:       cfg.WidgetHTTPTimeout,
+		MaxBodyBytes:      cfg.WidgetMaxBodyBytes,
+		MediaMaxBytes:     cfg.WidgetMediaMaxBytes,
+		MediaCacheBytes:   cfg.WidgetMediaCacheBytes,
+		MediaRefSecret:    cfg.OIDCSessionSecret,
+		Logger:            logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init widget engine: %w", err)
+	}
 	return server.NewRouter(server.Dependencies{
 		Config:          cfg,
 		Logger:          logger,
@@ -139,7 +154,8 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 			TriggerCooldown: cfg.UpdatesTriggerCooldown,
 			Logger:          logger,
 		}),
-		WebUI:           webui.NewHandler(),
+		Widgets: widgetEngine,
+		WebUI:   webui.NewHandler(),
 	}), nil
 }
 

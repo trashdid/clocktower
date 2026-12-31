@@ -33,6 +33,7 @@ services:
       MOCK_WEATHER_FILE: /fixtures/weather/openmeteo-forecast.json
       MOCK_OIDC_CLIENT_ID: ${CLOCKTOWER_OIDC_CLIENT_ID:-clocktower-oidc}
       MOCK_OIDC_REDIRECT_URI: ${CLOCKTOWER_OIDC_REDIRECT_URL:-http://127.0.0.1:3000/auth/callback}
+      MOCK_WIDGET_TOKEN: ${CLOCKTOWER_MOCK_WIDGET_TOKEN:-offsite-dev-widget-sample}
     volumes:
       - ../fixtures/auth:/fixtures/auth:ro
       - ../fixtures/docker:/fixtures/docker:ro
@@ -85,6 +86,9 @@ services:
       CLOCKTOWER_WEATHER_LON: "-74.0060"
       CLOCKTOWER_WEATHER_LOCATION_NAME: "Offsite Dev"
       CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: /status/media
+      CLOCKTOWER_WIDGETS_DIR: /status/widgets
+      CLOCKTOWER_MOCK_WIDGET_BASE_URL: http://mockserver:18080
+      CLOCKTOWER_MOCK_WIDGET_TOKEN: ${CLOCKTOWER_MOCK_WIDGET_TOKEN:-offsite-dev-widget-sample}
       CLOCKTOWER_MEDIA_STATS_URL: https://stats.home.example.test
       CLOCKTOWER_MEDIA_WRAPPED_URL: https://stats.home.example.test/wrapped
       CLOCKTOWER_SECURITY_STATUS_PATH: /status/security-ok.json

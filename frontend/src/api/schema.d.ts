@@ -225,6 +225,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/widgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get RBAC-filtered declarative widgets evaluated for the caller */
+        get: operations["getWidgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/widgets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single RBAC-checked declarative widget evaluated for the caller */
+        get: operations["getWidgetById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/widgets/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proxy a raster image referenced by an opaque server-issued widget media ref */
+        get: operations["getWidgetMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -235,7 +286,7 @@ export interface components {
             details?: string | null;
         };
         /** @enum {string} */
-        SourceState: "ok" | "stale" | "missing" | "error";
+        SourceState: "ok" | "stale" | "missing" | "error" | "unconfigured";
         HealthResponse: {
             /** @enum {string} */
             status: "ok";
@@ -265,6 +316,7 @@ export interface components {
             container?: string | null;
             containerStatus: components["schemas"]["ContainerStatus"];
             openInNewTab: boolean;
+            widgetId?: string | null;
         };
         ServiceGroup: {
             id: string;
@@ -457,6 +509,82 @@ export interface components {
             /** @description Optional admin-only URL template with {container} placeholder for per-container log deep-links. */
             containerLogsUrlTemplate?: string | null;
         };
+        /** @enum {string} */
+        WidgetType: "file" | "http";
+        /** @enum {string} */
+        WidgetTemplate: "stat-badges" | "progress" | "kv" | "list" | "media-row";
+        /** @enum {string} */
+        WidgetPlacement: "sidebar" | "top" | "above-groups" | "below-groups" | "service-card";
+        /** @enum {string} */
+        WidgetValueFormat: "number" | "bytes" | "currency" | "percent" | "duration" | "text";
+        /** @enum {string} */
+        WidgetTone: "neutral" | "ok" | "warn" | "error";
+        WidgetBadge: {
+            label: string;
+            value: string;
+            /** Format: double */
+            numericValue?: number | null;
+            format?: components["schemas"]["WidgetValueFormat"] | null;
+            currency?: string | null;
+            tone?: components["schemas"]["WidgetTone"] | null;
+        };
+        WidgetMetric: {
+            id?: string | null;
+            label: string;
+            value: string;
+            /** Format: double */
+            numericValue?: number | null;
+            format?: components["schemas"]["WidgetValueFormat"] | null;
+            currency?: string | null;
+            unit?: string | null;
+            tone?: components["schemas"]["WidgetTone"] | null;
+            url?: string | null;
+        };
+        WidgetProgress: {
+            label: string;
+            /** Format: double */
+            current: number;
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            percent: number;
+            displayValue?: string | null;
+            format?: components["schemas"]["WidgetValueFormat"] | null;
+            tone?: components["schemas"]["WidgetTone"] | null;
+        };
+        WidgetListItem: {
+            id?: string | null;
+            title: string;
+            subtitle?: string | null;
+            meta?: string | null;
+            url?: string | null;
+            imageUrl?: string | null;
+            /** Format: double */
+            progressPercent?: number | null;
+            tone?: components["schemas"]["WidgetTone"] | null;
+        };
+        WidgetData: {
+            id: string;
+            title: string;
+            type: components["schemas"]["WidgetType"];
+            template: components["schemas"]["WidgetTemplate"];
+            placement: components["schemas"]["WidgetPlacement"];
+            serviceId?: string | null;
+            sourceState: components["schemas"]["SourceState"];
+            sensitive: boolean;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            degradedReason?: string | null;
+            badge?: components["schemas"]["WidgetBadge"] | null;
+            metrics: components["schemas"]["WidgetMetric"][];
+            progress: components["schemas"]["WidgetProgress"][];
+            items: components["schemas"]["WidgetListItem"][];
+        };
+        WidgetsResponse: {
+            widgets: components["schemas"]["WidgetData"][];
+            /** Format: date-time */
+            updatedAt: string;
+        };
     };
     responses: {
         /** @description Invalid request parameter */
@@ -506,6 +634,24 @@ export interface components {
         };
         /** @description Internal server error */
         InternalServerError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Upstream media type is unsupported or explicitly blocked */
+        UnsupportedMediaTypeError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Upstream media fetch failed or exceeded size limits */
+        BadGatewayError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -815,6 +961,94 @@ export interface operations {
             };
             401: components["responses"]["UnauthorizedError"];
             403: components["responses"]["ForbiddenError"];
+        };
+    };
+    getWidgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Filtered and evaluated widgets list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetsResponse"];
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+        };
+    };
+    getWidgetById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Safe widget identifier */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Evaluated widget payload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetData"];
+                };
+            };
+            400: components["responses"]["BadRequestError"];
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+            404: components["responses"]["NotFoundError"];
+        };
+    };
+    getWidgetMedia: {
+        parameters: {
+            query: {
+                /** @description Opaque AEAD-bound media reference issued by the widget endpoint */
+                ref: string;
+            };
+            header?: never;
+            path: {
+                /** @description Safe widget identifier */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Safe raster image bytes */
+            200: {
+                headers: {
+                    /** @description Always set to nosniff */
+                    "X-Content-Type-Options"?: string;
+                    /** @description Private short-lived cache control header */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                    "image/gif": string;
+                    "image/avif": string;
+                };
+            };
+            400: components["responses"]["BadRequestError"];
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+            404: components["responses"]["NotFoundError"];
+            415: components["responses"]["UnsupportedMediaTypeError"];
+            502: components["responses"]["BadGatewayError"];
         };
     };
 }

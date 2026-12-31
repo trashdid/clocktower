@@ -27,9 +27,10 @@ const (
 
 // RawConfig represents the top-level YAML structure of services.yaml (version 1).
 type RawConfig struct {
-	Version int        `yaml:"version"`
-	Title   string     `yaml:"title"`
-	Groups  []RawGroup `yaml:"groups"`
+	Version int         `yaml:"version"`
+	Title   string      `yaml:"title"`
+	Groups  []RawGroup  `yaml:"groups"`
+	Widgets []RawWidget `yaml:"widgets"`
 }
 
 // RawGroup represents a service group entry in services.yaml.
@@ -45,21 +46,24 @@ type RawGroup struct {
 
 // RawService represents an individual service card entry in services.yaml.
 type RawService struct {
-	ID            string   `yaml:"id"`
-	Name          string   `yaml:"name"`
-	Description   string   `yaml:"description"`
-	URL           string   `yaml:"url"`
-	Icon          string   `yaml:"icon"`
-	Container     string   `yaml:"container"`
-	AllowedGroups []string `yaml:"allowed_groups"`
-	OpenInNewTab  *bool    `yaml:"open_in_new_tab"`
+	ID            string     `yaml:"id"`
+	Name          string     `yaml:"name"`
+	Description   string     `yaml:"description"`
+	URL           string     `yaml:"url"`
+	Icon          string     `yaml:"icon"`
+	Container     string     `yaml:"container"`
+	AllowedGroups []string   `yaml:"allowed_groups"`
+	OpenInNewTab  *bool      `yaml:"open_in_new_tab"`
+	Widget        *RawWidget `yaml:"widget"`
 }
 
 // Snapshot holds a validated, normalized catalog loaded from services.yaml.
 type Snapshot struct {
-	Title     string
-	Groups    []Group
-	UpdatedAt time.Time
+	Title       string
+	Groups      []Group
+	Widgets     []Widget
+	WidgetsByID map[string]Widget
+	UpdatedAt   time.Time
 
 	modTime  time.Time
 	size     int64
@@ -87,12 +91,14 @@ type Service struct {
 	Container     string
 	AllowedGroups []string
 	OpenInNewTab  bool
+	Widget        *Widget
 }
 
 // Catalog loads, validates, and caches services.yaml with live mtime/size reload.
 type Catalog struct {
-	path   string
-	logger *slog.Logger
+	path      string
+	logger    *slog.Logger
+	lookupEnv EnvLookupFunc
 
 	mu       sync.RWMutex
 	snapshot *Snapshot
@@ -100,12 +106,21 @@ type Catalog struct {
 
 // NewCatalog creates a new Catalog loader for the configured services.yaml path.
 func NewCatalog(path string, logger *slog.Logger) *Catalog {
+	return NewCatalogWithEnv(path, logger, os.LookupEnv)
+}
+
+// NewCatalogWithEnv creates a new Catalog loader using a custom env lookup function.
+func NewCatalogWithEnv(path string, logger *slog.Logger, lookupEnv EnvLookupFunc) *Catalog {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if lookupEnv == nil {
+		lookupEnv = os.LookupEnv
+	}
 	return &Catalog{
-		path:   strings.TrimSpace(path),
-		logger: logger,
+		path:      strings.TrimSpace(path),
+		logger:    logger,
+		lookupEnv: lookupEnv,
 	}
 }
 
@@ -155,7 +170,7 @@ func (c *Catalog) Get(ctx context.Context) (*Snapshot, error) {
 		return c.fallbackOrError(fmt.Errorf("read services catalog: %w", readErr))
 	}
 
-	snap, parseErr := ParseAndValidate(rawBytes, info.ModTime(), info.Size())
+	snap, parseErr := ParseAndValidateWithEnv(rawBytes, info.ModTime(), info.Size(), c.lookupEnv)
 	if parseErr != nil {
 		return c.fallbackOrError(parseErr)
 	}
@@ -178,6 +193,11 @@ func (c *Catalog) fallbackOrError(err error) (*Snapshot, error) {
 
 // ParseAndValidate parses YAML bytes and validates them against the services.yaml v1 schema.
 func ParseAndValidate(data []byte, modTime time.Time, size int64) (*Snapshot, error) {
+	return ParseAndValidateWithEnv(data, modTime, size, os.LookupEnv)
+}
+
+// ParseAndValidateWithEnv parses YAML bytes and resolves widget ${ENV_VAR} references using lookupEnv.
+func ParseAndValidateWithEnv(data []byte, modTime time.Time, size int64, lookupEnv EnvLookupFunc) (*Snapshot, error) {
 	var raw RawConfig
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse services yaml: %w", err)
@@ -195,6 +215,19 @@ func ParseAndValidate(data []byte, modTime time.Time, size int64) (*Snapshot, er
 	seenGroups := make(map[string]struct{}, len(raw.Groups))
 	seenGroupNames := make(map[string]struct{}, len(raw.Groups))
 	seenServices := make(map[string]struct{})
+	seenWidgets := make(map[string]struct{})
+	allWidgets := make([]Widget, 0, len(raw.Widgets))
+	widgetsByID := make(map[string]Widget, len(raw.Widgets))
+
+	for wi, rw := range raw.Widgets {
+		ctxLabel := fmt.Sprintf("widgets[%d]", wi)
+		w, err := validateAndNormalizeWidget(rw, ctxLabel, "", "", nil, nil, seenWidgets, lookupEnv)
+		if err != nil {
+			return nil, err
+		}
+		allWidgets = append(allWidgets, w)
+		widgetsByID[w.ID] = w
+	}
 
 	groups := make([]Group, 0, len(raw.Groups))
 	for gi, rg := range raw.Groups {
@@ -229,6 +262,7 @@ func ParseAndValidate(data []byte, modTime time.Time, size int64) (*Snapshot, er
 			iconPtr = &icon
 		}
 
+		groupAllowed := normalizeGroupList(rg.AllowedGroups)
 		services := make([]Service, 0, len(rg.Services))
 		for si, rs := range rg.Services {
 			sid := strings.TrimSpace(rs.ID)
@@ -265,6 +299,20 @@ func ParseAndValidate(data []byte, modTime time.Time, size int64) (*Snapshot, er
 				openInNewTab = *rs.OpenInNewTab
 			}
 
+			svcAllowed := normalizeGroupList(rs.AllowedGroups)
+			var svcWidget *Widget
+			if rs.Widget != nil {
+				ctxLabel := fmt.Sprintf("group %q service %q widget", gid, sid)
+				w, err := validateAndNormalizeWidget(*rs.Widget, ctxLabel, sid, sname, groupAllowed, svcAllowed, seenWidgets, lookupEnv)
+				if err != nil {
+					return nil, err
+				}
+				wCopy := w
+				svcWidget = &wCopy
+				allWidgets = append(allWidgets, w)
+				widgetsByID[w.ID] = w
+			}
+
 			services = append(services, Service{
 				ID:            sid,
 				Name:          sname,
@@ -272,8 +320,9 @@ func ParseAndValidate(data []byte, modTime time.Time, size int64) (*Snapshot, er
 				URL:           surl,
 				Icon:          sicon,
 				Container:     strings.TrimSpace(rs.Container),
-				AllowedGroups: normalizeGroupList(rs.AllowedGroups),
+				AllowedGroups: svcAllowed,
 				OpenInNewTab:  openInNewTab,
+				Widget:        svcWidget,
 			})
 		}
 
@@ -283,17 +332,19 @@ func ParseAndValidate(data []byte, modTime time.Time, size int64) (*Snapshot, er
 			Description:   descPtr,
 			Icon:          iconPtr,
 			Collapsed:     rg.Collapsed,
-			AllowedGroups: normalizeGroupList(rg.AllowedGroups),
+			AllowedGroups: groupAllowed,
 			Services:      services,
 		})
 	}
 
 	return &Snapshot{
-		Title:     title,
-		Groups:    groups,
-		UpdatedAt: time.Now().UTC(),
-		modTime:   modTime,
-		size:      size,
+		Title:       title,
+		Groups:      groups,
+		Widgets:     allWidgets,
+		WidgetsByID: widgetsByID,
+		UpdatedAt:   time.Now().UTC(),
+		modTime:     modTime,
+		size:        size,
 	}, nil
 }
 
@@ -346,6 +397,12 @@ func FilterForUser(
 				}
 			}
 
+			var widgetIDPtr *string
+			if s.Widget != nil && s.Widget.IsVisibleTo(groups, isAdmin) {
+				wid := s.Widget.ID
+				widgetIDPtr = &wid
+			}
+
 			visibleServices = append(visibleServices, api.ServiceItem{
 				Id:              s.ID,
 				Name:            s.Name,
@@ -355,6 +412,7 @@ func FilterForUser(
 				Container:       containerPtr,
 				ContainerStatus: containerStatus,
 				OpenInNewTab:    s.OpenInNewTab,
+				WidgetId:        widgetIDPtr,
 			})
 		}
 
