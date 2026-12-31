@@ -8,6 +8,7 @@ import {
   createTempWorkspace,
   prepareTempFixtures,
   readTriggerFile,
+  rewriteMockWidgetOrigin,
   startClocktower,
   startMockServer,
   type EmbeddedBinaries,
@@ -92,7 +93,13 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
     mockServer = await startMockServer({
       binPath: binaries.mockserverBin,
       port: mockPort,
+      widgetToken: 'e2e-widget-secret',
     });
+    rewriteMockWidgetOrigin(
+      fixtures.servicesYamlPath,
+      fixtures.widgetsDir,
+      mockServer.containerBaseUrl,
+    );
   });
 
   test.afterAll(async () => {
@@ -671,6 +678,349 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
 
       const revertedAccent = await readRootCssVariable(page, '--ct-accent-primary');
       expect(revertedAccent).toBe('#7eb39a');
+
+      expect(errors.pageErrors).toEqual([]);
+      expect(errors.consoleErrors).toEqual([]);
+    } finally {
+      await context.close();
+      await ct.stop();
+    }
+  });
+
+  test('Scenario 5 — Pluggable Widgets: RBAC isolation, per-user file widgets, HTTP micro-badge, proxied raster PNG media, sensitive blur/reveal & Cmd/Ctrl+K', async ({
+    browser,
+  }) => {
+    if (!mockServer) {
+      throw new Error('mockserver was not started');
+    }
+
+    const ctPort = await allocatePort();
+    const triggerFile = path.join(tmpDir, 'triggers-s5', 'updates-refresh.trigger');
+
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: fixtures.servicesYamlPath,
+      iconsDir: fixtures.iconsDir,
+      dockerProxyUrl: mockServer.containerBaseUrl,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
+      mediaHighlightsDir: fixtures.mediaDir,
+      widgetsDir: fixtures.widgetsDir,
+      securityStatusPath: fixtures.securityOkPath,
+      backupStatusPath: fixtures.backupsOkPath,
+      updatesStatusPath: fixtures.updatesOkPath,
+      updatesTriggerPath: triggerFile,
+      extraEnv: {
+        CLOCKTOWER_MOCK_WIDGET_BASE_URL: mockServer.containerBaseUrl,
+        CLOCKTOWER_MOCK_WIDGET_TOKEN: 'e2e-widget-secret',
+      },
+    });
+
+    const aliceContext = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const alicePage = await aliceContext.newPage();
+    const aliceErrors = attachErrorTracker(alicePage);
+
+    const bobContext = await browser.newContext({ extraHTTPHeaders: BOB_HEADERS });
+    const bobPage = await bobContext.newPage();
+    const bobErrors = attachErrorTracker(bobPage);
+
+    try {
+      // 1) Admin (alice): all 5 templates, placements, proxied media & sensitive reveal
+      await alicePage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+
+      // Sidebar progress widget
+      const storageWidget = alicePage.locator('[data-ct-widget-card="homelab-storage"]');
+      await expect(storageWidget).toBeVisible();
+      await expect(storageWidget).toHaveAttribute('data-ct-widget-template', 'progress');
+      await expect(storageWidget).toContainText('13.6 / 20 TB');
+
+      // Below-groups admin-only list widget
+      const adminQueue = alicePage.locator(
+        '[data-ct-widget-region="below-groups"] [data-ct-widget-card="admin-ops-queue"]',
+      );
+      await expect(adminQueue).toBeVisible();
+      await expect(adminQueue).toHaveAttribute('data-ct-widget-template', 'list');
+      await expect(adminQueue).toContainText('Verify Offsite Restic Repo');
+
+      // Service card HTTP cached micro-badge (paperless) in standard & compact densities
+      const paperlessCard = alicePage.locator(
+        '[data-ct-service-groups] [data-ct-service-card="paperless"]',
+      );
+      await expect(
+        paperlessCard.locator('[data-ct-service-widget="paperless-inbox"]'),
+      ).toBeVisible();
+      await expect(paperlessCard).toContainText('Inbox');
+      await expect(paperlessCard).toContainText('4');
+
+      const densityGroup = alicePage.getByRole('group', { name: /card density/i });
+      await densityGroup.getByRole('button', { name: /compact/i }).click();
+      await expect(
+        paperlessCard.locator('[data-ct-service-widget="paperless-inbox"]'),
+      ).toBeVisible();
+      await densityGroup.getByRole('button', { name: /standard/i }).click();
+
+      // Service card admin-only file micro-badge (restic-browser)
+      const resticCard = alicePage.locator(
+        '[data-ct-service-groups] [data-ct-service-card="restic-browser"]',
+      );
+      await expect(resticCard.locator('[data-ct-service-widget="restic-summary"]')).toBeVisible();
+      await expect(resticCard).toContainText('Snapshots');
+      await expect(resticCard).toContainText('42');
+
+      // Above-groups per-user media-row widget with proxied raster PNG thumbnails
+      const continueWidget = alicePage.locator(
+        '[data-ct-widget-region="above-groups"] [data-ct-widget-card="jellyfin-continue"]',
+      );
+      await expect(continueWidget).toBeVisible();
+      await expect(continueWidget).toHaveAttribute('data-ct-widget-template', 'media-row');
+      await expect(continueWidget).toContainText('Andor');
+      await expect(continueWidget).toContainText('Severance');
+
+      const mediaImgs = continueWidget.locator('img');
+      await expect(mediaImgs).toHaveCount(2);
+      for (let i = 0; i < 2; i++) {
+        const img = mediaImgs.nth(i);
+        const src = await img.getAttribute('src');
+        expect(src).toMatch(/^\/api\/v1\/widgets\/jellyfin-continue\/media\?ref=/);
+        expect(src).not.toContain('mockserver');
+        const imgRes = await alicePage.request.get(`${ct.baseUrl}${src}`, {
+          headers: ALICE_HEADERS,
+        });
+        expect(imgRes.status()).toBe(200);
+        expect(imgRes.headers()['content-type']).toBe('image/png');
+        const loaded = await img.evaluate((el) => {
+          const imageEl = el as unknown as { complete: boolean; naturalWidth: number };
+          return imageEl.complete && imageEl.naturalWidth > 0;
+        });
+        expect(loaded).toBe(true);
+      }
+
+      // Sensitive kv widget (finance-snapshot): default blur, zero attribute leakage, reveal, global Privacy Mode re-blur
+      const financeCard = alicePage.locator('[data-ct-widget-card="finance-snapshot"]');
+      await expect(financeCard).toBeVisible();
+      await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
+      const sensitiveSpan = financeCard.locator('[data-ct-sensitive="hidden"]').first();
+      const blurredFilter = await sensitiveSpan.evaluate((el) => {
+        const browserGlobal = globalThis as unknown as {
+          getComputedStyle: (node: unknown) => { filter: string };
+        };
+        return browserGlobal.getComputedStyle(el).filter;
+      });
+      expect(blurredFilter).toMatch(/blur\(/);
+
+      // Verify zero unmasked sensitive values leak via title or aria-label while blurred
+      const leakedAttrs = await financeCard.evaluate((root) => {
+        const bad: string[] = [];
+        const nodes = root.querySelectorAll('*');
+        nodes.forEach((node) => {
+          const t = node.getAttribute('title') ?? '';
+          const a = node.getAttribute('aria-label') ?? '';
+          if (/3,?420|9,?029|12,?450|640/.test(`${t} ${a}`)) {
+            bad.push(`${t}|${a}`);
+          }
+        });
+        return bad;
+      });
+      expect(leakedAttrs).toEqual([]);
+
+      // Per-widget reveal toggle unblurs (poll past the 160ms CSS filter transition)
+      await alicePage.locator('[data-ct-widget-reveal="finance-snapshot"]').click();
+      await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'false');
+      await expect
+        .poll(() =>
+          financeCard
+            .locator('[data-ct-sensitive="revealed"]')
+            .first()
+            .evaluate((el) => {
+              const browserGlobal = globalThis as unknown as {
+                getComputedStyle: (node: unknown) => { filter: string };
+              };
+              return browserGlobal.getComputedStyle(el).filter;
+            }),
+        )
+        .toBe('none');
+
+      // Enabling global Privacy Mode re-blurs sensitive widget; disabling leaves it safely blurred
+      await alicePage.locator('[data-ct-privacy-toggle]').click();
+      await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
+      await alicePage.locator('[data-ct-privacy-toggle]').click();
+      await expect(financeCard).toHaveAttribute('data-ct-widget-blurred', 'true');
+
+      // Cmd/Ctrl+K fuzzy search surfaces widget items (Andor from Continue Watching)
+      await alicePage.keyboard.press('Control+k');
+      const palette = alicePage.locator('[data-ct-command-palette]');
+      await expect(palette).toBeVisible();
+      await palette.getByRole('textbox', { name: /search services and actions/i }).fill('Andor');
+      await expect(palette.getByRole('option', { name: /Andor/i })).toBeVisible();
+      await alicePage.keyboard.press('Escape');
+
+      expect(aliceErrors.pageErrors).toEqual([]);
+      expect(aliceErrors.consoleErrors).toEqual([]);
+
+      // 2) Standard user (bob): RBAC isolation + missing per-user widget + HTTP widget visibility
+      await bobPage.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+
+      await expect(bobPage.locator('[data-ct-widget-card="admin-ops-queue"]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-service-widget="restic-summary"]')).toHaveCount(0);
+
+      const bobContinue = bobPage.locator('[data-ct-widget-card="jellyfin-continue"]');
+      await expect(bobContinue).toBeVisible();
+      await expect(bobContinue).toHaveAttribute('data-ct-status', 'missing');
+      await expect(bobContinue).not.toContainText('Andor');
+      await expect(bobContinue).not.toContainText('Severance');
+
+      // HTTP cached micro-badge IS allowed on paperless for bob
+      await expect(
+        bobPage.locator(
+          '[data-ct-service-card="paperless"] [data-ct-service-widget="paperless-inbox"]',
+        ),
+      ).toBeVisible();
+
+      // Direct API RBAC verification for bob
+      const bobListRes = await bobPage.request.get(`${ct.baseUrl}/api/v1/widgets`, {
+        headers: BOB_HEADERS,
+      });
+      expect(bobListRes.status()).toBe(200);
+      const bobListJson = (await bobListRes.json()) as {
+        widgets: Array<{ id: string; sourceState: string; items: unknown[] }>;
+      };
+      const bobWidgetIds = bobListJson.widgets.map((w) => w.id);
+      expect(bobWidgetIds).not.toContain('admin-ops-queue');
+      expect(bobWidgetIds).not.toContain('restic-summary');
+      const bobJellyfin = bobListJson.widgets.find((w) => w.id === 'jellyfin-continue');
+      expect(bobJellyfin?.sourceState).toBe('missing');
+      expect(bobJellyfin?.items).toEqual([]);
+
+      const bobAdminWidgetRes = await bobPage.request.get(
+        `${ct.baseUrl}/api/v1/widgets/admin-ops-queue`,
+        { headers: BOB_HEADERS },
+      );
+      expect(bobAdminWidgetRes.status()).toBe(403);
+
+      const bobResticWidgetRes = await bobPage.request.get(
+        `${ct.baseUrl}/api/v1/widgets/restic-summary`,
+        { headers: BOB_HEADERS },
+      );
+      expect(bobResticWidgetRes.status()).toBe(403);
+
+      expect(bobErrors.pageErrors).toEqual([]);
+      expect(bobErrors.consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await bobContext.close();
+      await ct.stop();
+    }
+  });
+
+  test('Scenario 6 — Zero-Rebuild Live Widget Addition & Runtime custom.css Compatibility', async ({
+    browser,
+  }) => {
+    if (!mockServer) {
+      throw new Error('mockserver was not started');
+    }
+
+    const liveDir = path.join(tmpDir, 'live-s6');
+    const liveIconsDir = path.join(liveDir, 'icons');
+    const liveWidgetsDir = path.join(liveDir, 'widgets');
+    const liveServicesPath = path.join(liveDir, 'services.yaml');
+    const liveCustomCssPath = path.join(liveDir, 'custom.css');
+    const triggerFile = path.join(tmpDir, 'triggers-s6', 'updates-refresh.trigger');
+
+    fs.mkdirSync(liveDir, { recursive: true });
+    fs.cpSync(fixtures.servicesYamlPath, liveServicesPath);
+    fs.cpSync(fixtures.iconsDir, liveIconsDir, { recursive: true });
+    fs.cpSync(fixtures.widgetsDir, liveWidgetsDir, { recursive: true });
+
+    const ctPort = await allocatePort();
+    const ct = await startClocktower({
+      binPath: binaries.clocktowerBin,
+      port: ctPort,
+      servicesConfigPath: liveServicesPath,
+      iconsDir: liveIconsDir,
+      customCssPath: liveCustomCssPath,
+      dockerProxyUrl: mockServer.containerBaseUrl,
+      telemetryJsonPath: fixtures.telemetryJsonPath,
+      weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
+      mediaHighlightsDir: fixtures.mediaDir,
+      widgetsDir: liveWidgetsDir,
+      securityStatusPath: fixtures.securityOkPath,
+      backupStatusPath: fixtures.backupsOkPath,
+      updatesStatusPath: fixtures.updatesOkPath,
+      updatesTriggerPath: triggerFile,
+      extraEnv: {
+        CLOCKTOWER_MOCK_WIDGET_BASE_URL: mockServer.containerBaseUrl,
+        CLOCKTOWER_MOCK_WIDGET_TOKEN: 'e2e-widget-secret',
+      },
+    });
+
+    const context = await browser.newContext({ extraHTTPHeaders: ALICE_HEADERS });
+    const page = await context.newPage();
+    const errors = attachErrorTracker(page);
+
+    try {
+      await page.goto(ct.baseUrl, { waitUntil: 'networkidle' });
+      await expect(page.locator('[data-ct-widget-card="live-e2e-kpi"]')).toHaveCount(0);
+
+      // Drop a new JSON widget payload under /status/widgets/
+      fs.writeFileSync(
+        path.join(liveWidgetsDir, 'live-e2e-kpi.json'),
+        JSON.stringify(
+          {
+            updatedAt: new Date().toISOString(),
+            sourceState: 'ok',
+            metrics: [
+              {
+                id: 'active-streams',
+                label: 'Active Streams',
+                value: '7',
+                numericValue: 7,
+                format: 'number',
+                tone: 'ok',
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+        'utf8',
+      );
+
+      // Edit services.yaml to register the new top widget and apply custom.css override
+      const originalYaml = fs.readFileSync(liveServicesPath, 'utf8');
+      const newWidgetYaml = [
+        '  - id: "live-e2e-kpi"',
+        '    title: "Live E2E KPI"',
+        '    type: "file"',
+        '    template: "stat-badges"',
+        '    placement: "top"',
+        '    stale_after: "24h"',
+        '    allowed_groups: []',
+        '',
+      ].join('\n');
+      fs.writeFileSync(
+        liveServicesPath,
+        originalYaml.replace('widgets:\n', `widgets:\n${newWidgetYaml}`),
+        'utf8',
+      );
+      const bumped = new Date(Date.now() + 2_000);
+      fs.utimesSync(liveServicesPath, bumped, bumped);
+
+      fs.cpSync(fixtures.customCssPath, liveCustomCssPath);
+      fs.utimesSync(liveCustomCssPath, bumped, bumped);
+
+      await page.reload({ waitUntil: 'networkidle' });
+
+      const liveWidget = page.locator(
+        '[data-ct-widget-region="top"] [data-ct-widget-card="live-e2e-kpi"]',
+      );
+      await expect(liveWidget).toBeVisible();
+      await expect(liveWidget).toHaveAttribute('data-ct-widget-template', 'stat-badges');
+      await expect(liveWidget).toContainText('Active Streams');
+      await expect(liveWidget).toContainText('7');
+
+      const overriddenAccent = await readRootCssVariable(page, '--ct-accent-primary');
+      expect(overriddenAccent).toBe('#2dd4bf');
 
       expect(errors.pageErrors).toEqual([]);
       expect(errors.consoleErrors).toEqual([]);

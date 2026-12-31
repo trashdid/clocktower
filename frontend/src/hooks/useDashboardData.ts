@@ -10,6 +10,7 @@ import {
   getServices,
   getTelemetry,
   getWeather,
+  getWidgets,
   triggerAdminUpdatesRefresh,
 } from '../api/client';
 import type {
@@ -23,6 +24,7 @@ import type {
   UpdateRefreshResponse,
   UpdatesStatusResponse,
   WeatherResponse,
+  WidgetsResponse,
 } from '../api/types';
 import { clearAuthLoopGuard, handleUnauthorized, type AuthResolution } from '../auth/authSession';
 import { usePollingQuery, type UsePollingQueryResult } from './usePollingQuery';
@@ -31,6 +33,7 @@ export const SERVICES_POLL_INTERVAL_MS = 15_000;
 export const TELEMETRY_POLL_INTERVAL_MS = 5_000;
 export const WEATHER_POLL_INTERVAL_MS = 300_000;
 export const MEDIA_HIGHLIGHTS_POLL_INTERVAL_MS = 60_000;
+export const WIDGETS_POLL_INTERVAL_MS = 30_000;
 export const ADMIN_SECURITY_POLL_INTERVAL_MS = 30_000;
 export const ADMIN_BACKUPS_POLL_INTERVAL_MS = 60_000;
 export const ADMIN_UPDATES_POLL_INTERVAL_MS = 120_000;
@@ -46,6 +49,7 @@ export interface DashboardDataResult {
   telemetry: UsePollingQueryResult<TelemetryResponse>;
   weather: UsePollingQueryResult<WeatherResponse>;
   mediaHighlights: UsePollingQueryResult<MediaHighlightsResponse>;
+  widgets: UsePollingQueryResult<WidgetsResponse>;
   adminSecurity: UsePollingQueryResult<SecurityStatusResponse>;
   adminBackups: UsePollingQueryResult<BackupStatusResponse>;
   adminUpdates: UsePollingQueryResult<UpdatesStatusResponse>;
@@ -133,6 +137,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     (signal: AbortSignal) => getMediaHighlights({ signal }),
     [],
   );
+  const fetchWidgets = useCallback((signal: AbortSignal) => getWidgets({ signal }), []);
 
   const fetchAdminSecurity = useCallback((signal: AbortSignal) => getAdminSecurity({ signal }), []);
   const fetchAdminBackups = useCallback((signal: AbortSignal) => getAdminBackups({ signal }), []);
@@ -176,6 +181,13 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
   const mediaHighlights = usePollingQuery<MediaHighlightsResponse>({
     fetcher: fetchMediaHighlights,
     intervalMs: MEDIA_HIGHLIGHTS_POLL_INTERVAL_MS,
+    enabled: authenticated,
+    onUnauthorized,
+  });
+
+  const widgets = usePollingQuery<WidgetsResponse>({
+    fetcher: fetchWidgets,
+    intervalMs: WIDGETS_POLL_INTERVAL_MS,
     enabled: authenticated,
     onUnauthorized,
   });
@@ -227,6 +239,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
       services.refetch(),
       weather.refetch(),
       mediaHighlights.refetch(),
+      widgets.refetch(),
     ];
     if (canViewTelemetryRef.current) {
       tasks.push(telemetry.refetch());
@@ -246,6 +259,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     telemetry,
     weather,
     mediaHighlights,
+    widgets,
     adminSecurity,
     adminBackups,
     adminUpdates,
@@ -267,6 +281,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     telemetry,
     weather,
     mediaHighlights,
+    widgets,
     adminSecurity,
     adminBackups,
     adminUpdates,

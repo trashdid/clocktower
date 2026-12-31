@@ -29,6 +29,7 @@ Clocktower is a single-container, self-hosted server homepage designed as an alt
 - **Pluggable Authentication (`ADR-003`):** Run as a **Native OIDC** Authorization Code + PKCE relying party with AES-256-GCM encrypted `HttpOnly` session cookies, or use stateless **Generic Forward Auth** headers from any reverse proxy or auth gateway.
 - **Zero-Rebuild Extensibility:** Edit `services.yaml` (live-reloaded via inode/mtime/size check on `:ro` directory mounts), drop custom SVGs/PNGs into `/config/icons` (served dynamically at `/icons/{filename}`), or mount a single optional `custom.css` override over the **Clocktower Default** theme (512 KiB safety cap).
 - **UX Personalization & Smart Polling (`ADR-006`):** Per-user `localStorage` preferences persist pinned **Quick Launch** favorites (up to 8, dynamically RBAC-pruned), service group collapse overrides, and a masthead **Privacy Mode** eye toggle blurring sensitive values. `Cmd/Ctrl+K` uses ranked fuzzy search with an extensible item hook, while polling pauses on hidden tabs and suspends 5-second host telemetry outside **System & Ops**.
+- **Pluggable Two-Tier Widget Engine (`ADR-005`):** Declare zero-rebuild `type: file` (default, `/status/widgets`) or server-side cached `type: http` widgets (`${ENV_VAR}` interpolation, TTL/`singleflight`, redirect safety) in `services.yaml` across 5 built-in templates (`stat-badges`, `progress`, `kv`, `list`, `media-row`), 5 placements (`sidebar`, `top`, `above-groups`, `below-groups`, `service-card` micro-badges), a hardened raster-only media proxy (blocks `image/svg+xml`), and searchable `Cmd/Ctrl+K` widget items.
 - **Personal Widget Rail & Unified System & Ops Hub (`ADR-004`):** A sticky Left Tower hosts customizable per-user insight widgets (OpenMeteo Weather, per-user Streamystats/Jellyfin Media Highlights) with show/hide and reorder persistence. Authorized admins and telemetry groups get a masthead View Switcher toggling into the tabular **System & Ops** hub—combining Host Vitals, Security & IPS, Backup & DR, Service Updates (with a debounced on-demand refresh trigger), external admin shortcuts, and templated per-container log deep-links (`CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE`).
 - **Least-Privilege Container Health:** Queries a read-only `docker-socket-proxy` over an internal bridge network (`docker-proxynet`) to display live container states (`healthy`, `running`, `unhealthy`, `exited`, `unknown`, `none`) without ever mounting the host Docker socket.
 - **Hardened Single-Container Packaging:** Multi-stage static Go `1.26` (`CGO_ENABLED=0`) + React `19` / TypeScript SPA on `gcr.io/distroless/static-debian12:nonroot` (~20 MB, UID/GID `65532`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, unauthenticated `GET /healthz`, and built-in `--healthcheck`).
@@ -173,7 +174,7 @@ CLOCKTOWER_OIDC_SCOPES=openid profile email groups
 | Purpose | Container Path | Mode | Env Var | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Service catalog, icons & theme override | `/config` | `:ro` | `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH` | Directory mount (`./config:/config:ro`) preventing stale inodes on atomic `rename()`; holds `services.yaml`, `icons/`, and optional `custom.css` (512 KiB cap) |
-| Host-exported status JSONs | `/status` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_UPDATES_STATUS_PATH` | Directory mount (`./status:/status:ro`) preventing stale inodes on atomic `rename()`; holds `media/<username>.json`, `security.json`, `backups.json`, and `updates.json` |
+| Host-exported status JSONs | `/status` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_WIDGETS_DIR`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_UPDATES_STATUS_PATH` | Directory mount (`./status:/status:ro`) preventing stale inodes on atomic `rename()`; holds `media/<username>.json`, `widgets/`, `security.json`, `backups.json`, and `updates.json` |
 | Update refresh trigger dir | `/triggers` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Owned by UID `65532`; writes `/triggers/updates-refresh.trigger` |
 | Storage capacity probe *(optional)* | `/mnt/storage` | `:ro` | `CLOCKTOWER_STORAGE_PROBE_PATH` | Mount empty `/mnt/storage/.stats` strictly for `statvfs` |
 | CPU thermal sensors *(optional)* | `/sys/class/thermal` | `:ro` | `CLOCKTOWER_THERMAL_PATH` | Kernel thermal sysfs (`/sys/class/hwmon:ro` supported as fallback) |
@@ -222,6 +223,57 @@ groups:
 ```
 
 Empty `allowed_groups` makes an item visible to all authenticated users; specifying group names restricts visibility server-side (admins bypass group restrictions).
+
+### Pluggable Widgets & Privacy Mode (`ADR-005`)
+
+Clocktower supports two declarative widget tiers in `services.yaml` with **zero container rebuild**:
+
+- **`type: file` (zero-credential default):** Reads normalized JSON from `/status/widgets/<id>.json` (global) or `/status/widgets/<id>/<username>.json` (`per_user: true`).
+- **`type: http` (server-side cached):** Interpolates `${ENV_VAR}` credentials strictly on the backend (marking missing env vars `unconfigured` gracefully), applies TTL + `singleflight` caching, and blocks cross-host redirects and credential leakage.
+- **5 Built-in Templates:** `stat-badges`, `progress`, `kv`, `list`, and `media-row` (thumbnails served through `/api/v1/widgets/{id}/media?ref=...` with strict raster MIME allowlist and `image/svg+xml` blocking).
+- **Placements:** Standalone `widgets:` use `sidebar`, `top`, `above-groups`, or `below-groups`; `service.widget` attaches micro-badges directly onto service cards (`standard` and `compact` densities) using the stricter RBAC intersection of group, service, and widget.
+- **Privacy Mode & `sensitive: true`:** Marking a widget `sensitive: true` blurs its values by default, adds a per-widget eye-icon reveal toggle (`data-ct-widget-reveal`), re-blurs immediately whenever global **Privacy Mode** is enabled, excludes blurred entries from `Cmd/Ctrl+K`, and suppresses unmasked `title`/`aria-label` strings while blurred.
+
+```yaml
+# Inside a service entry (micro-badge)
+        widget:
+          id: "paperless-inbox"
+          title: "Paperless Inbox"
+          type: "http"
+          template: "stat-badges"
+          ttl: "60s"
+          http:
+            url: "${PAPERLESS_BASE_URL}/api/documents/?page_size=1"
+            headers:
+              Authorization: "Token ${PAPERLESS_API_TOKEN}"
+            fields:
+              - id: "inbox-count"
+                label: "Inbox"
+                path: "$.count"
+                format: "number"
+                tone: "warning-if-gt-0"
+
+# Top-level standalone widgets
+widgets:
+  - id: "homelab-storage"
+    title: "Storage Overview"
+    type: "file"
+    template: "progress"
+    placement: "sidebar"
+    stale_after: "24h"
+    allowed_groups: []
+
+  - id: "finance-snapshot"
+    title: "Finance Snapshot"
+    type: "file"
+    template: "kv"
+    placement: "sidebar"
+    per_user: true
+    sensitive: true
+    allowed_groups: []
+```
+
+See [`context/integrations/widgets.md`](context/integrations/widgets.md) for the full payload schema, environment variables, and media proxy guarantees.
 
 ### Zero-Rebuild Custom Theming
 

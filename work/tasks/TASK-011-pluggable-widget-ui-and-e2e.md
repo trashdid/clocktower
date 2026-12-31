@@ -1,6 +1,6 @@
 # TASK-011: Pluggable Widget UI Renderers, Privacy Reveal & E2E Suite (Phase 9)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** Human / AI Agent
 - **Related ADRs:** ADR-004, ADR-005, ADR-006
 - **Branch & Release Target:** `phase/9-pluggable-widget-ui-and-e2e` (off `main` after Phase 8; PR -> `main`; human tags **`v0.4.0`** for live-server widget validation)
@@ -47,18 +47,18 @@
 
 ## Documentation & Contract Updates
 
-- [ ] Update `context/design-system.md` (new `data-ct-*` hooks for standalone widget placements, card micro-widgets, template variants, and `sensitive` blur/reveal states).
-- [ ] Update `context/product-brief.md` (document the 5 built-in widget templates, placements, and Privacy Mode reveal behavior).
-- [ ] Update `README.md` (user-facing widget engine overview, example snippet, and Privacy Mode notes).
-- [ ] Write `work/reports/PHASE-9-report.md` and update `work/phase-log.md`.
+- [x] Update `context/design-system.md` (new `data-ct-*` hooks for standalone widget placements, card micro-widgets, template variants, and `sensitive` blur/reveal states).
+- [x] Update `context/product-brief.md` (document the 5 built-in widget templates, placements, and Privacy Mode reveal behavior).
+- [x] Update `README.md` (user-facing widget engine overview, example snippet, and Privacy Mode notes).
+- [x] Write `work/reports/PHASE-9-report.md` and update `work/phase-log.md`.
 
 ## Definition of Done
 
-- [ ] All 5 widget templates (`stat-badges`, `progress`, `kv`, `list`, `media-row`) render cleanly in both Clocktower Default and `fixtures/custom.css` override themes.
-- [ ] Standalone widgets render in `sidebar` / `top` / `above-groups` / `below-groups`, and `service.widget` micro-badges render cleanly on standard and compact service cards.
-- [ ] `sensitive: true` blurs values cleanly and does not leak unmasked strings via tooltips or DOM labels while blurred.
-- [ ] Searchable widget items appear in `Cmd/Ctrl+K` fuzzy search.
-- [ ] Vitest tests, all new & existing Playwright E2E scenarios, doc updates, and `make ci-local` pass.
+- [x] All 5 widget templates (`stat-badges`, `progress`, `kv`, `list`, `media-row`) render cleanly in both Clocktower Default and `fixtures/custom.css` override themes.
+- [x] Standalone widgets render in `sidebar` / `top` / `above-groups` / `below-groups`, and `service.widget` micro-badges render cleanly on standard and compact service cards.
+- [x] `sensitive: true` blurs values cleanly and does not leak unmasked strings via tooltips or DOM labels while blurred.
+- [x] Searchable widget items appear in `Cmd/Ctrl+K` fuzzy search.
+- [x] Vitest tests, all new & existing Playwright E2E scenarios, doc updates, and `make ci-local` pass.
 
 ## Verification Check (Quality Gate)
 

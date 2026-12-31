@@ -1,7 +1,8 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { WidgetData } from './api/types';
 import { AuthExpiredView } from './components/AuthExpiredView';
-import { CommandPalette } from './components/CommandPalette';
+import { CommandPalette, type CommandPaletteItem } from './components/CommandPalette';
 import { Hero } from './components/Hero';
 import { MediaStrip } from './components/MediaStrip';
 import { OpsWorkspace } from './components/OpsWorkspace';
@@ -9,10 +10,12 @@ import { ServiceLauncher } from './components/ServiceLauncher';
 import { ViewSwitcher, type OpsTabId, type WorkspaceView } from './components/ViewSwitcher';
 import { WeatherWidget } from './components/WeatherWidget';
 import { WidgetRail } from './components/WidgetRail';
+import { WidgetCard } from './components/widgets/WidgetCard';
+import { WidgetRegion } from './components/widgets/WidgetRegion';
 import { useDashboardData } from './hooks/useDashboardData';
 import { useUserPreferences } from './hooks/useUserPreferences';
 import { useWeatherPreferences } from './hooks/useWeatherPreferences';
-import { useWidgetPreferences, type WidgetId } from './hooks/useWidgetPreferences';
+import { useWidgetPreferences, type WidgetId, type WidgetMeta } from './hooks/useWidgetPreferences';
 import {
   deriveBackupsPillStatus,
   deriveOverallOpsStatus,
@@ -20,6 +23,7 @@ import {
   deriveUpdatesPillStatus,
 } from './utils/adminStatus';
 import { buildRoutePath, parseRoute } from './utils/routes';
+import { safeUrl } from './utils/url';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -46,6 +50,7 @@ export function App() {
     telemetry,
     weather,
     mediaHighlights,
+    widgets,
     adminSecurity,
     adminBackups,
     adminUpdates,
@@ -61,9 +66,68 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [revealedWidgets, setRevealedWidgets] = useState<Record<string, boolean>>({});
 
-  const { widgetOrder, enabledWidgets, toggleWidget, moveWidget, resetWidgets } =
-    useWidgetPreferences(me.data?.username);
+  const allWidgets = useMemo<WidgetData[]>(() => widgets.data?.widgets ?? [], [widgets.data]);
+
+  const {
+    sidebarWidgetsById,
+    dynamicSidebarMeta,
+    topWidgets,
+    aboveGroupsWidgets,
+    belowGroupsWidgets,
+    serviceWidgetsById,
+  } = useMemo(() => {
+    const sidebarById = new Map<string, WidgetData>();
+    const sidebarMeta: WidgetMeta[] = [];
+    const top: WidgetData[] = [];
+    const above: WidgetData[] = [];
+    const below: WidgetData[] = [];
+    const byServiceWidgetId = new Map<string, WidgetData>();
+
+    for (const w of allWidgets) {
+      switch (w.placement) {
+        case 'sidebar':
+          sidebarById.set(w.id, w);
+          sidebarMeta.push({
+            id: w.id,
+            label: w.title,
+            description: `Pluggable ${w.template} widget`,
+          });
+          break;
+        case 'top':
+          top.push(w);
+          break;
+        case 'above-groups':
+          above.push(w);
+          break;
+        case 'below-groups':
+          below.push(w);
+          break;
+        case 'service-card':
+          byServiceWidgetId.set(w.id, w);
+          break;
+      }
+    }
+
+    return {
+      sidebarWidgetsById: sidebarById,
+      dynamicSidebarMeta: sidebarMeta,
+      topWidgets: top,
+      aboveGroupsWidgets: above,
+      belowGroupsWidgets: below,
+      serviceWidgetsById: byServiceWidgetId,
+    };
+  }, [allWidgets]);
+
+  const {
+    widgetOrder,
+    enabledWidgets,
+    catalog: widgetCatalog,
+    toggleWidget,
+    moveWidget,
+    resetWidgets,
+  } = useWidgetPreferences(me.data?.username, dynamicSidebarMeta);
 
   const {
     favorites,
@@ -75,6 +139,59 @@ export function App() {
     privacyMode,
     togglePrivacyMode,
   } = useUserPreferences(me.data?.username);
+
+  const prevPrivacyModeRef = useRef(privacyMode);
+  useEffect(() => {
+    if (privacyMode && !prevPrivacyModeRef.current) {
+      setRevealedWidgets({});
+    }
+    prevPrivacyModeRef.current = privacyMode;
+  }, [privacyMode]);
+
+  const handleTogglePrivacyMode = useCallback(() => {
+    if (!privacyMode) {
+      setRevealedWidgets({});
+    }
+    togglePrivacyMode();
+  }, [privacyMode, togglePrivacyMode]);
+
+  const handleToggleWidgetReveal = useCallback((widgetId: string) => {
+    setRevealedWidgets((prev) => ({
+      ...prev,
+      [widgetId]: !prev[widgetId],
+    }));
+  }, []);
+
+  const widgetPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const items: CommandPaletteItem[] = [];
+    for (const w of allWidgets) {
+      if (w.sourceState !== 'ok' && w.sourceState !== 'stale') {
+        continue;
+      }
+      // Omit sensitive widget items while blurred so hidden values never leak in search.
+      if (w.sensitive && !revealedWidgets[w.id]) {
+        continue;
+      }
+      for (let i = 0; i < w.items.length; i++) {
+        const entry = w.items[i];
+        if (!entry) {
+          continue;
+        }
+        const safeHref = safeUrl(entry.url) ?? undefined;
+        const keywords = [entry.subtitle, entry.meta, w.id].filter((k): k is string => Boolean(k));
+        items.push({
+          id: `${w.id}:${entry.id ?? i}`,
+          label: entry.title,
+          description: [entry.subtitle, entry.meta].filter(Boolean).join(' · ') || undefined,
+          category: w.title,
+          keywords,
+          href: safeHref,
+          openInNewTab: true,
+        });
+      }
+    }
+    return items;
+  }, [allWidgets, revealedWidgets]);
 
   const expandedGroups = useMemo<Record<string, boolean>>(() => {
     const map: Record<string, boolean> = {};
@@ -373,6 +490,21 @@ export function App() {
             error={mediaHighlights.error}
           />
         );
+      default: {
+        const customWidget = sidebarWidgetsById.get(id);
+        if (!customWidget) {
+          return null;
+        }
+        const isBlurred = customWidget.sensitive && !revealedWidgets[customWidget.id];
+        return (
+          <WidgetCard
+            widget={customWidget}
+            variant="sidebar"
+            isBlurred={isBlurred}
+            onToggleReveal={handleToggleWidgetReveal}
+          />
+        );
+      }
     }
   };
 
@@ -390,7 +522,7 @@ export function App() {
                 onRefresh={handleRefresh}
                 isRefreshing={isRefreshing}
                 privacyMode={privacyMode}
-                onTogglePrivacyMode={togglePrivacyMode}
+                onTogglePrivacyMode={handleTogglePrivacyMode}
                 viewSwitcher={
                   canAccessOps ? (
                     <ViewSwitcher
@@ -436,6 +568,7 @@ export function App() {
               <WidgetRail
                 widgetOrder={widgetOrder}
                 enabledWidgets={enabledWidgets}
+                catalog={widgetCatalog}
                 onToggleWidget={toggleWidget}
                 onMoveWidget={moveWidget}
                 onResetWidgets={resetWidgets}
@@ -474,26 +607,54 @@ export function App() {
                 onTriggerUpdatesRefresh={triggerUpdatesRefresh}
               />
             ) : (
-              <ServiceLauncher
-                servicesData={services.data}
-                isLoading={services.isLoading}
-                isStale={services.isStale}
-                error={services.error}
-                onRetry={() => void services.refetch()}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                searchInputRef={searchInputRef}
-                expandedGroups={expandedGroups}
-                onToggleGroup={handleToggleGroup}
-                onExpandAll={handleExpandAll}
-                onCollapseAll={handleCollapseAll}
-                favorites={favorites}
-                canPinMore={canPinMore}
-                onToggleFavorite={toggleFavorite}
-                containerLogsUrlTemplate={
-                  me.data.isAdmin ? adminShortcuts.data?.containerLogsUrlTemplate : undefined
-                }
-              />
+              <>
+                <WidgetRegion
+                  placement="top"
+                  widgets={topWidgets}
+                  revealedWidgets={revealedWidgets}
+                  onToggleReveal={handleToggleWidgetReveal}
+                />
+                <ServiceLauncher
+                  servicesData={services.data}
+                  isLoading={services.isLoading}
+                  isStale={services.isStale}
+                  error={services.error}
+                  onRetry={() => void services.refetch()}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  searchInputRef={searchInputRef}
+                  expandedGroups={expandedGroups}
+                  onToggleGroup={handleToggleGroup}
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                  favorites={favorites}
+                  canPinMore={canPinMore}
+                  onToggleFavorite={toggleFavorite}
+                  containerLogsUrlTemplate={
+                    me.data.isAdmin ? adminShortcuts.data?.containerLogsUrlTemplate : undefined
+                  }
+                  serviceWidgetsById={serviceWidgetsById}
+                  widgetsLoading={widgets.isLoading}
+                  revealedWidgets={revealedWidgets}
+                  onToggleWidgetReveal={handleToggleWidgetReveal}
+                  aboveGroupsSlot={
+                    <WidgetRegion
+                      placement="above-groups"
+                      widgets={aboveGroupsWidgets}
+                      revealedWidgets={revealedWidgets}
+                      onToggleReveal={handleToggleWidgetReveal}
+                    />
+                  }
+                  belowGroupsSlot={
+                    <WidgetRegion
+                      placement="below-groups"
+                      widgets={belowGroupsWidgets}
+                      revealedWidgets={revealedWidgets}
+                      onToggleReveal={handleToggleWidgetReveal}
+                    />
+                  }
+                />
+              </>
             )}
           </div>
         </main>
@@ -512,7 +673,8 @@ export function App() {
         onSelectDashboard={canAccessOps ? handleSelectDashboard : undefined}
         onSelectOps={canAccessOps ? handleSelectOps : undefined}
         privacyMode={privacyMode}
-        onTogglePrivacyMode={togglePrivacyMode}
+        onTogglePrivacyMode={handleTogglePrivacyMode}
+        extraItems={widgetPaletteItems}
       />
     </div>
   );

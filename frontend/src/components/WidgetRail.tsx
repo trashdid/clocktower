@@ -1,11 +1,12 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { WIDGET_CATALOG, type WidgetId } from '../hooks/useWidgetPreferences';
+import { WIDGET_CATALOG, type WidgetId, type WidgetMeta } from '../hooks/useWidgetPreferences';
 
 export interface WidgetRailProps {
   widgetOrder: WidgetId[];
   enabledWidgets: Record<WidgetId, boolean>;
+  catalog?: readonly WidgetMeta[];
   onToggleWidget: (id: WidgetId) => void;
   onMoveWidget: (id: WidgetId, direction: 'up' | 'down') => void;
   onResetWidgets: () => void;
@@ -15,6 +16,7 @@ export interface WidgetRailProps {
 export function WidgetRail({
   widgetOrder,
   enabledWidgets,
+  catalog = WIDGET_CATALOG,
   onToggleWidget,
   onMoveWidget,
   onResetWidgets,
@@ -89,7 +91,7 @@ export function WidgetRail({
 
               <div className="flex flex-col gap-2 overflow-y-auto px-5 py-4">
                 {widgetOrder.map((id, idx) => {
-                  const meta = WIDGET_CATALOG.find((item) => item.id === id);
+                  const meta = catalog.find((item) => item.id === id);
                   if (!meta) {
                     return null;
                   }

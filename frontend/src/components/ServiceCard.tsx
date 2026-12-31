@@ -1,9 +1,10 @@
-import { ArrowUpRight, Pin, ScrollText } from 'lucide-react';
+import { ArrowUpRight, Eye, EyeOff, Pin, ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ServiceItem } from '../api/types';
+import type { ServiceItem, WidgetData } from '../api/types';
 import { buildContainerLogsUrl, safeUrl } from '../utils/url';
 import { ServiceIconFallback } from './ServiceIconFallback';
 import { StatusBadge } from './StatusBadge';
+import { ServiceWidgetMicroBadge } from './widgets/ServiceWidgetMicroBadge';
 
 export type CardDensity = 'standard' | 'compact';
 
@@ -14,6 +15,10 @@ export interface ServiceCardProps {
   canPin?: boolean;
   onTogglePin?: (serviceId: string) => void;
   containerLogsUrlTemplate?: string | null;
+  widget?: WidgetData;
+  widgetsLoading?: boolean;
+  isWidgetBlurred?: boolean;
+  onToggleWidgetReveal?: (widgetId: string) => void;
 }
 
 function extractHostname(rawUrl: string | null): string {
@@ -34,6 +39,10 @@ export function ServiceCard({
   canPin = true,
   onTogglePin,
   containerLogsUrlTemplate,
+  widget,
+  widgetsLoading = false,
+  isWidgetBlurred = false,
+  onToggleWidgetReveal,
 }: ServiceCardProps) {
   const [iconError, setIconError] = useState(false);
   const [iconLoaded, setIconLoaded] = useState(false);
@@ -53,7 +62,9 @@ export function ServiceCard({
   const isLogsAlert =
     service.containerStatus === 'unhealthy' || service.containerStatus === 'exited';
 
-  const hasActions = Boolean(onTogglePin || logsHref);
+  const hasWidgetId = Boolean(service.widgetId);
+  const showWidgetReveal = Boolean(widget?.sensitive && onToggleWidgetReveal);
+  const hasActions = Boolean(onTogglePin || logsHref || showWidgetReveal);
   const pinDisabled = !isPinned && !canPin;
 
   const actionControls = hasActions ? (
@@ -62,6 +73,29 @@ export function ServiceCard({
         variant === 'compact' ? 'pr-2' : 'pt-2.5 pr-2.5'
       }`.trim()}
     >
+      {showWidgetReveal && widget && onToggleWidgetReveal && (
+        <button
+          type="button"
+          data-ct-widget-reveal={widget.id}
+          aria-pressed={!isWidgetBlurred}
+          aria-label={
+            isWidgetBlurred
+              ? `Reveal sensitive values for ${widget.title}`
+              : `Hide sensitive values for ${widget.title}`
+          }
+          title={isWidgetBlurred ? 'Reveal sensitive values' : 'Hide sensitive values'}
+          onClick={() => onToggleWidgetReveal(widget.id)}
+          className={`ct-card-action-btn inline-flex h-6 w-6 cursor-pointer items-center justify-center ${
+            !isWidgetBlurred ? 'ct-widget-reveal-active' : ''
+          }`.trim()}
+        >
+          {isWidgetBlurred ? (
+            <Eye className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <EyeOff className="h-3 w-3" aria-hidden="true" />
+          )}
+        </button>
+      )}
       {logsHref && service.container && (
         <a
           href={logsHref}
@@ -145,6 +179,13 @@ export function ServiceCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <ServiceWidgetMicroBadge
+            widget={widget}
+            isLoading={widgetsLoading}
+            hasWidgetId={hasWidgetId}
+            variant="compact"
+            isBlurred={isWidgetBlurred}
+          />
           {service.containerStatus !== 'none' && (
             <StatusBadge status={service.containerStatus} compact />
           )}
@@ -202,6 +243,14 @@ export function ServiceCard({
         >
           {service.description}
         </p>
+
+        <ServiceWidgetMicroBadge
+          widget={widget}
+          isLoading={widgetsLoading}
+          hasWidgetId={hasWidgetId}
+          variant="standard"
+          isBlurred={isWidgetBlurred}
+        />
       </div>
     );
 

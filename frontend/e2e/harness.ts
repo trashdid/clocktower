@@ -27,6 +27,7 @@ export interface PreparedFixtures {
   customCssPath: string;
   statusDir: string;
   mediaDir: string;
+  widgetsDir: string;
   securityOkPath: string;
   backupsOkPath: string;
   updatesOkPath: string;
@@ -54,6 +55,7 @@ export interface StartMockServerOptions {
   binPath: string;
   port: number;
   fixturesRoot?: string;
+  widgetToken?: string;
 }
 
 export interface StartClocktowerOptions {
@@ -70,6 +72,7 @@ export interface StartClocktowerOptions {
   weatherLon?: string;
   weatherLocationName?: string;
   mediaHighlightsDir: string;
+  widgetsDir?: string;
   mediaStatsUrl?: string;
   mediaWrappedUrl?: string;
   securityStatusPath: string;
@@ -343,6 +346,7 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
 
   const nowIso = new Date().toISOString();
   const mediaDir = path.join(statusDir, 'media');
+  const widgetsDir = path.join(statusDir, 'widgets');
   const securityOkPath = path.join(statusDir, 'security-ok.json');
   const backupsOkPath = path.join(statusDir, 'backups-ok.json');
   const updatesOkPath = path.join(statusDir, 'updates-ok.json');
@@ -365,6 +369,20 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
   updateJsonTimestamp(degradedSecurityActiveBansPath, 'generatedAt', nowIso);
   updateJsonTimestamp(degradedUpdatesPendingPath, 'generatedAt', nowIso);
 
+  // Refresh timestamps on happy-path widget fixtures; leave stale-sample.json untouched.
+  for (const rel of [
+    'homelab-storage.json',
+    path.join('jellyfin-continue', 'alice.json'),
+    path.join('finance-snapshot', 'alice.json'),
+    'admin-ops-queue.json',
+    'restic-summary.json',
+  ]) {
+    const widgetFile = path.join(widgetsDir, rel);
+    if (fs.existsSync(widgetFile)) {
+      updateJsonTimestamp(widgetFile, 'updatedAt', nowIso);
+    }
+  }
+
   if (getE2EContainerImage()) {
     chmodRecursiveWorldReadable(fixturesRoot);
   }
@@ -376,6 +394,7 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
     customCssPath,
     statusDir,
     mediaDir,
+    widgetsDir,
     securityOkPath,
     backupsOkPath,
     updatesOkPath,
@@ -503,6 +522,7 @@ export async function startMockServer(opts: StartMockServerOptions): Promise<Man
     'clocktower-oidc',
     '--redirect-uri',
     'http://127.0.0.1:1/auth/callback',
+    ...(opts.widgetToken ? ['--widget-token', opts.widgetToken] : []),
   ];
 
   const child = spawn(opts.binPath, args, {
@@ -579,6 +599,7 @@ async function startClocktowerContainer(
   const containerIconsDir = mountRoDir(opts.iconsDir);
   const containerTelemetryPath = mountRoFile(opts.telemetryJsonPath);
   const containerMediaDir = mountRoDir(opts.mediaHighlightsDir);
+  const containerWidgetsDir = opts.widgetsDir ? mountRoDir(opts.widgetsDir) : undefined;
   const containerSecurityPath = mountRoFile(opts.securityStatusPath);
   const containerBackupPath = mountRoFile(opts.backupStatusPath);
   const containerUpdatesPath = mountRoFile(opts.updatesStatusPath);
@@ -600,6 +621,7 @@ async function startClocktowerContainer(
     CLOCKTOWER_WEATHER_LON: opts.weatherLon ?? '-74.0060',
     CLOCKTOWER_WEATHER_LOCATION_NAME: opts.weatherLocationName ?? 'Home Server',
     CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: containerMediaDir,
+    ...(containerWidgetsDir ? { CLOCKTOWER_WIDGETS_DIR: containerWidgetsDir } : {}),
     CLOCKTOWER_MEDIA_STATS_URL: opts.mediaStatsUrl ?? 'https://stats.home.example.test',
     CLOCKTOWER_MEDIA_WRAPPED_URL: opts.mediaWrappedUrl ?? 'https://stats.home.example.test/wrapped',
     CLOCKTOWER_SECURITY_STATUS_PATH: containerSecurityPath,
@@ -734,6 +756,7 @@ export async function startClocktower(opts: StartClocktowerOptions): Promise<Man
     CLOCKTOWER_WEATHER_LON: opts.weatherLon ?? '-74.0060',
     CLOCKTOWER_WEATHER_LOCATION_NAME: opts.weatherLocationName ?? 'Home Server',
     CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR: opts.mediaHighlightsDir,
+    ...(opts.widgetsDir ? { CLOCKTOWER_WIDGETS_DIR: opts.widgetsDir } : {}),
     CLOCKTOWER_MEDIA_STATS_URL: opts.mediaStatsUrl ?? 'https://stats.home.example.test',
     CLOCKTOWER_MEDIA_WRAPPED_URL: opts.mediaWrappedUrl ?? 'https://stats.home.example.test/wrapped',
     CLOCKTOWER_SECURITY_STATUS_PATH: opts.securityStatusPath,
@@ -763,4 +786,27 @@ export async function startClocktower(opts: StartClocktowerOptions): Promise<Man
     getLogs,
     stop: () => stopChildProcess(child),
   };
+}
+
+export function rewriteMockWidgetOrigin(
+  servicesYamlPath: string,
+  widgetsDir: string,
+  mockBaseUrl: string,
+): void {
+  const servicesRaw = fs.readFileSync(servicesYamlPath, 'utf8');
+  fs.writeFileSync(
+    servicesYamlPath,
+    servicesRaw.replaceAll('http://mockserver:18080', mockBaseUrl),
+    'utf8',
+  );
+
+  const jellyfinAlicePath = path.join(widgetsDir, 'jellyfin-continue', 'alice.json');
+  if (fs.existsSync(jellyfinAlicePath)) {
+    const aliceRaw = fs.readFileSync(jellyfinAlicePath, 'utf8');
+    fs.writeFileSync(
+      jellyfinAlicePath,
+      aliceRaw.replaceAll('http://mockserver:18080', mockBaseUrl),
+      'utf8',
+    );
+  }
 }

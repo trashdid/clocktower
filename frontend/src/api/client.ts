@@ -10,6 +10,8 @@ import type {
   UpdateRefreshResponse,
   UpdatesStatusResponse,
   WeatherResponse,
+  WidgetData,
+  WidgetsResponse,
 } from './types';
 
 export class ApiError extends Error {
@@ -152,4 +154,12 @@ export function triggerAdminUpdatesRefresh(
 
 export function getAdminShortcuts(options?: ApiRequestOptions): Promise<AdminShortcutsResponse> {
   return apiGet<AdminShortcutsResponse>('/api/v1/admin/shortcuts', options);
+}
+
+export function getWidgets(options?: ApiRequestOptions): Promise<WidgetsResponse> {
+  return apiGet<WidgetsResponse>('/api/v1/widgets', options);
+}
+
+export function getWidgetById(id: string, options?: ApiRequestOptions): Promise<WidgetData> {
+  return apiGet<WidgetData>(`/api/v1/widgets/${encodeURIComponent(id)}`, options);
 }
