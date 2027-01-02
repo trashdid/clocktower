@@ -1,0 +1,72 @@
+# Immich HTTP widget presets for Clocktower (services.yaml)
+#
+# Required env vars (in deploy/.env; never commit real tokens):
+#   IMMICH_BASE_URL=https://immich.home.example.test
+#   IMMICH_API_KEY=replace-with-immich-api-key
+#
+# Use a read-only/scoped Immich API key with `server.statistics` permission
+# (and `job.read` if enabling the admin job queue widget below).
+
+widgets:
+  # Public/group-scoped library statistics on Home Widget Canvas
+  - id: "immich-library-stats"
+    title: "Immich Library"
+    type: "http"
+    template: "stat-badges"
+    placement: "top"
+    ttl: "5m"
+    allowed_groups: []
+    http:
+      url: "${IMMICH_BASE_URL}/api/server/statistics"
+      headers:
+        x-api-key: "${IMMICH_API_KEY}"
+      fields:
+        - id: "photos"
+          label: "Photos"
+          path: "$.photos"
+          format: "number"
+          tone: "neutral"
+        - id: "videos"
+          label: "Videos"
+          path: "$.videos"
+          format: "number"
+          tone: "neutral"
+        - id: "usage"
+          label: "Storage"
+          path: "$.usage"
+          format: "bytes"
+          tone: "ok"
+
+  # Admin-only ML & video transcode job queue
+  - id: "immich-job-queue"
+    title: "Immich Job Queue"
+    type: "http"
+    template: "stat-badges"
+    placement: "below-groups"
+    ttl: "30s"
+    admin_only: true
+    http:
+      url: "${IMMICH_BASE_URL}/api/jobs"
+      headers:
+        x-api-key: "${IMMICH_API_KEY}"
+      fields:
+        - id: "smart-search-waiting"
+          label: "Smart Search"
+          path: "$.smartSearch.jobCounts.waiting"
+          format: "number"
+          tone: "warning-if-gt-0"
+        - id: "video-conversion-waiting"
+          label: "Transcode"
+          path: "$.videoConversion.jobCounts.waiting"
+          format: "number"
+          tone: "warning-if-gt-0"
+        - id: "thumbnails-waiting"
+          label: "Thumbnails"
+          path: "$.thumbnailGeneration.jobCounts.waiting"
+          format: "number"
+          tone: "warning-if-gt-0"
+        - id: "face-detection-waiting"
+          label: "Face Detect"
+          path: "$.faceDetection.jobCounts.waiting"
+          format: "number"
+          tone: "warning-if-gt-0"

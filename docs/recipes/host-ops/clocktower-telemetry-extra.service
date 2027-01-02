@@ -1,0 +1,14 @@
+[Unit]
+Description=Export Clocktower extended host telemetry (S.M.A.R.T. & iGPU/QSV)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Environment=OUT_PATH=/srv/clocktower/status/telemetry-extra.json
+Environment="SMART_DEVICES=/dev/sda /dev/sdb"
+Environment="GPU_LABEL=Intel iGPU"
+ExecStart=/usr/local/lib/clocktower/export-telemetry-extra.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/clocktower/status

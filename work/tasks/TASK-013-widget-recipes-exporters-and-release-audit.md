@@ -1,6 +1,6 @@
 # TASK-013: App Widget Recipes, Companion Exporters & Release Hardening Audit (Phase 12)
 
-- **Status:** Planned
+- **Status:** Done
 - **Owner:** Human / AI Agent
 - **Related ADRs:** ADR-005, ADR-006, ADR-007, ADR-008
 - **Branch & Release Target:** `phase/12-widget-recipes-exporters-and-release-audit` (off `main` after Phase 11 `TASK-012`; PR -> `main`; human tags **`v0.6.0`** after release hardening audit)
@@ -36,17 +36,17 @@
 
 ## Documentation & Contract Updates
 
-- [ ] Add `docs/recipes/README.md` indexing all HTTP presets, companion exporters, telemetry-extra exporter, and systemd trigger unit templates.
-- [ ] Link `docs/recipes/` from `README.md` and `AGENTS.md` (if needed as a top-level docs reference).
-- [ ] Verify all integration contracts (`context/integrations/*`), `context/deployment-contract.md`, `context/design-system.md`, and `context/product-brief.md` match the final implementation cleanly.
-- [ ] Update `work/CONTEXT.md`, `work/phase-log.md`, and write `work/reports/PHASE-12-report.md`.
+- [x] Add `docs/recipes/README.md` indexing all HTTP presets, companion exporters, telemetry-extra exporter, and systemd trigger unit templates.
+- [x] Link `docs/recipes/` from `README.md` and `AGENTS.md` (if needed as a top-level docs reference).
+- [x] Verify all integration contracts (`context/integrations/*`), `context/deployment-contract.md`, `context/design-system.md`, and `context/product-brief.md` match the final implementation cleanly.
+- [x] Update `work/CONTEXT.md`, `work/phase-log.md`, and write `work/reports/PHASE-12-report.md`.
 
 ## Definition of Done
 
-- [ ] `docs/recipes/` covers every high-value app preset, per-user exporter pattern, telemetry-extra exporter, and systemd trigger unit template with atomic writes and zero secrets/personal domains.
-- [ ] `hadolint`, `actionlint`, `docker build`, and `trivy image --exit-code 1 --severity HIGH,CRITICAL` all pass with image size staying lean (~20–25 MB).
-- [ ] Container runs cleanly within `256 MB` RAM / `0.50` CPU under `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, UID `65532`.
-- [ ] Container-backed Playwright E2E (`CLOCKTOWER_E2E_IMAGE=clocktower:verify`), `make ci-local`, and repository Walk Test all pass.
+- [x] `docs/recipes/` covers every high-value app preset, per-user exporter pattern, telemetry-extra exporter, and systemd trigger unit template with atomic writes and zero secrets/personal domains.
+- [x] `hadolint`, `actionlint`, `docker build`, and `trivy image --exit-code 1 --severity HIGH,CRITICAL` all pass with image size staying lean (~20–25 MB).
+- [x] Container runs cleanly within `256 MB` RAM / `0.50` CPU under `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, UID `65532`.
+- [x] Container-backed Playwright E2E (`CLOCKTOWER_E2E_IMAGE=clocktower:verify`), `make ci-local`, and repository Walk Test all pass.
 
 ## Verification Check (Quality Gate)
 

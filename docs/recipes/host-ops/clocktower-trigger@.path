@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch Clocktower admin trigger file (%i.trigger)
+
+[Path]
+PathExists=/srv/clocktower/triggers/%i.trigger
+Unit=clocktower-trigger@%i.service
+
+[Install]
+WantedBy=multi-user.target

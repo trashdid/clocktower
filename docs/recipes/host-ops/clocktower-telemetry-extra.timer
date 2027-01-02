@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically export Clocktower extended host telemetry
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=2m
+RandomizedDelaySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

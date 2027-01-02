@@ -1,0 +1,34 @@
+# RomM Library Stats HTTP widget preset for Clocktower (services.yaml)
+#
+# Required env vars (in deploy/.env; never commit real tokens):
+#   ROMM_BASE_URL=https://romm.home.example.test
+#   ROMM_API_TOKEN=replace-with-romm-bearer-token
+
+widgets:
+  - id: "romm-library-stats"
+    title: "RomM Library"
+    type: "http"
+    template: "stat-badges"
+    placement: "above-groups"
+    ttl: "10m"
+    allowed_groups: []
+    http:
+      url: "${ROMM_BASE_URL}/api/stats"
+      headers:
+        Authorization: "Bearer ${ROMM_API_TOKEN}"
+      fields:
+        - id: "platforms"
+          label: "Platforms"
+          path: "$.PLATFORMS"
+          format: "number"
+          tone: "neutral"
+        - id: "roms"
+          label: "ROMs"
+          path: "$.ROMS"
+          format: "number"
+          tone: "ok"
+        - id: "library-size"
+          label: "Size"
+          path: "$.FILESIZE"
+          format: "bytes"
+          tone: "neutral"

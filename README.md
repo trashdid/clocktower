@@ -176,7 +176,7 @@ CLOCKTOWER_OIDC_SCOPES=openid profile email groups
 | :--- | :--- | :--- | :--- | :--- |
 | Service catalog, icons & theme override | `/config` | `:ro` | `CLOCKTOWER_SERVICES_CONFIG_PATH`, `CLOCKTOWER_ICONS_DIR`, `CLOCKTOWER_CUSTOM_CSS_PATH` | Directory mount (`./config:/config:ro`) preventing stale inodes on atomic `rename()`; holds `services.yaml`, `icons/`, and optional `custom.css` (512 KiB cap) |
 | Host-exported status JSONs | `/status` | `:ro` | `CLOCKTOWER_MEDIA_HIGHLIGHTS_DIR`, `CLOCKTOWER_WIDGETS_DIR`, `CLOCKTOWER_SECURITY_STATUS_PATH`, `CLOCKTOWER_BACKUP_STATUS_PATH`, `CLOCKTOWER_UPDATES_STATUS_PATH` | Directory mount (`./status:/status:ro`) preventing stale inodes on atomic `rename()`; holds `media/<username>.json`, `widgets/`, `security.json`, `backups.json`, and `updates.json` |
-| Update refresh trigger dir | `/triggers` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH` | Owned by UID `65532`; writes `/triggers/updates-refresh.trigger` |
+| Admin action triggers dir | `/triggers` | `:rw` *(scoped)* | `CLOCKTOWER_UPDATES_TRIGGER_PATH`, `CLOCKTOWER_TRIGGERS_DIR` | Owned by UID `65532`; atomic `0600` trigger writes for updates refresh and config-driven `actions:` (`ADR-007`) |
 | User preferences *(optional)* | `/data` | `:rw` *(scoped)* | `CLOCKTOWER_PREFS_DIR` | Owned by UID `65532`; atomic `/data/prefs/<username>.json` (`localStorage` cache + in-memory fallback when unset) |
 | Storage capacity probe *(optional)* | `/mnt/storage` | `:ro` | `CLOCKTOWER_STORAGE_PROBE_PATH` | Mount empty `/mnt/storage/.stats` strictly for `statvfs` |
 | CPU thermal sensors *(optional)* | `/sys/class/thermal` | `:ro` | `CLOCKTOWER_THERMAL_PATH` | Kernel thermal sysfs (`/sys/class/hwmon:ro` supported as fallback) |
@@ -275,7 +275,7 @@ widgets:
     allowed_groups: []
 ```
 
-See [`context/integrations/widgets.md`](context/integrations/widgets.md) for the full payload schema, environment variables, and media proxy guarantees.
+See [`context/integrations/widgets.md`](context/integrations/widgets.md) for the full payload schema, environment variables, and media proxy guarantees, and [`docs/recipes/README.md`](docs/recipes/README.md) for copy-paste app presets, companion per-user exporters, telemetry-extra scripts, and systemd trigger unit templates.
 
 ### Zero-Rebuild Custom Theming
 
@@ -341,6 +341,7 @@ cd frontend && CLOCKTOWER_E2E_IMAGE=clocktower:verify npm run test:e2e
 - **Canonical OpenAPI 3.1 contract:** [`api/openapi.yaml`](api/openapi.yaml)
 - **Deployment manifests & env template:** [`deploy/`](deploy/)
 - **Sanitized local fixtures:** [`fixtures/CONTEXT.md`](fixtures/CONTEXT.md)
-- **Architecture decisions (`ADR-001`–`ADR-006`), tasks & phase reports:** [`work/CONTEXT.md`](work/CONTEXT.md)
+- **App widget presets, companion exporters & host systemd templates:** [`docs/recipes/README.md`](docs/recipes/README.md)
+- **Architecture decisions (`ADR-001`–`ADR-008`), tasks & phase reports:** [`work/CONTEXT.md`](work/CONTEXT.md)
 
 Clocktower is licensed under the **GNU General Public License v3.0** — see [`LICENSE`](LICENSE) for details.
