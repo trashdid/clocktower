@@ -142,9 +142,9 @@ func TestChallengerTelemetryBoundaryProbes(t *testing.T) {
 		t0 := time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC)
 		p := NewTelemetryProvider(TelemetryOptions{NetStatsPath: netDir})
 
-		// Baseline
-		if rx, tx, reason := p.readNetThroughput(t0); rx != nil || tx != nil || reason == "" {
-			t.Fatalf("expected baseline reason, got rx=%v tx=%v reason=%q", rx, tx, reason)
+		// Baseline (no degraded reason)
+		if rx, tx, reason := p.readNetThroughput(t0); rx != nil || tx != nil || reason != "" {
+			t.Fatalf("expected nil rates and empty reason on baseline, got rx=%v tx=%v reason=%q", rx, tx, reason)
 		}
 
 		// Wraparound (curr < prev)

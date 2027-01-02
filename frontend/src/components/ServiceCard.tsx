@@ -352,7 +352,7 @@ export function ServiceCard({
         title={cardTitle}
         className="flex h-full items-stretch opacity-55"
       >
-        <div className="min-w-0 flex-1">{cardBody}</div>
+        <div className="flex h-full min-w-0 flex-1">{cardBody}</div>
         {actionControls && (
           <div className={variant === 'compact' ? 'flex items-center' : 'flex items-start'}>
             {actionControls}
@@ -373,7 +373,7 @@ export function ServiceCard({
         title={cardTitle}
         target={service.openInNewTab ? '_blank' : undefined}
         rel={service.openInNewTab ? 'noopener noreferrer' : undefined}
-        className="ct-card-link block min-w-0 flex-1 no-underline"
+        className="ct-card-link flex h-full min-w-0 flex-1 no-underline"
       >
         {cardBody}
       </a>

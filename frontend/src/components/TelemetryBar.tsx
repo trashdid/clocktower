@@ -475,17 +475,33 @@ export function TelemetryBar({
   const isWorkspace = layout === 'workspace';
 
   const isInitialLoading = isLoading && telemetry == null;
+  const effectiveDegradedReasons = (telemetry?.degradedReasons ?? []).filter(
+    (reason) => reason.trim().toLowerCase() !== 'network throughput awaiting baseline',
+  );
+  const onlyWarmupBaseline =
+    telemetry != null &&
+    telemetry.degradedReasons.length > 0 &&
+    effectiveDegradedReasons.length === 0;
+  const isNetWarmingUp =
+    telemetry != null &&
+    telemetry.networkRxBytesPerSec == null &&
+    telemetry.networkTxBytesPerSec == null &&
+    (telemetry.sourceState === 'ok' || (telemetry.sourceState === 'missing' && onlyWarmupBaseline));
   const effectiveState = isInitialLoading
     ? 'loading'
     : telemetry == null
       ? error
         ? 'error'
         : 'missing'
-      : telemetry.sourceState === 'ok' && isStale
-        ? 'stale'
-        : telemetry.sourceState;
+      : telemetry.sourceState === 'missing' && onlyWarmupBaseline
+        ? isStale
+          ? 'stale'
+          : 'ok'
+        : telemetry.sourceState === 'ok' && isStale
+          ? 'stale'
+          : telemetry.sourceState;
 
-  const hasDegraded = Boolean(telemetry?.degradedReasons && telemetry.degradedReasons.length > 0);
+  const hasDegraded = effectiveDegradedReasons.length > 0;
   const statusLabel = isInitialLoading
     ? 'LOADING'
     : effectiveState === 'ok'
@@ -569,7 +585,7 @@ export function TelemetryBar({
         <span
           data-ct-status={effectiveState}
           data-ct-mono=""
-          title={hasDegraded ? telemetry?.degradedReasons?.join(' · ') : statusLabel}
+          title={hasDegraded ? effectiveDegradedReasons.join(' · ') : statusLabel}
           style={{ color: statusColor }}
           className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium tracking-[0.08em] uppercase"
         >
@@ -722,26 +738,34 @@ export function TelemetryBar({
               className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2.5 text-[11px]"
             >
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center gap-0.5">
-                  <ArrowDown
-                    className="h-3 w-3"
-                    style={{ color: 'var(--ct-accent-primary)' }}
-                    aria-hidden="true"
-                  />
-                  <span data-ct-sensitive="">
-                    {formatThroughput(telemetry?.networkRxBytesPerSec)}
+                {effectiveState === 'ok' && isNetWarmingUp ? (
+                  <span data-ct-sensitive="" style={{ color: 'var(--ct-text-muted)' }}>
+                    Warming up
                   </span>
-                </span>
-                <span className="inline-flex items-center gap-0.5">
-                  <ArrowUp
-                    className="h-3 w-3"
-                    style={{ color: 'var(--ct-accent-tertiary)' }}
-                    aria-hidden="true"
-                  />
-                  <span data-ct-sensitive="">
-                    {formatThroughput(telemetry?.networkTxBytesPerSec)}
-                  </span>
-                </span>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-0.5">
+                      <ArrowDown
+                        className="h-3 w-3"
+                        style={{ color: 'var(--ct-accent-primary)' }}
+                        aria-hidden="true"
+                      />
+                      <span data-ct-sensitive="">
+                        {formatThroughput(telemetry?.networkRxBytesPerSec)}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <ArrowUp
+                        className="h-3 w-3"
+                        style={{ color: 'var(--ct-accent-tertiary)' }}
+                        aria-hidden="true"
+                      />
+                      <span data-ct-sensitive="">
+                        {formatThroughput(telemetry?.networkTxBytesPerSec)}
+                      </span>
+                    </span>
+                  </>
+                )}
               </div>
 
               <span data-ct-sensitive="" style={{ color: 'var(--ct-text-secondary)' }}>
@@ -749,9 +773,9 @@ export function TelemetryBar({
               </span>
             </div>
 
-            {hasDegraded && telemetry?.degradedReasons && (
+            {hasDegraded && (
               <p style={{ color: 'var(--ct-status-warn)' }} className="truncate text-[11px]">
-                {telemetry.degradedReasons.join(' · ')}
+                {effectiveDegradedReasons.join(' · ')}
               </p>
             )}
           </>

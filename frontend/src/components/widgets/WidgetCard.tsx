@@ -30,6 +30,20 @@ function degradedMessage(widget: WidgetData): string {
   }
 }
 
+function emptyMessage(widget: WidgetData): string {
+  if (/now[\s_-]*playing/i.test(widget.id) || /now[\s_-]*playing/i.test(widget.title)) {
+    return 'Nothing playing right now.';
+  }
+  switch (widget.template) {
+    case 'list':
+      return 'No recent activity.';
+    case 'media-row':
+      return 'No items to display right now.';
+    default:
+      return 'No metrics reported yet.';
+  }
+}
+
 export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: WidgetCardProps) {
   const isHardDegraded =
     widget.sourceState === 'missing' ||
@@ -56,7 +70,9 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
       data-ct-widget-sensitive={widget.sensitive ? 'true' : undefined}
       data-ct-widget-blurred={widget.sensitive ? (isBlurred ? 'true' : 'false') : undefined}
       aria-label={widget.title}
-      className={variant === 'sidebar' ? 'ct-widget-card-sidebar' : 'ct-widget-card-courtyard'}
+      className={
+        variant === 'sidebar' ? 'ct-widget-card-sidebar' : 'ct-widget-card-courtyard h-full'
+      }
     >
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
@@ -125,7 +141,7 @@ export function WidgetCard({ widget, variant, isBlurred, onToggleReveal }: Widge
         </p>
       ) : !hasData ? (
         <p style={{ color: 'var(--ct-text-muted)' }} className="text-[11.5px] leading-snug">
-          No data available.
+          {emptyMessage(widget)}
         </p>
       ) : (
         <WidgetTemplateBody widget={widget} isBlurred={isBlurred} variant={variant} />

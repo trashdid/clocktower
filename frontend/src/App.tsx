@@ -40,8 +40,15 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
-function describeWidgetTemplate(template: WidgetData['template']): string {
-  switch (template) {
+function describeWidget(widget: WidgetData): string {
+  const haystack = `${widget.id} ${widget.title}`;
+  if (widget.template === 'media-row' && /photo|memor|immich/i.test(haystack)) {
+    return 'On This Day photo memories.';
+  }
+  if (widget.template === 'list' && /now[\s_-]*playing/i.test(haystack)) {
+    return 'Live active streams and playback sessions.';
+  }
+  switch (widget.template) {
     case 'stat-badges':
       return 'Live status metrics and quick counters.';
     case 'progress':
@@ -120,7 +127,7 @@ export function App() {
       homeMeta.push({
         id: w.id,
         label: w.title,
-        description: describeWidgetTemplate(w.template),
+        description: describeWidget(w),
       });
     }
 

@@ -79,6 +79,7 @@
      ======================================================================== */
   [data-ct-shell] {
     min-height: 100dvh;
+    overflow-x: clip;
     background-color: var(--ct-bg-canvas);
     color: var(--ct-text-primary);
   }
@@ -186,6 +187,7 @@
   .ct-widget-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
     gap: 16px;
   }
 
@@ -199,7 +201,21 @@
     }
 
     .ct-widget-row[data-ct-widget-row='auto'] {
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ct-widget-row[data-ct-widget-row='auto'] > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 1328px) {
+    .ct-widget-row[data-ct-widget-row='auto'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .ct-widget-row[data-ct-widget-row='auto'] > :last-child:nth-child(odd) {
+      grid-column: auto;
     }
   }
 
@@ -334,6 +350,7 @@
   .ct-grid-standard {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
     gap: 12px;
   }
 
@@ -352,6 +369,7 @@
   .ct-grid-compact {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
     gap: 8px;
   }
 
@@ -1062,6 +1080,7 @@
   }
 
   .ct-widget-card-courtyard {
+    height: 100%;
     background-color: var(--ct-bg-surface);
     border: 1px solid var(--ct-border-subtle);
     border-radius: var(--ct-radius-md);

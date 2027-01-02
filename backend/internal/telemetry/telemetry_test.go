@@ -206,10 +206,13 @@ func TestDirectTelemetryFullLifecycle(t *testing.T) {
 		},
 	})
 
-	// First sample initializes CPU & NIC baselines (NIC returns nil + degraded reason -> Missing).
+	// First sample initializes CPU & NIC baselines (NIC returns nil without degrading sourceState).
 	r1 := p.GetTelemetry(context.Background())
-	if r1.SourceState != api.SourceStateMissing {
-		t.Fatalf("expected SourceStateMissing on initial NIC baseline, got %q (reasons=%v)", r1.SourceState, r1.DegradedReasons)
+	if r1.SourceState != api.SourceStateOk {
+		t.Fatalf("expected SourceStateOk on initial NIC baseline, got %q (reasons=%v)", r1.SourceState, r1.DegradedReasons)
+	}
+	if len(r1.DegradedReasons) != 0 {
+		t.Fatalf("expected zero degraded reasons on initial NIC baseline, got %v", r1.DegradedReasons)
 	}
 	if r1.CpuPercent != nil {
 		t.Fatalf("expected nil CpuPercent on single sample without sleep, got %v", *r1.CpuPercent)
@@ -454,10 +457,10 @@ func TestNetThroughputMultiIfaceAndResets(t *testing.T) {
 	t0 := time.Date(2026, 12, 28, 22, 0, 0, 0, time.UTC)
 	p := NewTelemetryProvider(TelemetryOptions{NetStatsPath: netDir})
 
-	// 1st sample: baseline (excludes lo -> 3000/2000)
+	// 1st sample: baseline (excludes lo -> 3000/2000; no degraded reason)
 	rx, tx, reason := p.readNetThroughput(t0)
-	if rx != nil || tx != nil || reason == "" {
-		t.Fatalf("expected baseline awaiting reason, got rx=%v tx=%v reason=%q", rx, tx, reason)
+	if rx != nil || tx != nil || reason != "" {
+		t.Fatalf("expected nil rates and empty reason on baseline, got rx=%v tx=%v reason=%q", rx, tx, reason)
 	}
 
 	// dt <= 0 guard

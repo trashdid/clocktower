@@ -46,6 +46,8 @@ describe('components/Hero', () => {
       'title',
       'Good morning, Alex Mercer',
     );
+    expect(screen.getByRole('heading', { level: 1 }).className).not.toContain('truncate');
+    expect(screen.getByRole('heading', { level: 1 }).className).toContain('text-[18.5px]');
     expect(screen.getByText('@alex')).toBeInTheDocument();
     expect(document.querySelector('[data-ct-account-menu]')).not.toBeNull();
 

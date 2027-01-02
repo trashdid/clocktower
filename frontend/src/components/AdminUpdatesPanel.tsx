@@ -128,7 +128,7 @@ export function AdminUpdatesPanel({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }} className="text-[11px]">
             {updates?.lastUpdated
               ? `Updated ${formatDateTime(updates.lastUpdated)}`
@@ -323,7 +323,7 @@ export function AdminUpdatesPanel({
                       className="ct-admin-panel flex flex-col gap-2 px-4 py-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span
                             data-ct-mono=""
                             style={{ color: 'var(--ct-text-primary)' }}
@@ -373,11 +373,11 @@ export function AdminUpdatesPanel({
                             )}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-3">
+                        <div className="flex min-w-0 flex-wrap items-center gap-3">
                           <span
                             data-ct-mono=""
                             style={{ color: 'var(--ct-text-secondary)' }}
-                            className="text-xs"
+                            className="break-all text-xs"
                           >
                             {item.currentVersion} →{' '}
                             <strong style={{ color: 'var(--ct-accent-secondary)' }}>

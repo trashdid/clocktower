@@ -89,7 +89,9 @@ describe('components/ServiceLauncher', () => {
     expect(document.querySelector('[data-ct-service-groups]')).not.toBeNull();
 
     // "All" tab displays total service count (2 + 16 = 18), not group count (2)
-    expect(screen.getByRole('button', { name: 'All 18' })).toBeInTheDocument();
+    const allTab = screen.getByRole('button', { name: 'All 18' });
+    expect(allTab).toBeInTheDocument();
+    expect(allTab.className).toContain('min-w-11');
 
     const mediaGroup = document.querySelector('[data-ct-group="media"]') as HTMLElement;
     const artcraftGroup = document.querySelector(
