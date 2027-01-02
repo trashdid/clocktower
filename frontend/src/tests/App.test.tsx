@@ -535,4 +535,92 @@ describe('App end-to-end dashboard', () => {
       '/auth/login?return_to=%2F',
     );
   });
+
+  it('gives Photo Highlights a distinct subtitle from Up Next in Customize Widgets modal', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      switch (url) {
+        case '/api/v1/me':
+          return jsonResponse({
+            username: 'alex',
+            displayName: 'Alex Mercer',
+            email: 'alex@example.com',
+            initials: 'AM',
+            avatarUrl: null,
+            isAdmin: false,
+            canViewTelemetry: false,
+            groups: ['users'],
+            profileUrl: null,
+            signOutUrl: '/auth/logout',
+          });
+        case '/api/v1/preferences':
+          return jsonResponse({
+            favorites: [],
+            collapsedGroups: {},
+            privacyMode: false,
+            landingPreference: 'auto',
+            widgetOrder: [],
+            enabledWidgets: {},
+            updatedAt: null,
+          });
+        case '/api/v1/services':
+          return jsonResponse({ title: 'Clocktower', groups: [] });
+        case '/api/v1/weather':
+          return jsonResponse({
+            sourceState: 'missing',
+            locationName: '',
+            collectedAt: '2026-12-28T22:00:00Z',
+          });
+        case '/api/v1/media/highlights':
+          return jsonResponse({
+            sourceState: 'missing',
+            username: 'alex',
+            collectedAt: '2026-12-28T22:00:00Z',
+          });
+        case '/api/v1/widgets':
+          return jsonResponse({
+            widgets: [
+              {
+                id: 'jellyfin-up-next',
+                title: 'Up Next',
+                type: 'http',
+                template: 'media-row',
+                placement: 'above-groups',
+                sourceState: 'ok',
+                sensitive: false,
+                metrics: [],
+                progress: [],
+                items: [{ title: 'Andor' }],
+              },
+              {
+                id: 'immich-memories',
+                title: 'Photo Highlights',
+                type: 'http',
+                template: 'media-row',
+                placement: 'above-groups',
+                sourceState: 'ok',
+                sensitive: false,
+                metrics: [],
+                progress: [],
+                items: [{ title: 'Summer Trip' }],
+              },
+            ],
+          });
+        default:
+          return jsonResponse({ code: 'not_found', message: 'Not found' }, 404);
+      }
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    window.history.replaceState(null, '', '/');
+    render(<App />);
+
+    const customizeBtn = await screen.findByRole('button', { name: 'Customize widgets' });
+    fireEvent.click(customizeBtn);
+
+    expect(await screen.findByText('On This Day photo memories.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Media shelf with thumbnails and playback progress.'),
+    ).toBeInTheDocument();
+  });
 });

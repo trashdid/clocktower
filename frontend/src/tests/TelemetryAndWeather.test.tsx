@@ -147,6 +147,40 @@ describe('components/TelemetryBar & WeatherWidget', () => {
     ).not.toBeNull();
   });
 
+  it('treats network throughput baseline warmup as healthy LIVE state with neutral Warming up label', () => {
+    const { rerender } = render(
+      <TelemetryBar
+        telemetry={makeTelemetry({
+          sourceState: 'ok',
+          networkRxBytesPerSec: null,
+          networkTxBytesPerSec: null,
+          degradedReasons: [],
+        })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText('LIVE')).toBeInTheDocument();
+    expect(screen.getByText('Warming up')).toBeInTheDocument();
+    expect(document.querySelector('[data-ct-telemetry-bar] [data-ct-status="ok"]')).not.toBeNull();
+
+    rerender(
+      <TelemetryBar
+        telemetry={makeTelemetry({
+          sourceState: 'missing',
+          networkRxBytesPerSec: null,
+          networkTxBytesPerSec: null,
+          degradedReasons: ['network throughput awaiting baseline'],
+        })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText('LIVE')).toBeInTheDocument();
+    expect(screen.getByText('Warming up')).toBeInTheDocument();
+    expect(screen.queryByText('network throughput awaiting baseline')).toBeNull();
+  });
+
   it('renders WeatherWidget across ok, stale, missing, and error states', () => {
     const { rerender } = render(<WeatherWidget weather={makeWeather()} isLoading={false} />);
 

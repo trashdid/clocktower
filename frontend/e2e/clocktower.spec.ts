@@ -1371,34 +1371,64 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
           };
         };
         const dial = g.document.querySelector('[data-ct-hero] svg[viewBox="0 0 100 100"]');
-        const h1 = g.document.querySelector('[data-ct-hero] h1');
+        const h1 = g.document.querySelector('[data-ct-hero] h1') as HTMLElement | null;
         const rows = Array.from(g.document.querySelectorAll('.ct-widget-row'));
         const row2 = rows.find((r) => r.children.length === 2);
         const row2Cols = row2
           ? g.getComputedStyle(row2).gridTemplateColumns.trim().split(/\s+/).length
           : 0;
+        const unevenRows: number[] = [];
+        for (const r of rows) {
+          const cards = Array.from(r.children).map((c) =>
+            Math.round(c.getBoundingClientRect().height),
+          );
+          if (cards.length > 1 && Math.max(...cards) - Math.min(...cards) > 1) {
+            unevenRows.push(Math.max(...cards) - Math.min(...cards));
+          }
+        }
         return {
           dialX: dial ? Math.round(dial.getBoundingClientRect().left) : -1,
           h1X: h1 ? Math.round(h1.getBoundingClientRect().left) : -1,
+          h1ScrollW: h1?.scrollWidth ?? 0,
+          h1ClientW: h1?.clientWidth ?? 0,
           row2Cols,
+          unevenRows,
         };
       });
       expect(homeChecks1440.dialX).toBeGreaterThanOrEqual(15);
       expect(homeChecks1440.h1X).toBeGreaterThanOrEqual(15);
+      expect(homeChecks1440.h1ScrollW).toBeLessThanOrEqual(homeChecks1440.h1ClientW + 1);
       expect(homeChecks1440.row2Cols).toBe(2);
+      expect(homeChecks1440.unevenRows).toEqual([]);
 
       await page.locator('[data-ct-nav-item="apps"]').click();
       await assertNoHorizontalOverflow(page, '1440 Apps');
       await auditHitTargets(page, 36, '1440 Apps');
       await expect(page.getByRole('heading', { level: 2, name: 'Apps' })).toBeVisible();
-      const cols1440 = await page.evaluate(() => {
+      const appsLayout1440 = await page.evaluate(() => {
         const g = globalThis as unknown as BrowserCssGlobals;
         const grids = Array.from(g.document.querySelectorAll('.ct-grid-standard')) as Element[];
         const grid = grids[0];
-        if (!grid) return 0;
-        return g.getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
+        if (!grid) return { cols: 0, unevenCards: [] as number[] };
+        const cols = g.getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
+        const byRow = new Map<number, number[]>();
+        for (const card of Array.from(grid.querySelectorAll('[data-ct-service-card]'))) {
+          const rect = card.getBoundingClientRect();
+          const rowKey = Math.round(rect.top);
+          const list = byRow.get(rowKey) ?? [];
+          list.push(Math.round(rect.height));
+          byRow.set(rowKey, list);
+        }
+        const unevenCards: number[] = [];
+        for (const heights of byRow.values()) {
+          if (heights.length > 1 && Math.max(...heights) - Math.min(...heights) > 1) {
+            unevenCards.push(Math.max(...heights) - Math.min(...heights));
+          }
+        }
+        return { cols, unevenCards };
       });
-      expect(cols1440).toBe(3);
+      expect(appsLayout1440.cols).toBe(3);
+      expect(appsLayout1440.unevenCards).toEqual([]);
 
       await page.locator('[data-ct-nav-item="ops"]').click();
       await assertNoHorizontalOverflow(page, '1440 Ops Vitals');
@@ -1431,6 +1461,13 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await page.locator('[data-ct-nav-item="apps"]').click();
       await assertNoHorizontalOverflow(page, '390 Apps');
       await auditHitTargets(page, 44, '390 Apps');
+      const allPillBox = await page
+        .getByRole('group', { name: 'Filter by service group' })
+        .getByRole('button', { name: /^All\s/ })
+        .boundingBox();
+      expect(allPillBox).not.toBeNull();
+      expect(allPillBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+      expect(allPillBox?.height ?? 0).toBeGreaterThanOrEqual(44);
       await expect(page.locator('[data-ct-card-menu="jellyfin"]').first()).toBeVisible();
       await expect(page.getByRole('heading', { level: 2, name: 'Apps' })).toBeVisible();
       await expect(
@@ -1477,6 +1514,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       expect(vitalsGap.gap).toBeLessThanOrEqual(2);
       await page.locator('[data-ct-admin-pill="updates"]').click();
       await expect(page.locator('[data-ct-admin-panel="updates"]')).toBeVisible();
+      await assertNoHorizontalOverflow(page, '390 Ops Updates');
       const updatesGap = await measureOpsTopGap();
       expect(updatesGap.gap).toBeLessThanOrEqual(2);
 

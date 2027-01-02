@@ -394,7 +394,7 @@ export function Hero({
             <h1
               title={`${greetingText}, ${displayName}`}
               style={{ color: 'var(--ct-text-primary)' }}
-              className="truncate text-[18.5px] leading-snug font-semibold tracking-[-0.02em]"
+              className="line-clamp-2 break-words text-[18.5px] leading-snug font-semibold tracking-[-0.02em]"
             >
               {greetingText}, {greetingName}
             </h1>

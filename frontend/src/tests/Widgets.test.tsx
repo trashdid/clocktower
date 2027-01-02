@@ -661,4 +661,50 @@ describe('CommandPalette widget items', () => {
     expect(screen.getByText('WIDGET ITEMS')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Andor/i })).toBeInTheDocument();
   });
+
+  it('renders intentional idle copy for empty healthy widgets and h-full on courtyard variant', () => {
+    const { rerender } = render(
+      <WidgetCard
+        widget={{
+          id: 'jellyfin-now-playing',
+          title: 'Now Playing',
+          type: 'http',
+          template: 'list',
+          placement: 'above-groups',
+          sourceState: 'ok',
+          sensitive: false,
+          metrics: [],
+          progress: [],
+          items: [],
+        }}
+        variant="courtyard"
+        isBlurred={false}
+      />,
+    );
+
+    const card = document.querySelector('[data-ct-widget-card="jellyfin-now-playing"]');
+    expect(card?.className).toContain('h-full');
+    expect(screen.getByText('Nothing playing right now.')).toBeInTheDocument();
+    expect(screen.queryByText('No data available.')).toBeNull();
+
+    rerender(
+      <WidgetCard
+        widget={{
+          id: 'recent-activity',
+          title: 'Recent Activity',
+          type: 'file',
+          template: 'list',
+          placement: 'above-groups',
+          sourceState: 'ok',
+          sensitive: false,
+          metrics: [],
+          progress: [],
+          items: [],
+        }}
+        variant="courtyard"
+        isBlurred={false}
+      />,
+    );
+    expect(screen.getByText('No recent activity.')).toBeInTheDocument();
+  });
 });

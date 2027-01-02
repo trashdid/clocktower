@@ -167,7 +167,7 @@ export function HomeWorkspace({
                   data-ct-widget-row={rowMode}
                 >
                   {seg.ids.map((id) => (
-                    <div key={id} data-ct-widget={id} className="min-w-0">
+                    <div key={id} data-ct-widget={id} className="h-full min-w-0">
                       {renderWidget(id)}
                     </div>
                   ))}

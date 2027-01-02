@@ -787,7 +787,7 @@ func (p *HostTelemetryProvider) readNetThroughput(now time.Time) (*float64, *flo
 	if !p.hasPrevNet {
 		p.prevNet = netSample{rx: rx, tx: tx, at: now}
 		p.hasPrevNet = true
-		return nil, nil, "network throughput awaiting baseline"
+		return nil, nil, ""
 	}
 
 	prev := p.prevNet

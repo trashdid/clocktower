@@ -171,6 +171,14 @@ export function OpsWorkspace({
         .filter((item): item is AdminShortcut & { href: string } => item.href !== null)
     : [];
 
+  const effectiveTelemetryReasons = (telemetry?.degradedReasons ?? []).filter(
+    (reason) => reason.trim().toLowerCase() !== 'network throughput awaiting baseline',
+  );
+  const onlyWarmupBaseline =
+    telemetry != null &&
+    telemetry.degradedReasons.length > 0 &&
+    effectiveTelemetryReasons.length === 0;
+
   const telemetryStatus: AdminPillStatus =
     telemetryLoading && !telemetry
       ? 'unknown'
@@ -182,9 +190,9 @@ export function OpsWorkspace({
           ? 'error'
           : telemetry.sourceState === 'stale' || telemetryStale
             ? 'stale'
-            : telemetry.sourceState === 'missing'
+            : telemetry.sourceState === 'missing' && !onlyWarmupBaseline
               ? 'missing'
-              : telemetry.degradedReasons.length > 0
+              : effectiveTelemetryReasons.length > 0
                 ? 'warn'
                 : 'ok';
 

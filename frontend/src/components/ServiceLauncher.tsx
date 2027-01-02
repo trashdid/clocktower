@@ -322,7 +322,7 @@ export function ServiceLauncher({
             type="button"
             aria-pressed={activeGroupId === null}
             onClick={() => setSelectedGroupId(null)}
-            className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
+            className="ct-filter-tab inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9 lg:min-w-0"
           >
             <span>All</span>
             <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }} className="text-[11px]">
@@ -338,7 +338,7 @@ export function ServiceLauncher({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setSelectedGroupId(selected ? null : group.id)}
-                className="ct-filter-tab inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9"
+                className="ct-filter-tab inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-1 text-[13px] font-medium whitespace-nowrap lg:min-h-9 lg:min-w-0"
               >
                 <span>{group.name}</span>
                 <span
