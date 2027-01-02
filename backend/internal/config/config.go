@@ -63,6 +63,10 @@ const (
 	DefaultUpdatesTriggerPath     = "/triggers/updates-refresh.trigger"
 	DefaultUpdatesTriggerCooldown = 60 * time.Second
 
+	// Phase 11: generalized admin trigger actions & extended host telemetry
+	DefaultTriggersDir              = "/triggers"
+	DefaultTelemetryExtraJSONPath   = "/status/telemetry-extra.json"
+	DefaultTelemetryExtraStaleAfter = 10 * time.Minute
 	// Optional per-user preferences directory (empty = in-memory fallback)
 	DefaultPrefsDir = ""
 
@@ -156,6 +160,11 @@ type Config struct {
 	UpdatesTriggerPath     string
 	UpdatesTriggerCooldown time.Duration
 
+	// Phase 11: generalized admin trigger actions & extended host telemetry
+	TriggersDir              string
+	TelemetryExtraJSONPath   string
+	TelemetryExtraStaleAfter time.Duration
+
 	// Optional per-user preferences directory (empty = in-memory fallback)
 	PrefsDir string
 
@@ -195,6 +204,8 @@ func (c Config) LogValue() slog.Value {
 		slog.String("icons_dir", c.IconsDir),
 		slog.String("custom_css_path", c.CustomCSSPath),
 		slog.String("prefs_dir", c.PrefsDir),
+		slog.String("triggers_dir", c.TriggersDir),
+		slog.String("telemetry_extra_json_path", c.TelemetryExtraJSONPath),
 		slog.String("widgets_dir", c.WidgetsDir),
 		slog.Duration("widget_default_stale_after", c.WidgetDefaultStaleAfter),
 		slog.Duration("widget_default_ttl", c.WidgetDefaultTTL),
@@ -261,6 +272,10 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, err
 	}
 	updatesCooldown, err := parsePositiveDuration(lookup, "CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN", DefaultUpdatesTriggerCooldown)
+	if err != nil {
+		return Config{}, err
+	}
+	telemetryExtraStaleAfter, err := parsePositiveDuration(lookup, "CLOCKTOWER_TELEMETRY_EXTRA_STALE_AFTER", DefaultTelemetryExtraStaleAfter)
 	if err != nil {
 		return Config{}, err
 	}
@@ -392,6 +407,9 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		UpdatesStaleAfter:             updatesStaleAfter,
 		UpdatesTriggerPath:            stringOrDefault(lookup, "CLOCKTOWER_UPDATES_TRIGGER_PATH", DefaultUpdatesTriggerPath),
 		UpdatesTriggerCooldown:        updatesCooldown,
+		TriggersDir:                   stringOrDefault(lookup, "CLOCKTOWER_TRIGGERS_DIR", DefaultTriggersDir),
+		TelemetryExtraJSONPath:        stringOrDefault(lookup, "CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH", DefaultTelemetryExtraJSONPath),
+		TelemetryExtraStaleAfter:      telemetryExtraStaleAfter,
 		PrefsDir:                      stringOrDefault(lookup, "CLOCKTOWER_PREFS_DIR", DefaultPrefsDir),
 		WidgetsDir:                    stringOrDefault(lookup, "CLOCKTOWER_WIDGETS_DIR", DefaultWidgetsDir),
 		WidgetDefaultStaleAfter:       widgetDefaultStaleAfter,

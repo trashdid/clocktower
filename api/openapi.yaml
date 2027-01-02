@@ -365,6 +365,68 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /api/v1/admin/actions:
+    get:
+      operationId: getAdminActions
+      summary: List admin-only config-driven trigger actions defined in services.yaml
+      tags:
+        - Admin
+      security:
+        - ForwardAuthUser: []
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Configured admin trigger actions (trigger filenames are never exposed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminActionsResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+
+  /api/v1/admin/actions/{id}:
+    post:
+      operationId: postAdminActionTrigger
+      summary: Trigger a configured admin action by writing its scoped trigger file atomically
+      tags:
+        - Admin
+      security:
+        - ForwardAuthUser: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Safe action identifier defined under top-level actions in services.yaml
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: "^[a-zA-Z0-9._-]+$"
+      responses:
+        "202":
+          description: Action trigger accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminActionTriggerResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
   /api/v1/admin/shortcuts:
     get:
       operationId: getAdminShortcuts
@@ -777,6 +839,66 @@ components:
         - warm
         - hot
 
+    SmartDiskHealth:
+      type: string
+      enum:
+        - passed
+        - warning
+        - failed
+        - unknown
+
+    SmartDisk:
+      type: object
+      additionalProperties: false
+      required:
+        - device
+        - health
+      properties:
+        device:
+          type: string
+        label:
+          type: ["string", "null"]
+        model:
+          type: ["string", "null"]
+        health:
+          $ref: "#/components/schemas/SmartDiskHealth"
+        tempCelsius:
+          type: ["number", "null"]
+          format: double
+        tempBand:
+          anyOf:
+            - $ref: "#/components/schemas/TempBand"
+            - type: "null"
+        powerOnHours:
+          type: ["integer", "null"]
+          format: int64
+        wearPercent:
+          type: ["number", "null"]
+          format: double
+
+    GpuTelemetry:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: ["string", "null"]
+        utilizationPercent:
+          type: ["number", "null"]
+          format: double
+        qsvPercent:
+          type: ["number", "null"]
+          format: double
+        tempCelsius:
+          type: ["number", "null"]
+          format: double
+        tempBand:
+          anyOf:
+            - $ref: "#/components/schemas/TempBand"
+            - type: "null"
+        powerWatts:
+          type: ["number", "null"]
+          format: double
+
     TelemetryResponse:
       type: object
       additionalProperties: false
@@ -826,6 +948,14 @@ components:
         networkTxBytesPerSec:
           type: ["number", "null"]
           format: double
+        smartDisks:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/SmartDisk"
+        gpu:
+          anyOf:
+            - $ref: "#/components/schemas/GpuTelemetry"
+            - type: "null"
         degradedReasons:
           type: array
           items:
@@ -1185,6 +1315,68 @@ components:
           type: string
         icon:
           type: ["string", "null"]
+
+    AdminAction:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - label
+        - cooldownSeconds
+        - confirm
+        - adminOnly
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        description:
+          type: ["string", "null"]
+        cooldownSeconds:
+          type: integer
+        confirm:
+          type: boolean
+        adminOnly:
+          type: boolean
+        lastTriggeredAt:
+          type: ["string", "null"]
+          format: date-time
+
+    AdminActionsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - actions
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAction"
+
+    AdminActionTriggerResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - actionId
+        - status
+        - requestedAt
+        - cooldownSeconds
+        - message
+      properties:
+        actionId:
+          type: string
+        status:
+          type: string
+          enum:
+            - accepted
+            - queued
+        requestedAt:
+          type: string
+          format: date-time
+        cooldownSeconds:
+          type: integer
+        message:
+          type: string
 
     AdminShortcutsResponse:
       type: object

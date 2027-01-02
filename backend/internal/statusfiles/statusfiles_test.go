@@ -587,7 +587,7 @@ func TestUpdatesAdapter_StatusAndTriggerRefresh(t *testing.T) {
 		})
 
 		res, status, errResp := adapter.TriggerRefresh(context.Background(), "alice")
-		if errResp != nil || status != http.StatusAccepted || res == nil || res.Status != api.Accepted {
+		if errResp != nil || status != http.StatusAccepted || res == nil || res.Status != api.UpdateRefreshResponseStatusAccepted {
 			t.Fatalf("expected 202 accepted, got status=%d res=%+v err=%+v", status, res, errResp)
 		}
 

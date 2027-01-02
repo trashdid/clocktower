@@ -34,6 +34,7 @@ type Dependencies struct {
 	Security        adapters.SecurityAdapter
 	Backup          adapters.BackupAdapter
 	Updates         adapters.UpdatesAdapter
+	AdminActions    adapters.AdminActionsAdapter
 	Prefs           *prefs.Store
 	Widgets         *widgets.Engine
 	WebUI           http.Handler
@@ -210,6 +211,9 @@ func withDefaults(deps Dependencies) Dependencies {
 	}
 	if deps.Updates == nil {
 		deps.Updates = adapters.StubUpdatesAdapter{}
+	}
+	if deps.AdminActions == nil {
+		deps.AdminActions = adapters.StubAdminActionsAdapter{}
 	}
 	if deps.Now == nil {
 		deps.Now = time.Now

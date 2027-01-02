@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
+  getAdminActions,
   getAdminBackups,
   getAdminSecurity,
   getAdminShortcuts,
@@ -13,9 +14,12 @@ import {
   getWeather,
   getWidgets,
   patchPreferences,
+  triggerAdminAction as triggerAdminActionRequest,
   triggerAdminUpdatesRefresh,
 } from '../api/client';
 import type {
+  AdminActionsResponse,
+  AdminActionTriggerResponse,
   AdminShortcutsResponse,
   BackupStatusResponse,
   MeResponse,
@@ -43,6 +47,10 @@ export const ADMIN_SECURITY_POLL_INTERVAL_MS = 30_000;
 export const ADMIN_BACKUPS_POLL_INTERVAL_MS = 60_000;
 export const ADMIN_UPDATES_POLL_INTERVAL_MS = 120_000;
 export const ADMIN_SHORTCUTS_POLL_INTERVAL_MS = 300_000;
+export const ADMIN_ACTIONS_POLL_INTERVAL_MS = 300_000;
+/** Post-trigger burst polling (ADR-007): every 2.5s for at most 30s, stopping once lastUpdated advances. */
+export const BURST_POLL_INTERVAL_MS = 2_500;
+export const BURST_POLL_MAX_MS = 30_000;
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -61,6 +69,12 @@ export interface DashboardDataResult {
   adminBackups: UsePollingQueryResult<BackupStatusResponse>;
   adminUpdates: UsePollingQueryResult<UpdatesStatusResponse>;
   adminShortcuts: UsePollingQueryResult<AdminShortcutsResponse>;
+  adminActions: UsePollingQueryResult<AdminActionsResponse>;
+  triggerAdminAction: (id: string) => Promise<AdminActionTriggerResponse>;
+  /** True while a post-trigger burst poll is waiting for host status output to advance. */
+  isBurstPolling: boolean;
+  /** Action id (or null for the updates refresh) being burst-polled. */
+  burstActionId: string | null;
   triggerUpdatesRefresh: () => Promise<UpdateRefreshResponse>;
   refreshAll: () => Promise<void>;
   retryAuth: () => Promise<void>;
@@ -150,6 +164,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
   const fetchAdminSecurity = useCallback((signal: AbortSignal) => getAdminSecurity({ signal }), []);
   const fetchAdminBackups = useCallback((signal: AbortSignal) => getAdminBackups({ signal }), []);
   const fetchAdminUpdates = useCallback((signal: AbortSignal) => getAdminUpdates({ signal }), []);
+  const fetchAdminActions = useCallback((signal: AbortSignal) => getAdminActions({ signal }), []);
   const fetchAdminShortcuts = useCallback(
     (signal: AbortSignal) => getAdminShortcuts({ signal }),
     [],
@@ -235,6 +250,76 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     onUnauthorized,
   });
 
+  const adminActions = usePollingQuery<AdminActionsResponse>({
+    fetcher: fetchAdminActions,
+    intervalMs: isOpsView ? ADMIN_ACTIONS_POLL_INTERVAL_MS : null,
+    enabled: isAdminAuthenticated,
+    onUnauthorized,
+  });
+
+  const [burst, setBurst] = useState<{
+    kind: 'updates' | 'action';
+    actionId: string | null;
+  } | null>(null);
+  const burstBaselineRef = useRef<{
+    updates: string | null;
+    backups: string | null;
+    security: string | null;
+  }>({ updates: null, backups: null, security: null });
+  const adminUpdatesRef = useRef(adminUpdates);
+  adminUpdatesRef.current = adminUpdates;
+  const adminBackupsRef = useRef(adminBackups);
+  adminBackupsRef.current = adminBackups;
+  const adminSecurityRef = useRef(adminSecurity);
+  adminSecurityRef.current = adminSecurity;
+
+  const startBurst = useCallback((kind: 'updates' | 'action', actionId: string | null) => {
+    burstBaselineRef.current = {
+      updates: adminUpdatesRef.current.data?.lastUpdated ?? null,
+      backups: adminBackupsRef.current.data?.lastUpdated ?? null,
+      security: adminSecurityRef.current.data?.lastUpdated ?? null,
+    };
+    setBurst({ kind, actionId });
+  }, []);
+
+  useEffect(() => {
+    if (!burst) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      if (document.hidden) {
+        return;
+      }
+      void adminUpdatesRef.current.refetch();
+      if (burst.kind === 'action') {
+        void adminBackupsRef.current.refetch();
+        void adminSecurityRef.current.refetch();
+      }
+    }, BURST_POLL_INTERVAL_MS);
+    const timeoutId = window.setTimeout(() => setBurst(null), BURST_POLL_MAX_MS);
+    return () => {
+      window.clearInterval(intervalId);
+      window.clearTimeout(timeoutId);
+    };
+  }, [burst]);
+
+  const updatesStamp = adminUpdates.data?.lastUpdated ?? null;
+  const backupsStamp = adminBackups.data?.lastUpdated ?? null;
+  const securityStamp = adminSecurity.data?.lastUpdated ?? null;
+  useEffect(() => {
+    if (!burst) {
+      return;
+    }
+    const base = burstBaselineRef.current;
+    const changed =
+      updatesStamp !== base.updates ||
+      (burst.kind === 'action' &&
+        (backupsStamp !== base.backups || securityStamp !== base.security));
+    if (changed) {
+      setBurst(null);
+    }
+  }, [burst, updatesStamp, backupsStamp, securityStamp]);
+
   const updatePreferences = useCallback(
     async (patch: UserPreferencesUpdateRequest): Promise<UserPreferencesResponse> => {
       if (authStatusRef.current !== 'authenticated') {
@@ -250,9 +335,23 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
       throw new ApiError(403, 'forbidden', 'Admin privileges required');
     }
     const response = await triggerAdminUpdatesRefresh({ onUnauthorized });
+    startBurst('updates', null);
     void adminUpdates.refetch();
     return response;
-  }, [onUnauthorized, adminUpdates]);
+  }, [onUnauthorized, adminUpdates, startBurst]);
+
+  const triggerAdminAction = useCallback(
+    async (id: string): Promise<AdminActionTriggerResponse> => {
+      if (authStatusRef.current !== 'authenticated' || !isAdminRef.current) {
+        throw new ApiError(403, 'forbidden', 'Admin privileges required');
+      }
+      const response = await triggerAdminActionRequest(id, { onUnauthorized });
+      startBurst('action', id);
+      void adminActions.refetch();
+      return response;
+    },
+    [onUnauthorized, adminActions, startBurst],
+  );
 
   const refreshAll = useCallback(async () => {
     if (authStatusRef.current !== 'authenticated') {
@@ -276,6 +375,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
         adminBackups.refetch(),
         adminUpdates.refetch(),
         adminShortcuts.refetch(),
+        adminActions.refetch(),
       );
     }
     await Promise.all(tasks);
@@ -291,6 +391,7 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     adminBackups,
     adminUpdates,
     adminShortcuts,
+    adminActions,
   ]);
 
   const retryAuth = useCallback(async () => {
@@ -315,6 +416,10 @@ export function useDashboardData(options?: UseDashboardDataOptions): DashboardDa
     adminBackups,
     adminUpdates,
     adminShortcuts,
+    adminActions,
+    triggerAdminAction,
+    isBurstPolling: burst !== null,
+    burstActionId: burst?.actionId ?? null,
     triggerUpdatesRefresh,
     refreshAll,
     retryAuth,

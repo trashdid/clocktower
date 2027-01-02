@@ -278,7 +278,7 @@ func TestOpenAPIContractAcceptance(t *testing.T) {
 			refreshFn: func(_ context.Context, requestedBy string) (*api.UpdateRefreshResponse, int, *api.ErrorResponse) {
 				if requestedBy == "alice" {
 					return &api.UpdateRefreshResponse{
-						Status:      api.Accepted,
+						Status:      api.UpdateRefreshResponseStatusAccepted,
 						RequestedAt: time.Now().UTC(),
 						Message:     "Accepted",
 					}, http.StatusAccepted, nil

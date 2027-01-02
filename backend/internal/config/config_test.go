@@ -324,3 +324,32 @@ func TestLoadProcessEnv(t *testing.T) {
 		t.Errorf("TelemetryGroups = %v, want %v", cfg.TelemetryGroups, wantTelemetryGroups)
 	}
 }
+
+func TestLoadPhase11TriggersAndTelemetryExtra(t *testing.T) {
+	cfg, err := LoadFromEnv(func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatalf("LoadFromEnv: %v", err)
+	}
+	if cfg.TriggersDir != DefaultTriggersDir || cfg.TelemetryExtraJSONPath != DefaultTelemetryExtraJSONPath ||
+		cfg.TelemetryExtraStaleAfter != DefaultTelemetryExtraStaleAfter {
+		t.Errorf("unexpected defaults: %q %q %s", cfg.TriggersDir, cfg.TelemetryExtraJSONPath, cfg.TelemetryExtraStaleAfter)
+	}
+
+	env := map[string]string{
+		"CLOCKTOWER_TRIGGERS_DIR":                "/tmp/trg",
+		"CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH":   "/tmp/extra.json",
+		"CLOCKTOWER_TELEMETRY_EXTRA_STALE_AFTER": "2m",
+	}
+	cfg, err = LoadFromEnv(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	if err != nil {
+		t.Fatalf("LoadFromEnv overrides: %v", err)
+	}
+	if cfg.TriggersDir != "/tmp/trg" || cfg.TelemetryExtraJSONPath != "/tmp/extra.json" || cfg.TelemetryExtraStaleAfter != 2*time.Minute {
+		t.Errorf("unexpected overrides: %+v", cfg)
+	}
+
+	env["CLOCKTOWER_TELEMETRY_EXTRA_STALE_AFTER"] = "-1s"
+	if _, err := LoadFromEnv(func(k string) (string, bool) { v, ok := env[k]; return v, ok }); err == nil {
+		t.Error("expected error for non-positive stale-after")
+	}
+}

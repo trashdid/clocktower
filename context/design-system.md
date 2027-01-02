@@ -82,7 +82,9 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-theme="default"` | Root application wrapper (`<html>` or top-level shell) |
 | `data-ct-shell` | Main two-zone Tower & Courtyard layout container |
 | `data-ct-hero` | Masthead, SVG chronometer dial, tabular clock, greeting, and account actions |
-| `data-ct-telemetry-bar` | Host CPU/RAM oscilloscopes, vernier disk bars, network flux, temperature, and uptime |
+| `data-ct-telemetry-bar` | Host CPU/RAM oscilloscopes, vernier disk bars, network flux, temperature, uptime, and optional S.M.A.R.T./GPU panels |
+| `data-ct-telemetry-smart` | Optional Drive S.M.A.R.T. health/temperature panel (`CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH`, `ADR-007`) |
+| `data-ct-telemetry-gpu` | Optional iGPU / QSV load, temperature, and wattage panel (`CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH`, `ADR-007`) |
 | `data-ct-weather-widget` | Cached OpenMeteo atmospheric widget inside the Personal Widget Rail |
 | `data-ct-media-strip` | Per-user Streamystats/Jellyfin Personal Screening Ledger widget |
 | `data-ct-widget-rail` | Customizable Left Tower widget container (`ADR-004`) |
@@ -107,6 +109,8 @@ Components expose stable `data-ct-*` attributes so custom CSS overrides remain d
 | `data-ct-ops-tools-menu` | Compact `"Tools ▾"` Radix dropdown grouping external admin shortcuts below `1400px` (`ADR-008`) |
 | `data-ct-view-switcher` | Legacy masthead view switcher hook retained for compatibility (`ADR-004`) |
 | `data-ct-ops-view` | Unified tabular System & Ops Courtyard workspace merging Host Vitals and Admin Operations (`ADR-004`) |
+| `data-ct-admin-actions` | Config-driven admin-only Host Actions panel below Ops tabs (`ADR-007`, hidden for non-admins) |
+| `data-ct-admin-action` | Per-action trigger button (`data-ct-admin-action="<id>"`) with confirm dialog and burst-poll state |
 | `data-ct-widget-customize-modal` | Accessible Radix dialog for customizing Personal Widget Rail order and visibility (`ADR-004`) |
 | `data-ct-admin-bar` | Admin observability summary strip and external tool shortcuts |
 | `data-ct-admin-pill="security\|backups\|updates"` | Individual admin summary pill / tab trigger |

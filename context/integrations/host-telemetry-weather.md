@@ -21,6 +21,8 @@
   - `CLOCKTOWER_THERMAL_PATH` — Read-only sysfs thermal zone directory (default: `/sys/class/thermal`, falling back to `/sys/class/hwmon` when `thermal_zone*` is unavailable).
   - `CLOCKTOWER_NET_STATS_PATH` — Scoped `:ro` NIC sysfs statistics directory containing `rx_bytes` and `tx_bytes` counters (default: `/host/net-stats`).
   - `CLOCKTOWER_TELEMETRY_JSON_PATH` — Optional read-only JSON fallback/override file for offsite mocks or hosts without sysfs NIC mounts (unset in production unless fallback override is desired).
+  - `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` — Optional read-only host-exported JSON file merged alongside direct reads (or fallback JSON when fields are unset) for HDD S.M.A.R.T. drives and iGPU/QSV telemetry (`ADR-007`, default: `/status/telemetry-extra.json`). Never requires `/dev/sd*`, `/dev/dri/*`, `CAP_SYS_RAWIO`, or `CAP_PERFMON`.
+  - `CLOCKTOWER_TELEMETRY_EXTRA_STALE_AFTER` — Max age for `telemetry-extra.json` before `smartDisks`/`gpu` are gracefully omitted (default: `10m`).
 - **Refresh / Caching Strategy:** CPU delta (`stat`) and NIC throughput (`rx_bytes`/`tx_bytes` delta) are sampled continuously or on a short background ticker / bounded interval; responses reflect live system counters.
 - **Write Side-Effects:** None (read-only).
 
@@ -76,7 +78,12 @@
 }
 ```
 
-### 3.2 OpenMeteo Forecast Response (`GET /v1/forecast?...&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m`)
+### 3.2 Extended Host Telemetry Extra JSON (`TBD` raw host exporter schema — Invariant #12)
+
+> [!NOTE]
+> Per **Invariant #12**, Clocktower never invents undocumented raw host exporter keys. The provisional shape accepted by `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` (and optionally inline in `CLOCKTOWER_TELEMETRY_JSON_PATH`) exposes optional nullable `smartDisks[]` (`device`, `label`, `model`, `health`: `passed|warning|failed|unknown`, `tempCelsius`, `tempBand`, `powerOnHours`, `wearPercent`) and `gpu` (`label`, `utilizationPercent`, `qsvPercent`, `tempCelsius`, `tempBand`, `powerWatts`). The host exporter script schema remains **`TBD`** until Phase 12 / real server samples are supplied.
+
+### 3.3 OpenMeteo Forecast Response (`GET /v1/forecast?...&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m`)
 
 ```json
 {
@@ -103,7 +110,9 @@
 
 ## 5. Offsite Local Mock Fixture
 
+- **Missing, stale, oversized, or malformed `telemetry-extra.json`:** Silently omit `smartDisks` and `gpu` (`null`) without degrading core Host Vitals `sourceState` or adding `degradedReasons`.
 - **Fixture paths:**
   - `fixtures/weather/openmeteo-forecast.json`
   - `fixtures/telemetry/host-metrics.json`
+  - `fixtures/telemetry/host-metrics-extra.json`
 - **How to exercise locally:** Set `CLOCKTOWER_TELEMETRY_JSON_PATH=fixtures/telemetry/host-metrics.json` (or mount local sysfs/proc samples) and run `backend/cmd/mockserver` serving `fixtures/weather/openmeteo-forecast.json` with `CLOCKTOWER_WEATHER_URL` pointed to the mock server.

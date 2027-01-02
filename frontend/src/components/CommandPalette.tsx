@@ -16,7 +16,13 @@ import {
   User,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AdminShortcut, MeResponse, ServiceGroup, ServiceItem } from '../api/types';
+import type {
+  AdminAction,
+  AdminShortcut,
+  MeResponse,
+  ServiceGroup,
+  ServiceItem,
+} from '../api/types';
 import { bestFuzzyScore } from '../utils/fuzzySearch';
 import type { OpsTabId, WorkspaceView } from '../utils/routes';
 import { safeUrl } from '../utils/url';
@@ -47,6 +53,8 @@ export interface CommandPaletteProps {
   onCollapseAll: () => void;
   onRefreshNow: () => void;
   adminShortcuts?: AdminShortcut[];
+  adminActions?: AdminAction[];
+  onSelectAdminAction?: (actionId: string) => void;
   activeView?: WorkspaceView;
   showHomeNav?: boolean;
   onSelectHome?: () => void;
@@ -130,6 +138,8 @@ export function CommandPalette({
   onCollapseAll,
   onRefreshNow,
   adminShortcuts,
+  adminActions,
+  onSelectAdminAction,
   activeView = 'home',
   showHomeNav = true,
   onSelectHome,
@@ -368,6 +378,20 @@ export function CommandPalette({
           });
         }
       }
+
+      if (onSelectAdminAction) {
+        for (const adminAction of adminActions ?? []) {
+          actions.push({
+            key: `action:admin-trigger:${adminAction.id}`,
+            label: adminAction.label,
+            description: adminAction.description || `Trigger ${adminAction.label} host action`,
+            icon: 'refresh',
+            onSelect: () => {
+              onSelectAdminAction(adminAction.id);
+            },
+          });
+        }
+      }
     }
 
     for (const action of actions) {
@@ -390,6 +414,8 @@ export function CommandPalette({
     onCollapseAll,
     onRefreshNow,
     adminShortcuts,
+    adminActions,
+    onSelectAdminAction,
     activeView,
     showHomeNav,
     onSelectHome,

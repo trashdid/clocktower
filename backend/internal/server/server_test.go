@@ -755,7 +755,7 @@ func TestAdminShortcutsAndUpdatesRefreshOutcomes(t *testing.T) {
 				}
 			}
 			return &api.UpdateRefreshResponse{
-				Status:      api.Accepted,
+				Status:      api.UpdateRefreshResponseStatusAccepted,
 				RequestedAt: time.Date(2026, 12, 28, 22, 30, 0, 0, time.UTC),
 				Message:     "Queued",
 			}, http.StatusOK, nil

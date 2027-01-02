@@ -56,7 +56,7 @@ Clocktower is a lightweight, config-driven, self-hosted server homepage web appl
 - **Service Update Monitor:**
   - Summary status pill (pending update count) + inline detail panel inside the unified System & Ops view backed by a mounted `:ro` JSON file.
   - Lists outdated/unpinned services with release links and notes.
-  - Includes an **on-demand refresh trigger** (atomically writing a debounced trigger file to a scoped `:rw` mount watched by systemd on the host).
+  - Includes an **on-demand refresh trigger** (atomically writing a debounced trigger file to a scoped `:rw` mount watched by systemd on the host) and **generalized config-driven admin actions** (`services.yaml` top-level `actions:`, strictly `admin_only: true`, per-action cooldown, optional confirmation dialog, post-trigger burst-polling per `ADR-007`), plus optional **Drive S.M.A.R.T. and iGPU/QSV telemetry** merged from `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH`.
 - **Admin Tool Shortcuts & Templated Container Log Links (`ADR-006`):**
   - Quick-launch links to external admin tools (metrics dashboard and live container logs).
   - Optional generic URL template (`CLOCKTOWER_ADMIN_CONTAINER_LOGS_URL_TEMPLATE` with `{container}` placeholder, supporting tools such as Dozzle, Portainer, or Grafana/Loki) exposed strictly to admins (`me.isAdmin === true`) on service cards with a `container` field, visually highlighted on `unhealthy`/`exited` status.

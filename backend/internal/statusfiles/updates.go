@@ -168,6 +168,13 @@ func (a *UpdatesAdapter) TriggerRefresh(ctx context.Context, requestedBy string)
 	cleanTarget := filepath.Clean(a.triggerPath)
 	dir := filepath.Dir(cleanTarget)
 
+	if info, lerr := os.Lstat(cleanTarget); lerr == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
+		a.logger.Warn("refusing to replace non-regular or symlink update trigger target")
+		return nil, http.StatusInternalServerError, &api.ErrorResponse{
+			Code:    "trigger_write_failed",
+			Message: "Failed to write update refresh trigger",
+		}
+	}
 	safeRequester := sanitizeRequester(requestedBy)
 	payload, err := json.Marshal(struct {
 		RequestedAt string `json:"requestedAt"`
@@ -199,6 +206,16 @@ func (a *UpdatesAdapter) TriggerRefresh(ctx context.Context, requestedBy string)
 		_ = f.Close()
 		_ = os.Remove(tmpPath)
 		a.logger.Warn("failed to write temporary update trigger file", slog.String("error", err.Error()))
+		return nil, http.StatusInternalServerError, &api.ErrorResponse{
+			Code:    "trigger_write_failed",
+			Message: "Failed to write update refresh trigger",
+		}
+	}
+
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		a.logger.Warn("failed to chmod temporary update trigger file", slog.String("error", err.Error()))
 		return nil, http.StatusInternalServerError, &api.ErrorResponse{
 			Code:    "trigger_write_failed",
 			Message: "Failed to write update refresh trigger",
@@ -237,7 +254,7 @@ func (a *UpdatesAdapter) TriggerRefresh(ctx context.Context, requestedBy string)
 	a.lastTriggerAt = now
 
 	return &api.UpdateRefreshResponse{
-		Status:      api.Accepted,
+		Status:      api.UpdateRefreshResponseStatusAccepted,
 		RequestedAt: now,
 		Message:     "Update check trigger written",
 	}, http.StatusAccepted, nil

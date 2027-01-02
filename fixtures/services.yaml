@@ -294,3 +294,22 @@ widgets:
     placement: "below-groups"
     stale_after: "24h"
     admin_only: true
+
+# Phase 11 (ADR-007): config-driven admin trigger actions. Always admin-only;
+# trigger_file is a single safe filename written atomically inside CLOCKTOWER_TRIGGERS_DIR.
+actions:
+  - id: "verify-backups"
+    label: "Verify Backups"
+    description: "Ask the host to run a backup verification drill."
+    trigger_file: "backup-verify.trigger"
+    cooldown: "30s"
+    confirm: true
+    admin_only: true
+
+  - id: "rescan-media"
+    label: "Rescan Media Library"
+    description: "Ask the host to rescan media libraries."
+    trigger_file: "media-rescan.trigger"
+    cooldown: "15s"
+    confirm: false
+    admin_only: true

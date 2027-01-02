@@ -726,4 +726,3 @@ func TestFileWidgetProgressItemsAndMediaProxy(t *testing.T) {
 		t.Errorf("unexpected item sanitization: %+v", d.Items)
 	}
 }
-

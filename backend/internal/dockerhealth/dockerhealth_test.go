@@ -113,15 +113,15 @@ func TestStatusForFixtureContainers(t *testing.T) {
 
 	ctx := context.Background()
 	expectations := map[string]api.ContainerStatus{
-		"jellyfin":           api.ContainerStatusHealthy,
-		"audiobookshelf":     api.ContainerStatusUnhealthy,
-		"streamystats":       api.ContainerStatusRunning,
-		"artcraft-comfyui":   api.ContainerStatusExited,
-		"artcraft-flamenco":  api.ContainerStatusUnhealthy,
-		"artcraft-fonts":     api.ContainerStatusExited,
+		"jellyfin":            api.ContainerStatusHealthy,
+		"audiobookshelf":      api.ContainerStatusUnhealthy,
+		"streamystats":        api.ContainerStatusRunning,
+		"artcraft-comfyui":    api.ContainerStatusExited,
+		"artcraft-flamenco":   api.ContainerStatusUnhealthy,
+		"artcraft-fonts":      api.ContainerStatusExited,
 		"artcraft-excalidraw": api.ContainerStatusRunning,
-		"missing-container":  api.ContainerStatusUnknown,
-		"":                   api.ContainerStatusNone,
+		"missing-container":   api.ContainerStatusUnknown,
+		"":                    api.ContainerStatusNone,
 	}
 
 	for name, want := range expectations {
@@ -515,4 +515,3 @@ func TestStatusForConcurrentWaiterWhenLeaderCancels(t *testing.T) {
 		t.Fatalf("waiter after leader cancel = %q, want healthy", got)
 	}
 }
-

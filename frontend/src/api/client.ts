@@ -1,4 +1,6 @@
 import type {
+  AdminActionsResponse,
+  AdminActionTriggerResponse,
   AdminShortcutsResponse,
   BackupStatusResponse,
   ErrorResponse,
@@ -190,4 +192,18 @@ export function getWidgets(options?: ApiRequestOptions): Promise<WidgetsResponse
 
 export function getWidgetById(id: string, options?: ApiRequestOptions): Promise<WidgetData> {
   return apiGet<WidgetData>(`/api/v1/widgets/${encodeURIComponent(id)}`, options);
+}
+
+export function getAdminActions(options?: ApiRequestOptions): Promise<AdminActionsResponse> {
+  return apiGet<AdminActionsResponse>('/api/v1/admin/actions', options);
+}
+
+export function triggerAdminAction(
+  id: string,
+  options?: ApiRequestOptions,
+): Promise<AdminActionTriggerResponse> {
+  return apiPost<AdminActionTriggerResponse>(
+    `/api/v1/admin/actions/${encodeURIComponent(id)}`,
+    options,
+  );
 }

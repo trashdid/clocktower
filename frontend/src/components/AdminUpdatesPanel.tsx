@@ -13,6 +13,7 @@ export interface AdminUpdatesPanelProps {
   isLoading: boolean;
   isStale?: boolean;
   error?: Error | null;
+  isBurstPolling?: boolean;
   onTriggerRefresh: () => Promise<UpdateRefreshResponse>;
 }
 
@@ -47,10 +48,12 @@ export function AdminUpdatesPanel({
   isLoading,
   isStale = false,
   error = null,
+  isBurstPolling = false,
   onTriggerRefresh,
 }: AdminUpdatesPanelProps) {
   const [isTriggering, setIsTriggering] = useState(false);
   const [feedback, setFeedback] = useState<RefreshFeedback>(null);
+  const isChecking = isTriggering || isBurstPolling;
 
   const handleRefreshNow = async () => {
     if (isTriggering) {
@@ -136,14 +139,14 @@ export function AdminUpdatesPanel({
             size="sm"
             data-ct-updates-refresh=""
             onClick={() => void handleRefreshNow()}
-            disabled={isTriggering}
-            aria-busy={isTriggering}
+            disabled={isChecking}
+            aria-busy={isChecking}
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${isTriggering ? 'animate-spin' : ''}`.trim()}
+              className={`h-3.5 w-3.5 ${isChecking ? 'animate-spin' : ''}`.trim()}
               aria-hidden="true"
             />
-            <span>{isTriggering ? 'Checking…' : 'Refresh Now'}</span>
+            <span>{isChecking ? 'Checking…' : 'Refresh Now'}</span>
           </Button>
         </div>
       </div>

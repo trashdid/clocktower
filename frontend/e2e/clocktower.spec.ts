@@ -210,6 +210,8 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       iconsDir: fixtures.iconsDir,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
+      telemetryExtraJsonPath: fixtures.telemetryExtraJsonPath,
+      triggersDir: triggerDir,
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       securityStatusPath: fixtures.securityOkPath,
@@ -385,6 +387,44 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       const opsView = page.locator('[data-ct-ops-view]');
       await expect(opsView).toBeVisible();
       await expect(opsView.locator('[data-ct-telemetry-bar]')).toBeVisible();
+      await expect(opsView.locator('[data-ct-telemetry-smart]')).toBeVisible();
+      await expect(opsView.locator('[data-ct-telemetry-gpu]')).toBeVisible();
+      await expect(opsView.locator('[data-ct-telemetry-smart]')).toContainText('Storage Bay 1');
+      await expect(opsView.locator('[data-ct-telemetry-gpu]')).toContainText('Intel iGPU (QSV)');
+
+      // Phase 11: Generalized Admin Trigger Actions (rescan-media 202 -> file -> 429; verify-backups confirm dialog)
+      const actionsPanel = opsView.locator('[data-ct-admin-actions]');
+      await expect(actionsPanel).toBeVisible();
+      await actionsPanel.locator('[data-ct-admin-action="rescan-media"]').click();
+      await expect(actionsPanel.locator('[data-ct-action-feedback="accepted"]')).toBeVisible();
+      const rescanTriggerFile = path.join(triggerDir, 'media-rescan.trigger');
+      expect(fs.existsSync(rescanTriggerFile)).toBe(true);
+      expect(readTriggerFile(ct, rescanTriggerFile)).toContain('"actionId":"rescan-media"');
+
+      // Confirm dialog for confirm: true action (cancel first, then accept)
+      await actionsPanel.locator('[data-ct-admin-action="verify-backups"]').click();
+      const confirmDialog = page.locator('[data-ct-admin-action-confirm]');
+      await expect(confirmDialog).toBeVisible();
+      await confirmDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(confirmDialog).toBeHidden();
+      expect(fs.existsSync(path.join(triggerDir, 'backup-verify.trigger'))).toBe(false);
+
+      await actionsPanel.locator('[data-ct-admin-action="verify-backups"]').click();
+      await expect(confirmDialog).toBeVisible();
+      await confirmDialog.locator('[data-ct-admin-action-confirm-btn]').click();
+      await expect(actionsPanel.locator('[data-ct-action-feedback="accepted"]')).toBeVisible();
+      expect(fs.existsSync(path.join(triggerDir, 'backup-verify.trigger'))).toBe(true);
+
+      // Immediate second click on rescan-media within 15s cooldown -> 429 cooldown feedback
+      // (verify-backups switched burstActionId, so rescan-media is immediately clickable).
+      expect(errors.pageErrors).toEqual([]);
+      expect(errors.consoleErrors).toEqual([]);
+      const preActionCooldownCount = errors.consoleErrors.length;
+      await actionsPanel.locator('[data-ct-admin-action="rescan-media"]').click();
+      await expect(actionsPanel.locator('[data-ct-action-feedback="cooldown"]')).toBeVisible();
+      for (const msg of errors.consoleErrors.slice(preActionCooldownCount)) {
+        expect(msg).toMatch(/429|Too Many Requests/i);
+      }
 
       // Admin summary strip + inline external admin shortcuts at 1440px
       const adminBar = opsView.locator('[data-ct-admin-bar]');
@@ -438,15 +478,14 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       expect(readTriggerFile(ct, triggerFile)).toContain('"requestedBy":"alice"');
 
       expect(errors.pageErrors).toEqual([]);
-      expect(errors.consoleErrors).toEqual([]);
+      const preReloadConsoleCount = errors.consoleErrors.length;
 
       // Second immediate click -> 429 cooldown feedback
-      const preCooldownConsoleCount = errors.consoleErrors.length;
       await refreshBtn.click();
       await expect(updatesPanel.locator('[data-ct-refresh-feedback="cooldown"]')).toBeVisible();
 
       expect(errors.pageErrors).toEqual([]);
-      const postCooldownErrors = errors.consoleErrors.slice(preCooldownConsoleCount);
+      const postCooldownErrors = errors.consoleErrors.slice(preReloadConsoleCount);
       for (const msg of postCooldownErrors) {
         expect(msg).toMatch(/429|Too Many Requests/i);
       }
@@ -473,6 +512,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       iconsDir: fixtures.iconsDir,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
+      telemetryExtraJsonPath: fixtures.telemetryExtraJsonPath,
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       securityStatusPath: fixtures.securityOkPath,
@@ -522,6 +562,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(bobPage.locator('[data-ct-ops-view]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-telemetry-bar]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
+      await expect(bobPage.locator('[data-ct-admin-actions]')).toHaveCount(0);
       await expect(bobPage.locator('[data-ct-container-logs]')).toHaveCount(0);
 
       await bobPage.keyboard.press('Control+k');
@@ -551,12 +592,17 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       });
       expect(bobTelRes.status()).toBe(403);
 
-      for (const endpoint of ['security', 'backups', 'updates', 'shortcuts']) {
+      for (const endpoint of ['security', 'backups', 'updates', 'shortcuts', 'actions']) {
         const res = await bobPage.request.get(`${ct.baseUrl}/api/v1/admin/${endpoint}`, {
           headers: BOB_HEADERS,
         });
         expect(res.status()).toBe(403);
       }
+      const bobActionTriggerRes = await bobPage.request.post(
+        `${ct.baseUrl}/api/v1/admin/actions/rescan-media`,
+        { headers: BOB_HEADERS },
+      );
+      expect(bobActionTriggerRes.status()).toBe(403);
       const bobRefreshRes = await bobPage.request.post(
         `${ct.baseUrl}/api/v1/admin/updates/refresh`,
         { headers: BOB_HEADERS },
@@ -571,6 +617,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       await expect(carolPage.locator('[data-ct-ops-view]')).toBeVisible();
       await expect(carolPage.locator('[data-ct-telemetry-bar]')).toBeVisible();
       await expect(carolPage.locator('[data-ct-admin-bar]')).toHaveCount(0);
+      await expect(carolPage.locator('[data-ct-admin-actions]')).toHaveCount(0);
       await expect(carolPage.locator('[data-ct-admin-pill="security"]')).toHaveCount(0);
 
       expect(carolUrls.filter((u) => u.includes('/api/v1/admin/'))).toEqual([]);
@@ -706,6 +753,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       customCssPath: liveCustomCssPath,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
+      telemetryExtraJsonPath: fixtures.telemetryExtraJsonPath,
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       securityStatusPath: fixtures.securityOkPath,
@@ -829,6 +877,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       iconsDir: fixtures.iconsDir,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
+      telemetryExtraJsonPath: fixtures.telemetryExtraJsonPath,
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       widgetsDir: fixtures.widgetsDir,
@@ -1069,6 +1118,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       customCssPath: liveCustomCssPath,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
+      telemetryExtraJsonPath: fixtures.telemetryExtraJsonPath,
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       widgetsDir: liveWidgetsDir,
@@ -1214,6 +1264,7 @@ test.describe.serial('Clocktower End-to-End Verification', () => {
       iconsDir: fixtures.iconsDir,
       dockerProxyUrl: mockServer.containerBaseUrl,
       telemetryJsonPath: fixtures.telemetryJsonPath,
+      telemetryExtraJsonPath: fixtures.telemetryExtraJsonPath,
       weatherUrl: `${mockServer.containerBaseUrl}/v1/forecast`,
       mediaHighlightsDir: fixtures.mediaDir,
       widgetsDir: s7WidgetsDir,

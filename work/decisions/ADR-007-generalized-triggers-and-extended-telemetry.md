@@ -1,6 +1,6 @@
 # ADR-007: Generalized Whitelisted Admin Trigger Actions & Extended Host Telemetry JSON
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 
 ## Context
@@ -20,6 +20,7 @@ Two operational gaps surfaced after deploying Clocktower `v0.2.1` on an Ubuntu h
    - Reuse the existing atomic `0600` temp-file + `fsync` + `rename` writer (`backend/internal/statusfiles/updates.go`) and retain `POST /api/v1/admin/updates/refresh` for backwards compatibility.
    - **Post-Trigger Burst-Polling:** After `202 Accepted` on `POST /api/v1/admin/updates/refresh` or `POST /api/v1/admin/actions/{id}`, the frontend captures the current status snapshot's `lastUpdated` timestamp and runs a short burst poll (every `2–3s` for up to `30s`, displaying an in-progress `"Checking..."` state) that stops automatically as soon as `lastUpdated` changes—eliminating the up-to-120s delay before host systemd output reflects in the UI.
    - **Optional Whitelisted Local Webhook Mode:** Consider supporting an optional config-driven local HTTP webhook action type (`type: webhook` alongside `type: trigger_file`) for operators who want synchronous runner responses while keeping `read_only: true`, `cap_drop: [ALL]`, and zero shell execution inside Clocktower.
+   - **Webhook mode outcome (Phase 11):** Evaluated and deferred. Only `trigger_file` actions ship; webhooks would introduce outbound request/SSRF and credential surface. Post-trigger burst-polling delivers the responsiveness goal.
 2. **Optional Extended Telemetry JSON Merge (`smartDisks` & `gpu`):**
    - Extend `TelemetryResponse` with optional nullable `smartDisks[]` (drive label/device, temperature Celsius, health status, optional power-on hours / wear metrics) and `gpu` (utilization percent, engine/QSV percent, temperature Celsius, label) fields.
    - Support an optional `:ro` host-exported JSON file (`CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH`, e.g. `/status/telemetry-extra.json`) merged alongside live direct `/proc`, sysfs, and `statvfs` reads—and also accept the same optional fields in `CLOCKTOWER_TELEMETRY_JSON_PATH` during full-JSON fallback mode.

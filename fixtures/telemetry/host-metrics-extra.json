@@ -1,0 +1,31 @@
+{
+  "_note": "Optional host telemetry extra fixture (CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH). Provisional shape for smartDisks[] and gpu; raw host exporter schema remains TBD (Invariant #12). Sanitized sample values only.",
+  "collectedAt": "2026-12-28T21:30:00Z",
+  "smartDisks": [
+    {
+      "device": "/dev/sda",
+      "label": "Storage Bay 1",
+      "model": "Example HDD 8TB",
+      "health": "passed",
+      "tempCelsius": 38.0,
+      "powerOnHours": 21480,
+      "wearPercent": null
+    },
+    {
+      "device": "/dev/nvme0n1",
+      "label": "System NVMe",
+      "model": "Example NVMe 1TB",
+      "health": "warning",
+      "tempCelsius": 51.0,
+      "powerOnHours": 8120,
+      "wearPercent": 7.0
+    }
+  ],
+  "gpu": {
+    "label": "Intel iGPU (QSV)",
+    "utilizationPercent": 12.5,
+    "qsvPercent": 8.0,
+    "tempCelsius": 52.0,
+    "powerWatts": 4.2
+  }
+}

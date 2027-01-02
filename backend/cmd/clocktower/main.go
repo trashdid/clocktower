@@ -104,12 +104,12 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 		return nil, fmt.Errorf("init widget engine: %w", err)
 	}
 	return server.NewRouter(server.Dependencies{
-		Config:          cfg,
-		Logger:          logger,
-		Auth:            authenticator,
-		Catalog:         catalog.NewCatalog(cfg.ServicesConfigPath, logger),
-		Icons:           catalog.NewIconHandler(cfg.IconsDir, logger),
-		CustomCSS:       catalog.NewCustomCSSHandler(cfg.CustomCSSPath, logger),
+		Config:    cfg,
+		Logger:    logger,
+		Auth:      authenticator,
+		Catalog:   catalog.NewCatalog(cfg.ServicesConfigPath, logger),
+		Icons:     catalog.NewIconHandler(cfg.IconsDir, logger),
+		CustomCSS: catalog.NewCustomCSSHandler(cfg.CustomCSSPath, logger),
 		ContainerHealth: dockerhealth.NewProvider(dockerhealth.Options{
 			BaseURL:  cfg.DockerProxyURL,
 			CacheTTL: cfg.DockerCacheTTL,
@@ -121,6 +121,8 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 			ThermalPath:       cfg.ThermalPath,
 			NetStatsPath:      cfg.NetStatsPath,
 			TelemetryJSONPath: cfg.TelemetryJSONPath,
+			ExtraJSONPath:     cfg.TelemetryExtraJSONPath,
+			ExtraStaleAfter:   cfg.TelemetryExtraStaleAfter,
 			Logger:            logger,
 		}),
 		Weather: telemetry.NewWeatherProvider(telemetry.WeatherOptions{
@@ -154,6 +156,10 @@ func buildRouter(cfg config.Config, logger *slog.Logger) (http.Handler, error) {
 			TriggerPath:     cfg.UpdatesTriggerPath,
 			TriggerCooldown: cfg.UpdatesTriggerCooldown,
 			Logger:          logger,
+		}),
+		AdminActions: statusfiles.NewAdminActionsAdapter(statusfiles.ActionsOptions{
+			TriggersDir: cfg.TriggersDir,
+			Logger:      logger,
 		}),
 		Prefs: prefs.NewStore(prefs.Options{
 			Dir:    cfg.PrefsDir,
