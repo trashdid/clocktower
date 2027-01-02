@@ -1,0 +1,36 @@
+# Jellyfin Now Playing HTTP widget preset for Clocktower (services.yaml)
+#
+# Required env vars (in deploy/.env; never commit real tokens):
+#   JELLYFIN_BASE_URL=https://jellyfin.home.example.test
+#   JELLYFIN_API_KEY=replace-with-jellyfin-api-key
+#
+# Displays active sessions seen within the last 120 seconds.
+# Note: /Sessions includes playback metadata across users, so restrict
+# access to `admins` or a trusted household group.
+
+widgets:
+  - id: "jellyfin-now-playing"
+    title: "Now Playing"
+    type: "http"
+    template: "list"
+    placement: "above-groups"
+    ttl: "15s"
+    allowed_groups:
+      - "admins"
+    http:
+      url: "${JELLYFIN_BASE_URL}/Sessions?ActiveWithinSeconds=120"
+      headers:
+        X-Emby-Token: "${JELLYFIN_API_KEY}"
+      fields:
+        - id: "active-sessions"
+          label: "Sessions"
+          path: "$.#"
+          format: "number"
+          tone: "ok"
+      items:
+        path: "$"
+        id: "Id"
+        title: "NowPlayingItem.Name"
+        subtitle: "UserName"
+        meta: "Client"
+        limit: 8

@@ -1,0 +1,33 @@
+# Dispatcharr Live TV Streams / Tuners HTTP widget preset (services.yaml)
+#
+# Required env vars (in deploy/.env; never commit real tokens):
+#   DISPATCHARR_BASE_URL=https://dispatcharr.home.example.test
+#   DISPATCHARR_API_TOKEN=replace-with-dispatcharr-token
+#
+# Adjust JSONPath fields if your Dispatcharr version returns a different
+# structure from /api/proxy/ts/status.
+
+widgets:
+  - id: "dispatcharr-streams"
+    title: "Live TV Streams"
+    type: "http"
+    template: "stat-badges"
+    placement: "above-groups"
+    ttl: "20s"
+    allowed_groups:
+      - "admins"
+    http:
+      url: "${DISPATCHARR_BASE_URL}/api/proxy/ts/status"
+      headers:
+        Authorization: "Bearer ${DISPATCHARR_API_TOKEN}"
+      fields:
+        - id: "active-streams"
+          label: "Active Streams"
+          path: "$.count"
+          format: "number"
+          tone: "ok"
+        - id: "active-tuners"
+          label: "Channels"
+          path: "$.channels.#"
+          format: "number"
+          tone: "neutral"

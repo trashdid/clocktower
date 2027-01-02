@@ -1,0 +1,59 @@
+# Paperless-ngx HTTP widget presets for Clocktower (services.yaml)
+#
+# Required env vars (in deploy/.env; never commit real tokens):
+#   PAPERLESS_BASE_URL=https://paperless.home.example.test
+#   PAPERLESS_API_TOKEN=replace-with-api-token
+#   PAPERLESS_INBOX_TAG_ID=1   # Optional: numeric ID of your "Inbox" tag
+#
+# Note (ADR-005): Clocktower intentionally does NOT include a multipart PDF
+# upload proxy. Link directly to Paperless-ngx for uploads.
+
+# Option A: Service-card micro-badge on /apps (and pinned Quick Launch cards on /)
+# Paste inside the `paperless-ngx` entry under `groups[].services[]`:
+#
+#       - id: "paperless-ngx"
+#         name: "Paperless-ngx"
+#         description: "Document archive and OCR."
+#         url: "https://paperless.home.example.test"
+#         icon: "paperless-ngx.svg"
+#         container: "paperless-ngx"
+#         allowed_groups: []
+#         open_in_new_tab: true
+#         widget:
+#           id: "paperless-inbox"
+#           title: "Paperless Inbox"
+#           type: "http"
+#           template: "stat-badges"
+#           ttl: "60s"
+#           http:
+#             url: "${PAPERLESS_BASE_URL}/api/documents/?tags__id__in=${PAPERLESS_INBOX_TAG_ID}&page_size=1"
+#             headers:
+#               Authorization: "Token ${PAPERLESS_API_TOKEN}"
+#             fields:
+#               - id: "inbox"
+#                 label: "Inbox"
+#                 path: "$.count"
+#                 format: "number"
+#                 tone: "warning-if-gt-0"
+#                 url: "https://paperless.home.example.test/documents?tags__id__in=1"
+
+# Option B: Standalone Home Widget Canvas KPI card (top-level `widgets:`)
+widgets:
+  - id: "paperless-total-docs"
+    title: "Paperless Library"
+    type: "http"
+    template: "stat-badges"
+    placement: "above-groups"
+    ttl: "5m"
+    allowed_groups: []
+    http:
+      url: "${PAPERLESS_BASE_URL}/api/documents/?page_size=1"
+      headers:
+        Authorization: "Token ${PAPERLESS_API_TOKEN}"
+      fields:
+        - id: "total-docs"
+          label: "Total Docs"
+          path: "$.count"
+          format: "number"
+          tone: "neutral"
+          url: "https://paperless.home.example.test/documents"

@@ -20,7 +20,7 @@
 | **Phase 9** | `phase/9-pluggable-widget-ui-and-e2e` | `work/tasks/TASK-011-pluggable-widget-ui-and-e2e.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.4.0` (5 tokenized widget templates, placements, card micro-badges, `sensitive` blur/reveal, `Cmd/Ctrl+K` widget items); Vitest `18/18` (`137` tests), E2E `6/6`, Go `-race` `12/12`, `make build` & `invariants` `6/6` PASS | `work/reports/PHASE-9-report.md` |
 | **Phase 10** | `phase/10-home-apps-shell-and-ui-ux-cleanup` | `work/tasks/TASK-014-home-apps-shell-and-ui-ux-cleanup.md` | Done | PASS* (per-dir Trivy 0 secrets, 0 forbidden, 0 >1 MB, 0 CRLF; see note) | Target: `v0.5.0` (`ADR-008` slim Left Tower rail, `Home`/`Apps`/`Ops` split w/ auto-fallback, owned UI primitives, P0–P2 cleanup); Vitest `18/18` (`143` tests), `themeContract` `8/8`, E2E `7/7`, Go `12/12`, `make build` & `invariants` `6/6` PASS | `work/reports/PHASE-10-report.md` |
 | **Phase 11** | `phase/11-generalized-actions-and-extended-telemetry` | `work/tasks/TASK-012-generalized-actions-and-extended-telemetry.md` | Done | PASS* (hygiene 2–5 clean; see note) | Target: `v0.6.0` with Phase 12 (`ADR-007` `admin_only` trigger actions, burst-polling, optional S.M.A.R.T./GPU merge & UI); Go `-race` `14/14`, `golangci-lint` `0`, `govulncheck` `0`, Vitest `19/19` (`156` tests), `trivy image` `0` HIGH/CRITICAL, container E2E `7/7`, `invariants` `6/6` (`10` contracts) PASS | `work/reports/PHASE-11-report.md` |
-| **Phase 12** | `phase/12-widget-recipes-exporters-and-release-audit` | `work/tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` | Planned | Pending | Target: `v0.6.0` (`docs/recipes/` presets/exporters/systemd units, hardening audit, container E2E, Walk Test) | `work/reports/PHASE-12-report.md` |
+| **Phase 12** | `phase/12-widget-recipes-exporters-and-release-audit` | `work/tasks/TASK-013-widget-recipes-exporters-and-release-audit.md` | Done | PASS* (per-dir Trivy 0 secrets, checks 2–5 clean; see note) | Target: `v0.6.0` (`docs/recipes/` presets/exporters/host-ops, Walk Test); `clocktower:verify` `20.53 MiB` (`21.5 MB`), `0` HIGH/CRITICAL, UID `65532`, `4.059MiB/256MiB`, Go `-race` `14/14`, `govulncheck` `0`, Vitest `19/19` (`156`), container E2E `7/7` PASS | `work/reports/PHASE-12-report.md` |
 
 ---
 
@@ -316,3 +316,24 @@
   - `cd frontend && npm run lint && npm run typecheck && npm run test && npm run build`: **PASS** (`19/19` Vitest files / `156` tests incl. `themeContract.test.ts` `8/8`, `534.51 kB` JS / `66.61 kB` CSS).
   - `docker compose config -q` (prod + dev), `docker build -t clocktower:ci .` (`21.9s`), `trivy image --exit-code 1 --severity HIGH,CRITICAL clocktower:ci` (`0` Debian / `0` Go vulns), and `CLOCKTOWER_E2E_IMAGE=clocktower:ci npm run test:e2e` (`7/7` Chromium scenarios, `1.4m`): **PASS**.
 - **Next Phase:** Phase 12 (`TASK-013` — widget recipes, host exporters, systemd units, hardening audit, and Walk Test), followed by the **`v0.6.0`** tag.
+
+---
+
+## Phase 12 — App Widget Recipes, Companion Exporters & Release Hardening Audit (`phase/12-widget-recipes-exporters-and-release-audit`)
+
+- **Status:** Done (ready for human commit, PR -> `main`, and **`v0.6.0`** tag)
+- **Base Commit:** `63bc074` (`Merge pull request #16 from trashdid/phase/11-generalized-actions-and-extended-telemetry`)
+- **Deliverables:**
+  - Created decoupled `docs/recipes/` suite (excluded via `.dockerignore` `docs/`): `README.md`, 5 P0 HTTP presets (`paperless-ngx`, `immich`, `jellyfin-now-playing`, `dispatcharr`, `romm`), 6 companion per-user/custom-app exporter scripts + `systemd-and-compose.md` (atomic `mktemp` + `chmod` + `sync` + `mv -f`), and `host-ops/` (`export-telemetry-extra.sh`, telemetry timer/service, parameterized `clocktower-trigger@.path`/`.service`, `README.md`). All 7 scripts verified with `bash -n` and LF line endings.
+  - Completed repository Walk Test updating `AGENTS.md` (lean, 78 lines), `README.md`, `context/product-brief.md` (`v0.5.1` prefs), `context/integrations/host-telemetry-weather.md`, `work/CONTEXT.md`, `TASK-013` (`Done`), `work/reports/PHASE-12-report.md`, and `work/phase-log.md`.
+- **Verification Metrics:**
+  - `make invariants openapi-validate actionlint hadolint`: **PASS** (`6/6` invariants, `10` contracts, `28` icons, `20` valid JSON fixtures, `0` hardcoded `fixtures/`).
+  - `docker compose config -q` (prod + dev): **PASS**.
+  - `cd backend && go test -count=1 -race ./... && golangci-lint run && GOTOOLCHAIN=go1.26.12 govulncheck ./...`: **PASS** (`14/14` packages, `0` issues, `No vulnerabilities found.`).
+  - `cd frontend && npm run lint && npm run typecheck && npm run test`: **PASS** (ESLint/Prettier clean, `tsc` `0` errors, `19/19` Vitest / `156/156` tests incl. `themeContract` `8/8`).
+  - `docker build -t clocktower:verify .`: **PASS** (`21,524,390` B / `20.53 MiB` / `21.5 MB`, build context `681.24kB`).
+  - `trivy image --exit-code 1 --severity HIGH,CRITICAL clocktower:verify`: **PASS** (`0` Debian `12.15` / `0` Go binary vulns).
+  - Live hardened container (`--read-only --cap-drop ALL --security-opt no-new-privileges:true --memory=256m --cpus=0.50`): **PASS** (UID/GID `65532:65532`, `/healthz` `200`, `/api/v1/me` `401`, `/custom.css` `200`, `--healthcheck` exit `0`, Mem `4.059MiB / 256MiB (1.59%)`).
+  - `cd frontend && CLOCKTOWER_E2E_IMAGE=clocktower:verify npm run test:e2e`: **PASS** (`7/7` Chromium scenarios, `1.7m`).
+  - `*Hygiene note`: Per-dir Trivy secret scans across all tracked dirs + root files passed with `0` findings; checks 2–5 clean (`forbidden=0`, `oversized=0`, `crlf=0`); `backend/internal/webui/dist/` retains only `.gitkeep`.
+- **Release Readiness:** Ready for human commit on `phase/12-widget-recipes-exporters-and-release-audit`, PR merge to `main`, and annotated **`v0.6.0`** tag.

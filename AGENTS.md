@@ -7,7 +7,7 @@
 **Clocktower** is a custom, self-hosted server homepage web application designed to replace `gethomepage/homepage` with greater flexibility, richer observability, and tighter identity/RBAC integration.
 
 - **Development model:** Built and tested offsite; deployed to an Ubuntu Linux home server as a single Docker container image with pluggable authentication (native OIDC or generic reverse-proxy Forward Auth).
-- **Current stage:** `v0.4.0` (Phases 0–9, `TASK-001`–`TASK-011`) is merged on `main`. Phases 10–12 (`TASK-014`, `TASK-012`, `TASK-013`, guided by proposed `ADR-008` and `ADR-007`) are planned in `work/` and ready to execute sequentially (see `work/CONTEXT.md` and `work/phase-log.md`). Git commits, tags, and pushes are strictly human-only.
+- **Current stage:** Phases 0–12 (`TASK-001`–`TASK-014`, all `ADR-001`–`ADR-008` Accepted, including `v0.5.1` server-persisted per-user preferences) are complete and ready to tag **`v0.6.0`** (see `work/CONTEXT.md` and `work/phase-log.md`). Git commits, tags, and pushes are strictly human-only.
 
 ## Non-Negotiable Invariants (Quick Reference)
 
@@ -33,6 +33,7 @@ Load only the files relevant to your current task:
 | Docker, mounts, networks, env vars, or reverse proxy | `context/deployment-contract.md`, `Dockerfile`, and `deploy/` |
 | An external data source or API integration | `context/integrations/CONTEXT.md` (then the specific contract) |
 | Local dev mock data or sample configs | `fixtures/CONTEXT.md` |
+| App widget presets, exporters & host systemd units | `docs/recipes/README.md` |
 | Making a tech-stack or architecture choice | `work/CONTEXT.md` and `work/decisions/` |
 | Planning or executing a scoped task | `work/CONTEXT.md` and `work/tasks/` |
 
@@ -51,6 +52,7 @@ clocktower/
 ├── backend/                   # Go backend, pluggable auth/RBAC, adapters & mockserver
 ├── frontend/                  # React/Vite/TS/Tailwind SPA, unit tests & Playwright E2E
 ├── deploy/                    # Production & offsite dev Compose + .env.example
+├── docs/                      # Assets & decoupled widget recipes/exporters (docs/recipes/)
 ├── scripts/                   # Repo hygiene, invariant checks & smoke verification
 ├── context/                   # [Factory] Stable requirements, invariants & contracts
 │   ├── CONTEXT.md
@@ -61,8 +63,8 @@ clocktower/
 │   └── integrations/          # [Shelf] Uniform external integration contracts
 ├── fixtures/                  # [Factory] Sanitized local dev & test mock data
 └── work/                      # [Product] Active ADRs, task queue & phase tracking
-    ├── decisions/             # Accepted & proposed ADRs (ADR-001 .. ADR-008)
-    ├── reports/               # Phase report template & PHASE-0..9-report.md
+    ├── decisions/             # Accepted ADRs (ADR-001 .. ADR-008)
+    ├── reports/               # Phase report template & PHASE-0..12-report.md
     ├── tasks/                 # Scoped task briefs (TASK-001 .. TASK-014)
     └── phase-log.md           # Cross-phase metrics & hygiene dashboard
 ```

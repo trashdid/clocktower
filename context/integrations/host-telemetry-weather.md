@@ -81,7 +81,7 @@
 ### 3.2 Extended Host Telemetry Extra JSON (`TBD` raw host exporter schema — Invariant #12)
 
 > [!NOTE]
-> Per **Invariant #12**, Clocktower never invents undocumented raw host exporter keys. The provisional shape accepted by `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` (and optionally inline in `CLOCKTOWER_TELEMETRY_JSON_PATH`) exposes optional nullable `smartDisks[]` (`device`, `label`, `model`, `health`: `passed|warning|failed|unknown`, `tempCelsius`, `tempBand`, `powerOnHours`, `wearPercent`) and `gpu` (`label`, `utilizationPercent`, `qsvPercent`, `tempCelsius`, `tempBand`, `powerWatts`). The host exporter script schema remains **`TBD`** until Phase 12 / real server samples are supplied.
+> Per **Invariant #12**, Clocktower never invents undocumented raw host exporter keys. The provisional shape accepted by `CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH` (and optionally inline in `CLOCKTOWER_TELEMETRY_JSON_PATH`) exposes optional nullable `smartDisks[]` (`device`, `label`, `model`, `health`: `passed|warning|failed|unknown`, `tempCelsius`, `tempBand`, `powerOnHours`, `wearPercent`) and `gpu` (`label`, `utilizationPercent`, `qsvPercent`, `tempCelsius`, `tempBand`, `powerWatts`). A decoupled host exporter template is provided in [`docs/recipes/host-ops/export-telemetry-extra.sh`](../../docs/recipes/host-ops/export-telemetry-extra.sh); raw live-server schemas remain **`TBD`** until confirmed against real server exports.
 
 ### 3.3 OpenMeteo Forecast Response (`GET /v1/forecast?...&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m`)
 

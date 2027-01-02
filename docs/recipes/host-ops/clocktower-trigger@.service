@@ -1,0 +1,15 @@
+[Unit]
+Description=Execute whitelisted Clocktower host action (%i)
+ConditionPathExists=/srv/clocktower/triggers/%i.trigger
+
+[Service]
+Type=oneshot
+# Consume and remove the trigger file first so repeated triggers queue cleanly.
+ExecStartPre=/usr/bin/rm -f /srv/clocktower/triggers/%i.trigger
+# Override ExecStart via systemd drop-in:
+#   /etc/systemd/system/clocktower-trigger@<name>.service.d/override.conf
+ExecStart=/usr/bin/logger -t clocktower-trigger "No handler configured for %i"
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/clocktower/triggers /srv/clocktower/status
