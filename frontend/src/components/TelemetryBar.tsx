@@ -1,6 +1,13 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import type { DiskUsage, TempBand, TelemetryResponse } from '../api/types';
+import type {
+  DiskUsage,
+  GpuTelemetry,
+  SmartDisk,
+  SmartDiskHealth,
+  TempBand,
+  TelemetryResponse,
+} from '../api/types';
 import { useTelemetryHistory } from '../hooks/useTelemetryHistory';
 import {
   formatBytes,
@@ -10,6 +17,8 @@ import {
   formatUptime,
   tempBandToStatus,
 } from '../utils/formatters';
+import { StatusBadge } from './StatusBadge';
+import { SectionHeading } from './ui';
 
 export interface TelemetryBarProps {
   telemetry: TelemetryResponse | null;
@@ -231,6 +240,224 @@ function StorageVernierRow({ label, disk }: { label: string; disk: DiskUsage | n
         <span className="ct-vernier-tick" style={{ left: '25%' }} />
         <span className="ct-vernier-tick" style={{ left: '50%' }} />
         <span className="ct-vernier-tick" style={{ left: '75%' }} />
+      </div>
+    </div>
+  );
+}
+
+function smartHealthToStatus(health: SmartDiskHealth): 'ok' | 'warn' | 'error' | 'unknown' {
+  switch (health) {
+    case 'passed':
+      return 'ok';
+    case 'warning':
+      return 'warn';
+    case 'failed':
+      return 'error';
+    default:
+      return 'unknown';
+  }
+}
+
+function smartHealthLabel(health: SmartDiskHealth): string {
+  switch (health) {
+    case 'passed':
+      return 'Healthy';
+    case 'warning':
+      return 'Warning';
+    case 'failed':
+      return 'Failed';
+    default:
+      return 'Unknown';
+  }
+}
+
+function SmartDiskSection({ disks }: { disks: SmartDisk[] }) {
+  return (
+    <div
+      data-ct-telemetry-smart=""
+      style={{ borderColor: 'var(--ct-border-subtle)' }}
+      className="flex flex-col gap-2.5 border-t pt-3.5"
+    >
+      <SectionHeading as="h3" accent="primary" count={disks.length}>
+        Drive S.M.A.R.T.
+      </SectionHeading>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {disks.map((disk) => {
+          const thermalStyle = resolveThermalColors(disk.tempBand);
+          const tempStatus = tempBandToStatus(disk.tempBand);
+          return (
+            <div
+              key={disk.device}
+              data-ct-smart-disk={disk.device}
+              style={{
+                backgroundColor: 'var(--ct-bg-surface-elevated)',
+                borderColor: 'var(--ct-border-subtle)',
+                borderRadius: 'var(--ct-radius-md)',
+              }}
+              className="flex flex-col gap-1.5 border px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div
+                    data-ct-sensitive=""
+                    style={{ color: 'var(--ct-text-primary)' }}
+                    className="truncate text-xs font-medium"
+                  >
+                    {disk.label || disk.device}
+                  </div>
+                  <div
+                    data-ct-mono=""
+                    data-ct-sensitive=""
+                    style={{ color: 'var(--ct-text-muted)' }}
+                    className="truncate text-[11px]"
+                  >
+                    {disk.device}
+                    {disk.model ? ` · ${disk.model}` : ''}
+                  </div>
+                </div>
+                <StatusBadge
+                  status={smartHealthToStatus(disk.health)}
+                  label={smartHealthLabel(disk.health)}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span
+                  data-ct-mono=""
+                  data-ct-sensitive=""
+                  data-ct-temp-band={disk.tempBand ?? undefined}
+                  data-ct-status={tempStatus}
+                  style={{
+                    color: thermalStyle.color,
+                    backgroundColor: thermalStyle.backgroundColor,
+                    borderRadius: 'var(--ct-radius-sm)',
+                  }}
+                  className="px-1.5 py-0.5 leading-none font-medium"
+                >
+                  {formatTemperature(disk.tempCelsius)}
+                </span>
+                <div
+                  data-ct-mono=""
+                  data-ct-sensitive=""
+                  style={{ color: 'var(--ct-text-muted)' }}
+                  className="flex items-center gap-2.5"
+                >
+                  {disk.powerOnHours != null && (
+                    <span>{Math.round(disk.powerOnHours).toLocaleString()}h</span>
+                  )}
+                  {disk.wearPercent != null && (
+                    <span>Wear {formatPercent(disk.wearPercent, 0)}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function GpuTelemetrySection({ gpu }: { gpu: GpuTelemetry }) {
+  const thermalStyle = resolveThermalColors(gpu.tempBand);
+  const tempStatus = tempBandToStatus(gpu.tempBand);
+  return (
+    <div
+      data-ct-telemetry-gpu=""
+      style={{ borderColor: 'var(--ct-border-subtle)' }}
+      className="flex flex-col gap-2.5 border-t pt-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <SectionHeading as="h3" accent="tertiary">
+          {gpu.label || 'iGPU / QSV'}
+        </SectionHeading>
+        <div className="flex shrink-0 items-center gap-2">
+          {gpu.powerWatts != null && (
+            <span
+              data-ct-mono=""
+              data-ct-sensitive=""
+              style={{ color: 'var(--ct-text-muted)' }}
+              className="text-[11px]"
+            >
+              {gpu.powerWatts.toFixed(1)}W
+            </span>
+          )}
+          {gpu.tempCelsius != null && (
+            <span
+              data-ct-mono=""
+              data-ct-sensitive=""
+              data-ct-temp-band={gpu.tempBand ?? undefined}
+              data-ct-status={tempStatus}
+              style={{
+                color: thermalStyle.color,
+                backgroundColor: thermalStyle.backgroundColor,
+                borderRadius: 'var(--ct-radius-sm)',
+              }}
+              className="px-1.5 py-0.5 text-[11px] leading-none font-medium"
+            >
+              {formatTemperature(gpu.tempCelsius)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        {gpu.utilizationPercent != null && (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+              <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }}>
+                GPU Load
+              </span>
+              <span
+                data-ct-mono=""
+                data-ct-sensitive=""
+                style={{ color: 'var(--ct-text-primary)' }}
+              >
+                {formatPercent(gpu.utilizationPercent)}
+              </span>
+            </div>
+            <div className="ct-vernier-track" aria-hidden="true">
+              <div
+                className="ct-vernier-fill"
+                style={{
+                  width: `${clampPercent(gpu.utilizationPercent)}%`,
+                  backgroundColor: 'var(--ct-accent-tertiary)',
+                }}
+              />
+              <span className="ct-vernier-tick" style={{ left: '25%' }} />
+              <span className="ct-vernier-tick" style={{ left: '50%' }} />
+              <span className="ct-vernier-tick" style={{ left: '75%' }} />
+            </div>
+          </div>
+        )}
+
+        {gpu.qsvPercent != null && (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+              <span data-ct-mono="" style={{ color: 'var(--ct-text-muted)' }}>
+                QSV / Media
+              </span>
+              <span
+                data-ct-mono=""
+                data-ct-sensitive=""
+                style={{ color: 'var(--ct-text-primary)' }}
+              >
+                {formatPercent(gpu.qsvPercent)}
+              </span>
+            </div>
+            <div className="ct-vernier-track" aria-hidden="true">
+              <div
+                className="ct-vernier-fill"
+                style={{
+                  width: `${clampPercent(gpu.qsvPercent)}%`,
+                  backgroundColor: 'var(--ct-accent-primary)',
+                }}
+              />
+              <span className="ct-vernier-tick" style={{ left: '25%' }} />
+              <span className="ct-vernier-tick" style={{ left: '50%' }} />
+              <span className="ct-vernier-tick" style={{ left: '75%' }} />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -476,6 +703,14 @@ export function TelemetryBar({
                 <StorageVernierRow label="/mnt/storage" disk={telemetry.storageDisk} />
               )}
             </div>
+
+            {/* Optional Extended Telemetry: Drive S.M.A.R.T. */}
+            {telemetry?.smartDisks && telemetry.smartDisks.length > 0 && (
+              <SmartDiskSection disks={telemetry.smartDisks} />
+            )}
+
+            {/* Optional Extended Telemetry: iGPU / QSV */}
+            {telemetry?.gpu && <GpuTelemetrySection gpu={telemetry.gpu} />}
 
             {/* Module 4: Network Flux & Uptime Footer */}
             <div

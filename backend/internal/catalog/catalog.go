@@ -31,6 +31,7 @@ type RawConfig struct {
 	Title   string      `yaml:"title"`
 	Groups  []RawGroup  `yaml:"groups"`
 	Widgets []RawWidget `yaml:"widgets"`
+	Actions []RawAction `yaml:"actions"`
 }
 
 // RawGroup represents a service group entry in services.yaml.
@@ -63,6 +64,8 @@ type Snapshot struct {
 	Groups      []Group
 	Widgets     []Widget
 	WidgetsByID map[string]Widget
+	Actions     []Action
+	ActionsByID map[string]Action
 	UpdatedAt   time.Time
 
 	modTime  time.Time
@@ -337,11 +340,18 @@ func ParseAndValidateWithEnv(data []byte, modTime time.Time, size int64, lookupE
 		})
 	}
 
+	actions, actionsByID, err := validateActions(raw.Actions)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Snapshot{
 		Title:       title,
 		Groups:      groups,
 		Widgets:     allWidgets,
 		WidgetsByID: widgetsByID,
+		Actions:     actions,
+		ActionsByID: actionsByID,
 		UpdatedAt:   time.Now().UTC(),
 		modTime:     modTime,
 		size:        size,

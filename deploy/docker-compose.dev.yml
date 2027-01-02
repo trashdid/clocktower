@@ -97,6 +97,10 @@ services:
       CLOCKTOWER_UPDATES_STATUS_PATH: /status/degraded/updates-pending.json
       CLOCKTOWER_UPDATES_TRIGGER_PATH: /triggers/updates-refresh.trigger
       CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN: 15s
+      CLOCKTOWER_TRIGGERS_DIR: /triggers
+      CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH: /telemetry/host-metrics-extra.json
+      # Static fixture timestamp would otherwise be treated as stale after 10 minutes.
+      CLOCKTOWER_TELEMETRY_EXTRA_STALE_AFTER: 87600h
       CLOCKTOWER_PREFS_DIR: /data/prefs
       CLOCKTOWER_ADMIN_METRICS_URL: https://metrics.home.example.test
       CLOCKTOWER_ADMIN_LOGS_URL: https://logs.home.example.test

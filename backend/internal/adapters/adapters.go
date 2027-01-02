@@ -46,6 +46,27 @@ type UpdatesAdapter interface {
 	TriggerRefresh(ctx context.Context, requestedBy string) (*api.UpdateRefreshResponse, int, *api.ErrorResponse)
 }
 
+// AdminActionsAdapter writes config-driven admin trigger files (Phase 11).
+// Parameters are primitives so this package stays free of catalog imports.
+type AdminActionsAdapter interface {
+	LastTriggeredAt(actionID string) *time.Time
+	TriggerAction(ctx context.Context, actionID, triggerFile string, cooldown time.Duration, requestedBy string) (*api.AdminActionTriggerResponse, int, *api.ErrorResponse)
+}
+
+// StubAdminActionsAdapter reports that admin actions are unavailable.
+type StubAdminActionsAdapter struct{}
+
+// LastTriggeredAt always returns nil.
+func (StubAdminActionsAdapter) LastTriggeredAt(_ string) *time.Time { return nil }
+
+// TriggerAction reports that action triggers are unavailable.
+func (StubAdminActionsAdapter) TriggerAction(_ context.Context, _, _ string, _ time.Duration, _ string) (*api.AdminActionTriggerResponse, int, *api.ErrorResponse) {
+	return nil, http.StatusInternalServerError, &api.ErrorResponse{
+		Code:    "trigger_write_failed",
+		Message: "Admin actions adapter is not enabled",
+	}
+}
+
 // StubContainerHealthProvider is the Phase 2 stub for ContainerHealthProvider.
 type StubContainerHealthProvider struct{}
 

@@ -72,16 +72,16 @@ type accessTokenEntry struct {
 }
 
 type mockServer struct {
-	opts       Options
-	logger     *slog.Logger
-	now        func() time.Time
-	privKey    *rsa.PrivateKey
-	kid        string
-	nB64       string
-	eB64       string
-	mu         sync.Mutex
-	authCodes  map[string]authCodeEntry
-	tokens     map[string]accessTokenEntry
+	opts      Options
+	logger    *slog.Logger
+	now       func() time.Time
+	privKey   *rsa.PrivateKey
+	kid       string
+	nB64      string
+	eB64      string
+	mu        sync.Mutex
+	authCodes map[string]authCodeEntry
+	tokens    map[string]accessTokenEntry
 }
 
 func main() {

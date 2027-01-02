@@ -39,6 +39,7 @@ export interface PreparedFixtures {
   dockerContainersPath: string;
   weatherFilePath: string;
   telemetryJsonPath: string;
+  telemetryExtraJsonPath: string;
 }
 
 export interface ManagedServer {
@@ -67,6 +68,8 @@ export interface StartClocktowerOptions {
   dockerProxyUrl: string;
   dockerCacheTtl?: string;
   telemetryJsonPath: string;
+  telemetryExtraJsonPath?: string;
+  triggersDir?: string;
   weatherUrl: string;
   weatherLat?: string;
   weatherLon?: string;
@@ -375,9 +378,11 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
   const degradedBackupsStalePath = path.join(statusDir, 'degraded', 'backups-stale.json');
   const degradedUpdatesPendingPath = path.join(statusDir, 'degraded', 'updates-pending.json');
   const telemetryJsonPath = path.join(telemetryDir, 'host-metrics.json');
+  const telemetryExtraJsonPath = path.join(telemetryDir, 'host-metrics-extra.json');
 
   // Refresh timestamps on happy-path & active-alert fixtures so tests remain date-independent.
   // Intentionally leave degraded/backups-stale.json untouched to exercise sourceState: "stale".
+  updateJsonTimestamp(telemetryExtraJsonPath, 'collectedAt', nowIso);
   updateJsonTimestamp(path.join(mediaDir, 'alice.json'), 'lastUpdated', nowIso);
   updateJsonTimestamp(securityOkPath, 'generatedAt', nowIso);
   updateJsonTimestamp(backupsOkPath, 'generatedAt', nowIso);
@@ -422,6 +427,7 @@ export function prepareTempFixtures(tmpDir: string): PreparedFixtures {
     dockerContainersPath: path.join(FIXTURES_DIR, 'docker', 'containers.json'),
     weatherFilePath: path.join(FIXTURES_DIR, 'weather', 'openmeteo-forecast.json'),
     telemetryJsonPath,
+    telemetryExtraJsonPath,
   };
 }
 
@@ -626,6 +632,9 @@ async function startClocktowerContainer(
   const containerServicesPath = mountRoFile(opts.servicesConfigPath);
   const containerIconsDir = mountRoDir(opts.iconsDir);
   const containerTelemetryPath = mountRoFile(opts.telemetryJsonPath);
+  const containerTelemetryExtraPath = opts.telemetryExtraJsonPath
+    ? mountRoFile(opts.telemetryExtraJsonPath)
+    : undefined;
   const containerMediaDir = mountRoDir(opts.mediaHighlightsDir);
   const containerWidgetsDir = opts.widgetsDir ? mountRoDir(opts.widgetsDir) : undefined;
   const containerSecurityPath = mountRoFile(opts.securityStatusPath);
@@ -644,6 +653,10 @@ async function startClocktowerContainer(
     CLOCKTOWER_DOCKER_PROXY_URL: opts.dockerProxyUrl,
     CLOCKTOWER_DOCKER_CACHE_TTL: opts.dockerCacheTtl ?? '15s',
     CLOCKTOWER_TELEMETRY_JSON_PATH: containerTelemetryPath,
+    ...(containerTelemetryExtraPath
+      ? { CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH: containerTelemetryExtraPath }
+      : {}),
+    CLOCKTOWER_TRIGGERS_DIR: '/triggers',
     CLOCKTOWER_WEATHER_URL: opts.weatherUrl,
     CLOCKTOWER_WEATHER_LAT: opts.weatherLat ?? '40.7128',
     CLOCKTOWER_WEATHER_LON: opts.weatherLon ?? '-74.0060',
@@ -780,6 +793,10 @@ export async function startClocktower(opts: StartClocktowerOptions): Promise<Man
     CLOCKTOWER_DOCKER_PROXY_URL: opts.dockerProxyUrl,
     CLOCKTOWER_DOCKER_CACHE_TTL: opts.dockerCacheTtl ?? '15s',
     CLOCKTOWER_TELEMETRY_JSON_PATH: opts.telemetryJsonPath,
+    ...(opts.telemetryExtraJsonPath
+      ? { CLOCKTOWER_TELEMETRY_EXTRA_JSON_PATH: opts.telemetryExtraJsonPath }
+      : {}),
+    CLOCKTOWER_TRIGGERS_DIR: opts.triggersDir ?? path.dirname(opts.updatesTriggerPath),
     CLOCKTOWER_WEATHER_URL: opts.weatherUrl,
     CLOCKTOWER_WEATHER_LAT: opts.weatherLat ?? '40.7128',
     CLOCKTOWER_WEATHER_LON: opts.weatherLon ?? '-74.0060',

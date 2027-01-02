@@ -255,4 +255,3 @@ widgets:
 		t.Errorf("oidc alice GET admin widget = %d, want 200", recAlice.Code)
 	}
 }
-

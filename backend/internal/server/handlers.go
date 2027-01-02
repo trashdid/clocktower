@@ -34,6 +34,7 @@ type Handler struct {
 	security  adapters.SecurityAdapter
 	backup    adapters.BackupAdapter
 	updates   adapters.UpdatesAdapter
+	actions   adapters.AdminActionsAdapter
 	prefs     *prefs.Store
 	widgets   *widgets.Engine
 	now       func() time.Time
@@ -58,6 +59,7 @@ func NewHandler(deps Dependencies) *Handler {
 		security:  deps.Security,
 		backup:    deps.Backup,
 		updates:   deps.Updates,
+		actions:   deps.AdminActions,
 		prefs:     deps.Prefs,
 		widgets:   deps.Widgets,
 		now:       deps.Now,
@@ -350,6 +352,78 @@ func (h *Handler) PostAdminUpdatesRefresh(w http.ResponseWriter, r *http.Request
 	}
 	if status == 0 {
 		status = http.StatusOK
+	}
+	writeJSON(w, r, status, res)
+}
+
+// GetAdminActions handles GET /api/v1/admin/actions.
+func (h *Handler) GetAdminActions(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdminIdentity(w, r); !ok {
+		return
+	}
+
+	snap, err := h.catalog.Get(r.Context())
+	if err != nil {
+		h.logger.WarnContext(r.Context(), "service catalog unavailable for admin actions", slog.String("error", err.Error()))
+		auth.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Service catalog is currently unavailable")
+		return
+	}
+
+	actions := make([]api.AdminAction, 0, len(snap.Actions))
+	for _, a := range snap.Actions {
+		item := api.AdminAction{
+			Id:              a.ID,
+			Label:           a.Label,
+			Description:     a.Description,
+			CooldownSeconds: int(a.Cooldown / time.Second),
+			Confirm:         a.Confirm,
+			AdminOnly:       true,
+		}
+		if h.actions != nil {
+			item.LastTriggeredAt = h.actions.LastTriggeredAt(a.ID)
+		}
+		actions = append(actions, item)
+	}
+	writeJSON(w, r, http.StatusOK, api.AdminActionsResponse{Actions: actions})
+}
+
+// PostAdminActionTrigger handles POST /api/v1/admin/actions/{id}.
+func (h *Handler) PostAdminActionTrigger(w http.ResponseWriter, r *http.Request, id string) {
+	ident, ok := requireAdminIdentity(w, r)
+	if !ok {
+		return
+	}
+
+	snap, err := h.catalog.Get(r.Context())
+	if err != nil {
+		h.logger.WarnContext(r.Context(), "service catalog unavailable for admin action trigger", slog.String("error", err.Error()))
+		auth.WriteError(w, http.StatusInternalServerError, "catalog_unavailable", "Service catalog is currently unavailable")
+		return
+	}
+	action, found := snap.ActionsByID[id]
+	if !found {
+		auth.WriteError(w, http.StatusNotFound, "action_not_found", "Admin action not found")
+		return
+	}
+	if h.actions == nil {
+		auth.WriteError(w, http.StatusInternalServerError, "trigger_write_failed", "Admin actions adapter is unavailable")
+		return
+	}
+
+	res, status, errResp := h.actions.TriggerAction(r.Context(), action.ID, action.TriggerFile, action.Cooldown, ident.Username)
+	if errResp != nil {
+		if status == 0 {
+			status = http.StatusInternalServerError
+		}
+		writeJSON(w, r, status, errResp)
+		return
+	}
+	if res == nil {
+		auth.WriteError(w, http.StatusInternalServerError, "trigger_write_failed", "Admin actions adapter returned no response")
+		return
+	}
+	if status == 0 {
+		status = http.StatusAccepted
 	}
 	writeJSON(w, r, status, res)
 }

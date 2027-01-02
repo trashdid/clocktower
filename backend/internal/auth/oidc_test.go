@@ -589,13 +589,13 @@ func TestOIDCSecurityNegativePathsAndKeyRotation(t *testing.T) {
 
 	// 5. Ephemeral key constructor, LoginURL/SignOutURL/ProfileURL, delimited string groups & return_to sanitization.
 	ephemeralAuth, err := NewOIDCAuthenticator(config.Config{ // #nosec G101 -- unit test fixture config
-		AuthMode:          config.AuthModeOIDC,
-		OIDCIssuerURL:     idp.srv.URL,
-		OIDCClientID:      "cid",
-		OIDCRedirectURL:   "http://localhost:3000/auth/callback",
-		OIDCCookieSecure:  "false",
-		AuthProfileURL:    "https://idp.example.test/profile",
-		OIDCClaimGroups:   "roles",
+		AuthMode:         config.AuthModeOIDC,
+		OIDCIssuerURL:    idp.srv.URL,
+		OIDCClientID:     "cid",
+		OIDCRedirectURL:  "http://localhost:3000/auth/callback",
+		OIDCCookieSecure: "false",
+		AuthProfileURL:   "https://idp.example.test/profile",
+		OIDCClaimGroups:  "roles",
 	}, WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
 	if err != nil {
 		t.Fatalf("ephemeral NewOIDCAuthenticator: %v", err)

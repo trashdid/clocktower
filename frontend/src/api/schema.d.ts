@@ -226,6 +226,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List admin-only config-driven trigger actions defined in services.yaml */
+        get: operations["getAdminActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/actions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger a configured admin action by writing its scoped trigger file atomically */
+        post: operations["postAdminActionTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/shortcuts": {
         parameters: {
             query?: never;
@@ -363,6 +397,33 @@ export interface components {
         };
         /** @enum {string} */
         TempBand: "cool" | "warm" | "hot";
+        /** @enum {string} */
+        SmartDiskHealth: "passed" | "warning" | "failed" | "unknown";
+        SmartDisk: {
+            device: string;
+            label?: string | null;
+            model?: string | null;
+            health: components["schemas"]["SmartDiskHealth"];
+            /** Format: double */
+            tempCelsius?: number | null;
+            tempBand?: components["schemas"]["TempBand"] | null;
+            /** Format: int64 */
+            powerOnHours?: number | null;
+            /** Format: double */
+            wearPercent?: number | null;
+        };
+        GpuTelemetry: {
+            label?: string | null;
+            /** Format: double */
+            utilizationPercent?: number | null;
+            /** Format: double */
+            qsvPercent?: number | null;
+            /** Format: double */
+            tempCelsius?: number | null;
+            tempBand?: components["schemas"]["TempBand"] | null;
+            /** Format: double */
+            powerWatts?: number | null;
+        };
         TelemetryResponse: {
             sourceState: components["schemas"]["SourceState"];
             /** Format: date-time */
@@ -386,6 +447,8 @@ export interface components {
             networkRxBytesPerSec?: number | null;
             /** Format: double */
             networkTxBytesPerSec?: number | null;
+            smartDisks?: components["schemas"]["SmartDisk"][] | null;
+            gpu?: components["schemas"]["GpuTelemetry"] | null;
             degradedReasons: string[];
         };
         WeatherResponse: {
@@ -521,6 +584,28 @@ export interface components {
             description?: string | null;
             url: string;
             icon?: string | null;
+        };
+        AdminAction: {
+            id: string;
+            label: string;
+            description?: string | null;
+            cooldownSeconds: number;
+            confirm: boolean;
+            adminOnly: boolean;
+            /** Format: date-time */
+            lastTriggeredAt?: string | null;
+        };
+        AdminActionsResponse: {
+            actions: components["schemas"]["AdminAction"][];
+        };
+        AdminActionTriggerResponse: {
+            actionId: string;
+            /** @enum {string} */
+            status: "accepted" | "queued";
+            /** Format: date-time */
+            requestedAt: string;
+            cooldownSeconds: number;
+            message: string;
         };
         AdminShortcutsResponse: {
             shortcuts: components["schemas"]["AdminShortcut"][];
@@ -1041,6 +1126,58 @@ export interface operations {
             };
             401: components["responses"]["UnauthorizedError"];
             403: components["responses"]["ForbiddenError"];
+            429: components["responses"]["TooManyRequestsError"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAdminActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configured admin trigger actions (trigger filenames are never exposed) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminActionsResponse"];
+                };
+            };
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+            503: components["responses"]["ServiceUnavailableError"];
+        };
+    };
+    postAdminActionTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Safe action identifier defined under top-level actions in services.yaml */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Action trigger accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminActionTriggerResponse"];
+                };
+            };
+            400: components["responses"]["BadRequestError"];
+            401: components["responses"]["UnauthorizedError"];
+            403: components["responses"]["ForbiddenError"];
+            404: components["responses"]["NotFoundError"];
             429: components["responses"]["TooManyRequestsError"];
             500: components["responses"]["InternalServerError"];
         };

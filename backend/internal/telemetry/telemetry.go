@@ -45,6 +45,10 @@ type TelemetryOptions struct {
 	NetStatsPath      string
 	TelemetryJSONPath string
 	RootPath          string
+	// ExtraJSONPath is the optional :ro host-exported telemetry-extra.json
+	// (smartDisks[] and gpu); ExtraStaleAfter defaults to 10m.
+	ExtraJSONPath   string
+	ExtraStaleAfter time.Duration
 	// CPUSampleInterval controls the delta window on the first CPU sample when
 	// no baseline exists. Zero uses the 100ms default; negative disables sleeping.
 	CPUSampleInterval time.Duration
@@ -63,6 +67,8 @@ type HostTelemetryProvider struct {
 	netStatsPath      string
 	telemetryJSONPath string
 	rootPath          string
+	extraJSONPath     string
+	extraStaleAfter   time.Duration
 	cpuSampleInterval time.Duration
 	statfs            StatfsFunc
 	logger            *slog.Logger
@@ -143,6 +149,8 @@ func NewTelemetryProvider(opts TelemetryOptions) *HostTelemetryProvider {
 		netStatsPath:      netStatsPath,
 		telemetryJSONPath: strings.TrimSpace(opts.TelemetryJSONPath),
 		rootPath:          rootPath,
+		extraJSONPath:     strings.TrimSpace(opts.ExtraJSONPath),
+		extraStaleAfter:   opts.ExtraStaleAfter,
 		cpuSampleInterval: cpuInterval,
 		statfs:            statfsFn,
 		logger:            logger,
@@ -162,10 +170,10 @@ func (p *HostTelemetryProvider) GetTelemetry(ctx context.Context) api.TelemetryR
 	}
 
 	if p.telemetryJSONPath != "" {
-		return p.readTelemetryJSON(now)
+		return p.mergeExtra(p.readTelemetryJSON(now), now)
 	}
 
-	return p.collectDirect(ctx, now)
+	return p.mergeExtra(p.collectDirect(ctx, now), now)
 }
 
 type telemetryJSONDisk struct {
@@ -178,18 +186,20 @@ type telemetryJSONDisk struct {
 }
 
 type telemetryJSONPayload struct {
-	CollectedAt          *time.Time         `json:"collectedAt"`
-	CpuPercent           *float64           `json:"cpuPercent"`
-	CpuTempBand          *api.TempBand      `json:"cpuTempBand"`
-	CpuTempCelsius       *float64           `json:"cpuTempCelsius"`
-	MemoryPercent        *float64           `json:"memoryPercent"`
-	MemoryTotalBytes     *int64             `json:"memoryTotalBytes"`
-	MemoryUsedBytes      *int64             `json:"memoryUsedBytes"`
-	NetworkRxBytesPerSec *float64           `json:"networkRxBytesPerSec"`
-	NetworkTxBytesPerSec *float64           `json:"networkTxBytesPerSec"`
-	RootDisk             *telemetryJSONDisk `json:"rootDisk"`
-	StorageDisk          *telemetryJSONDisk `json:"storageDisk"`
-	UptimeSeconds        *int64             `json:"uptimeSeconds"`
+	CollectedAt          *time.Time           `json:"collectedAt"`
+	CpuPercent           *float64             `json:"cpuPercent"`
+	CpuTempBand          *api.TempBand        `json:"cpuTempBand"`
+	CpuTempCelsius       *float64             `json:"cpuTempCelsius"`
+	MemoryPercent        *float64             `json:"memoryPercent"`
+	MemoryTotalBytes     *int64               `json:"memoryTotalBytes"`
+	MemoryUsedBytes      *int64               `json:"memoryUsedBytes"`
+	NetworkRxBytesPerSec *float64             `json:"networkRxBytesPerSec"`
+	NetworkTxBytesPerSec *float64             `json:"networkTxBytesPerSec"`
+	RootDisk             *telemetryJSONDisk   `json:"rootDisk"`
+	StorageDisk          *telemetryJSONDisk   `json:"storageDisk"`
+	UptimeSeconds        *int64               `json:"uptimeSeconds"`
+	SmartDisks           []extraJSONSmartDisk `json:"smartDisks"`
+	Gpu                  *extraJSONGPU        `json:"gpu"`
 }
 
 func (p *HostTelemetryProvider) readTelemetryJSON(now time.Time) api.TelemetryResponse {
@@ -231,8 +241,11 @@ func (p *HostTelemetryProvider) readTelemetryJSON(now time.Time) api.TelemetryRe
 		b := classifyTempBand(*cpuTemp)
 		tempBand = &b
 	}
+	inlineDisks, inlineGPU := normalizeExtra(payload.SmartDisks, payload.Gpu)
 
 	return api.TelemetryResponse{
+		SmartDisks:           inlineDisks,
+		Gpu:                  inlineGPU,
 		SourceState:          api.SourceStateOk,
 		CollectedAt:          collectedAt,
 		CpuPercent:           clampFinitePtr(payload.CpuPercent, 0, 100),

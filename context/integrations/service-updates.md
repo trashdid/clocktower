@@ -20,7 +20,7 @@
   - `CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN` — Minimum server-side debounce cooldown between trigger writes (default: `60s`).
   - BFF Endpoints: `GET /api/v1/admin/updates`, `POST /api/v1/admin/updates/refresh`
 - **Refresh / Caching Strategy:** Status JSON is read on demand (or short `mtime` cache). Trigger writes are rate-limited in memory by `CLOCKTOWER_UPDATES_TRIGGER_COOLDOWN` (`60s`) to prevent duplicate host systemd activations.
-- **Write Side-Effects:** `POST /api/v1/admin/updates/refresh` performs an **atomic write** (write temp file in the same trigger directory + `fsync` + `rename` onto `CLOCKTOWER_UPDATES_TRIGGER_PATH`, containing e.g. UTC timestamp / requesting admin username) strictly after admin RBAC and debounce checks pass.
+- **Write Side-Effects:** `POST /api/v1/admin/updates/refresh` performs an **atomic write** (write `0600` temp file in the same trigger directory + `fsync` + `rename` onto `CLOCKTOWER_UPDATES_TRIGGER_PATH`, refusing symlink/non-regular targets, containing UTC timestamp and requesting admin username) strictly after admin RBAC and debounce checks pass. For additional config-driven admin trigger actions sharing `/triggers`, see [`admin-actions.md`](./admin-actions.md) (`ADR-007`).
 
 ## 3. Input / Payload Schema
 

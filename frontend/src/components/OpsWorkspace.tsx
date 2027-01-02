@@ -11,6 +11,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import type {
+  AdminAction,
+  AdminActionTriggerResponse,
   AdminShortcut,
   BackupStatusResponse,
   SecurityStatusResponse,
@@ -26,6 +28,7 @@ import {
 } from '../utils/adminStatus';
 import type { OpsTabId } from '../utils/routes';
 import { safeUrl } from '../utils/url';
+import { AdminActionsPanel } from './AdminActionsPanel';
 import { AdminBackupsPanel } from './AdminBackupsPanel';
 import { AdminSecurityPanel } from './AdminSecurityPanel';
 import { AdminUpdatesPanel } from './AdminUpdatesPanel';
@@ -57,6 +60,12 @@ export interface OpsWorkspaceProps {
   updatesError?: Error | null;
   shortcuts: AdminShortcut[];
   onTriggerUpdatesRefresh: () => Promise<UpdateRefreshResponse>;
+  isUpdatesBurstPolling?: boolean;
+  adminActions?: AdminAction[];
+  onTriggerAdminAction?: (id: string) => Promise<AdminActionTriggerResponse>;
+  burstActionId?: string | null;
+  pendingActionId?: string | null;
+  onClearPendingAction?: () => void;
 }
 
 function formatSecurityLabel(
@@ -128,6 +137,12 @@ export function OpsWorkspace({
   updatesError = null,
   shortcuts,
   onTriggerUpdatesRefresh,
+  isUpdatesBurstPolling = false,
+  adminActions = [],
+  onTriggerAdminAction,
+  burstActionId = null,
+  pendingActionId = null,
+  onClearPendingAction,
 }: OpsWorkspaceProps) {
   const effectiveTab: OpsTabId = isAdmin ? activeTab : 'vitals';
 
@@ -411,9 +426,20 @@ export function OpsWorkspace({
             isLoading={updatesLoading}
             isStale={updatesStale}
             error={updatesError}
+            isBurstPolling={isUpdatesBurstPolling}
             onTriggerRefresh={onTriggerUpdatesRefresh}
           />
         </div>
+      )}
+
+      {isAdmin && onTriggerAdminAction && adminActions.length > 0 && (
+        <AdminActionsPanel
+          actions={adminActions}
+          onTriggerAction={onTriggerAdminAction}
+          burstActionId={burstActionId}
+          pendingActionId={pendingActionId}
+          onClearPendingAction={onClearPendingAction}
+        />
       )}
     </section>
   );

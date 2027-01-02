@@ -84,6 +84,10 @@ export function App() {
     adminBackups,
     adminUpdates,
     adminShortcuts,
+    adminActions,
+    triggerAdminAction,
+    isBurstPolling,
+    burstActionId,
     triggerUpdatesRefresh,
     refreshAll,
     retryAuth,
@@ -98,6 +102,7 @@ export function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [revealedWidgets, setRevealedWidgets] = useState<Record<string, boolean>>({});
   const [widgetSaveError, setWidgetSaveError] = useState<string | null>(null);
+  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
 
   const allWidgets = useMemo<WidgetData[]>(() => widgets.data?.widgets ?? [], [widgets.data]);
 
@@ -328,6 +333,18 @@ export function App() {
     },
     [navigateTo],
   );
+
+  const handleSelectAdminAction = useCallback(
+    (actionId: string) => {
+      setPendingActionId(actionId);
+      navigateTo('ops', activeOpsTab);
+    },
+    [navigateTo, activeOpsTab],
+  );
+
+  const handleClearPendingAction = useCallback(() => {
+    setPendingActionId(null);
+  }, []);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -760,6 +777,12 @@ export function App() {
                 updatesError={adminUpdates.error}
                 shortcuts={adminShortcuts.data?.shortcuts ?? []}
                 onTriggerUpdatesRefresh={triggerUpdatesRefresh}
+                isUpdatesBurstPolling={isBurstPolling && burstActionId === null}
+                adminActions={me.data.isAdmin ? (adminActions.data?.actions ?? []) : undefined}
+                onTriggerAdminAction={me.data.isAdmin ? triggerAdminAction : undefined}
+                burstActionId={me.data.isAdmin ? burstActionId : null}
+                pendingActionId={me.data.isAdmin ? pendingActionId : null}
+                onClearPendingAction={handleClearPendingAction}
               />
             ) : effectiveView === 'home' ? (
               <HomeWorkspace
@@ -830,6 +853,8 @@ export function App() {
         onCollapseAll={handleCollapseAll}
         onRefreshNow={handleRefresh}
         adminShortcuts={me.data.isAdmin ? (adminShortcuts.data?.shortcuts ?? []) : undefined}
+        adminActions={me.data.isAdmin ? (adminActions.data?.actions ?? []) : undefined}
+        onSelectAdminAction={me.data.isAdmin ? handleSelectAdminAction : undefined}
         activeView={effectiveView}
         showHomeNav={showHomeNav}
         onSelectHome={handleSelectHome}
